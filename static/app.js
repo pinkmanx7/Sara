@@ -1245,7 +1245,7 @@ function bindEvents() {
     });
   });
 
-  $("#sectionItemCreateForm").addEventListener("submit", async (e) => {
+  $("#sectionItemCreateForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!state.activeSectionId) return;
     await api(`/api/sections/${state.activeSectionId}/items`, {
@@ -1261,7 +1261,7 @@ function bindEvents() {
     loadCustomSections();
   });
 
-  $("#deleteSectionBtn").addEventListener("click", async () => {
+  $("#deleteSectionBtn")?.addEventListener("click", async () => {
     if (!state.activeSectionId) return;
     await api(`/api/sections/${state.activeSectionId}`, { method: "DELETE" });
     state.activeSectionId = null;
@@ -1270,7 +1270,7 @@ function bindEvents() {
     switchView("chat");
   });
 
-  $("#askJarvisSectionBtn").addEventListener("click", () => {
+  $("#askJarvisSectionBtn")?.addEventListener("click", () => {
     const sec = state.sections.find((s) => s.id === state.activeSectionId);
     if (!sec) return;
     const summary = sec.items.map((i) => `- ${i.title}${i.is_done ? " (done)" : ""}`).join("\n");
