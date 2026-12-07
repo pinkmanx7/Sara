@@ -72,20 +72,22 @@ const holoWaveState = {
 
 function setVoiceHudState(mode, title, sub) {
   holoWaveState.mode = mode || "idle";
-  const coreBtn = $("#voiceCoreBtn");
-  const badge = $("#headerVoiceBadge");
-  const badgeLabel = $("#headerVoiceLabel");
-  const coreSpeakBtn = $("#coreSpeakBtn");
+  const coreBtn = $("#voice-core-btn");
+  const badge = $("#header-voice-badge");
+  const badgeLabel = $("#header-voice-label");
+  const actionIcon = $("#voice-action-icon");
+  const actionLabel = $("#voice-action-label");
+  const heading = $("#voice-status-heading");
+  const transcript = $("#voice-transcript");
 
   if (coreBtn) {
-    coreBtn.classList.remove("listening", "thinking", "speaking");
-    if (mode === "listening" || mode === "thinking" || mode === "speaking") {
-      coreBtn.classList.add(mode);
-    }
+    coreBtn.setAttribute("aria-pressed", String(mode === "listening"));
+    coreBtn.classList.toggle("border-red-500", mode === "listening");
+    coreBtn.classList.toggle("border-emerald-400", mode === "speaking");
   }
   if (badge) {
-    badge.classList.remove("listening", "speaking");
-    if (mode === "listening" || mode === "speaking") badge.classList.add(mode);
+    badge.classList.toggle("text-red-300", mode === "listening");
+    badge.classList.toggle("text-emerald-300", mode === "speaking");
   }
   if (badgeLabel) {
     badgeLabel.textContent = mode === "listening"
@@ -94,20 +96,19 @@ function setVoiceHudState(mode, title, sub) {
         ? "Speaking"
         : mode === "thinking"
           ? "Processing"
-          : "Voice Standby";
+          : "Standby";
   }
-  if (coreSpeakBtn) {
-    coreSpeakBtn.textContent = mode === "listening" ? "⏹ Stop Listening" : "🎙 Start Listening";
-  }
+  if (actionIcon) actionIcon.textContent = mode === "listening" ? "mic_off" : "mic";
+  if (actionLabel) actionLabel.textContent = mode === "listening" ? "Pause Listening" : "Start Listening";
 
-  $$(".eq-bar").forEach((bar) => {
-    bar.classList.toggle("paused", mode !== "listening" && mode !== "speaking");
+  const activeWave = mode === "listening" || mode === "speaking";
+  $$("#voice-core-btn rect").forEach((bar) => {
+    bar.classList.toggle("eq-bar", activeWave);
+    bar.classList.toggle("eq-bar-paused", !activeWave);
   });
 
-  const titleEl = $("#voiceStateTitle");
-  const subEl = $("#voiceStateSub");
-  if (title && titleEl) titleEl.textContent = title;
-  if (sub && subEl) subEl.textContent = sub;
+  if (title && heading) heading.textContent = title;
+  if (sub && transcript) transcript.textContent = sub;
 }
 
 function startHoloWaveEngine() {
@@ -330,10 +331,10 @@ async function toggleVoiceMic() {
 
     recorder.onstart = () => {
       state.isListening = true;
-      $("#voiceMicBtn").classList.add("listening");
-      $("#voiceMicLabel").textContent = "Listening...";
+      $("#voiceMicBtn")?.classList.add("listening");
+      if ($("#voiceMicLabel")) $("#voiceMicLabel").textContent = "Listening...";
       toast("Listening — speak now", "info");
-      setVoiceHudState("listening", "Listening...", "Auto-sends after pause or click Listening... to stop.");
+      setVoiceHudState("listening", "Listening for Command", "Auto-sends after pause or click Pause Listening.");
     };
 
     recorder.onstop = async () => {
@@ -341,8 +342,8 @@ async function toggleVoiceMic() {
       holoWaveState.micLevel = 0;
       if (vadRaf) cancelAnimationFrame(vadRaf);
       if (vadCtx) vadCtx.close().catch(() => {});
-      $("#voiceMicBtn").classList.remove("listening");
-      $("#voiceMicLabel").textContent = "Speak";
+      $("#voiceMicBtn")?.classList.remove("listening");
+      if ($("#voiceMicLabel")) $("#voiceMicLabel").textContent = "Speak";
       if (state.mediaStream) {
         state.mediaStream.getTracks().forEach((t) => t.stop());
         state.mediaStream = null;
@@ -642,28 +643,32 @@ async function openConversation(convId) {
 
 function appendMessageBubble(role, content, toolEvents = [], modelUsed = "") {
   const container = $("#chatMessages");
-  const welcome = container.querySelector(".welcome-card");
-  if (welcome) welcome.remove();
+  const wrapper = document.createElement("div");
+  wrapper.className = role === "user" ? "flex flex-col items-end gap-1" : "flex flex-col items-start gap-1";
 
-  const div = document.createElement("div");
-  div.className = `msg-bubble ${role === "user" ? "msg-user" : "msg-assistant"}`;
-  div.innerHTML = `<div>${escapeHtml(content)}</div>`;
+  const bubble = document.createElement("div");
+  bubble.className = role === "user"
+    ? "max-w-[85%] rounded-md bg-dark-primary-container text-dark-on-primary-container px-4 py-2.5 whitespace-pre-wrap text-body-md"
+    : "max-w-[92%] rounded-md bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface px-4 py-3 whitespace-pre-wrap text-body-md";
+  bubble.textContent = content;
 
   if (role === "assistant" && (toolEvents.length || modelUsed)) {
     const meta = document.createElement("div");
-    meta.className = "msg-meta";
-    if (modelUsed) meta.innerHTML += `<span><code>${escapeHtml(modelUsed)}</code></span>`;
+    meta.className = "mt-2 flex flex-wrap items-center gap-2 text-xs text-dark-on-surface-variant";
+    if (modelUsed) meta.innerHTML += `<span class="font-mono">${escapeHtml(modelUsed)}</span>`;
     toolEvents.forEach((ev) => {
-      meta.innerHTML += `<span class="tool-pill">${escapeHtml(ev.tool_name)}</span>`;
+      meta.innerHTML += `<span class="px-2 py-0.5 rounded-full bg-dark-surface-container-lowest border border-dark-outline-variant font-mono text-dark-primary">${escapeHtml(ev.tool_name)}</span>`;
     });
     const replayBtn = document.createElement("button");
-    replayBtn.className = "mini-btn";
+    replayBtn.type = "button";
+    replayBtn.className = "px-2 py-0.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs text-dark-primary";
     replayBtn.textContent = "🔊 Speak";
     replayBtn.onclick = () => speakCharacterVoice(content);
     meta.appendChild(replayBtn);
-    div.appendChild(meta);
+    bubble.appendChild(meta);
   }
-  container.appendChild(div);
+  wrapper.appendChild(bubble);
+  container.appendChild(wrapper);
   container.scrollTop = container.scrollHeight;
 }
 
@@ -704,12 +709,15 @@ async function sendChatMessage(text, fromVoice = false) {
   setVoiceHudState("thinking", "Processing...", "SARA AGENT is responding...");
 
   const container = $("#chatMessages");
+  const liveWrapper = document.createElement("div");
+  liveWrapper.className = "flex flex-col items-start gap-1";
   const liveBubble = document.createElement("div");
-  liveBubble.className = "msg-bubble msg-assistant";
+  liveBubble.className = "max-w-[92%] rounded-md bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface px-4 py-3 whitespace-pre-wrap text-body-md";
   const textEl = document.createElement("div");
   textEl.textContent = "Thinking...";
   liveBubble.appendChild(textEl);
-  container.appendChild(liveBubble);
+  liveWrapper.appendChild(liveBubble);
+  container.appendChild(liveWrapper);
   container.scrollTop = container.scrollHeight;
 
   let fullReply = "";
@@ -1149,8 +1157,8 @@ function bindEvents() {
   $("#brandHomeBtn")?.addEventListener("click", () => switchView("chat"));
   $$(".nav-btn[data-view]").forEach((btn) => btn.addEventListener("click", () => switchView(btn.dataset.view)));
 
-  $("#voiceMicBtn").addEventListener("click", toggleVoiceMic);
-  $("#stopAudioBtn").addEventListener("click", stopSpeaking);
+  $("#voiceMicBtn")?.addEventListener("click", toggleVoiceMic);
+  $("#stopAudioBtn")?.addEventListener("click", stopSpeaking);
 
   $("#voiceLoopBtn").addEventListener("click", () => {
     state.handsFreeLoop = !state.handsFreeLoop;
@@ -1179,25 +1187,29 @@ function bindEvents() {
   $("#newChatBtn").addEventListener("click", startFreshChat);
   $("#sidebarNewChatBtn")?.addEventListener("click", startFreshChat);
 
-  $("#voiceCoreBtn")?.addEventListener("click", toggleVoiceMic);
-  $("#coreSpeakBtn")?.addEventListener("click", toggleVoiceMic);
-  $("#barMicBtn")?.addEventListener("click", toggleVoiceMic);
-  $("#coreOpenTasksBtn")?.addEventListener("click", () => switchView("projects"));
+  $("#voice-core-btn")?.addEventListener("click", toggleVoiceMic);
+  $("#voice-action-btn")?.addEventListener("click", toggleVoiceMic);
+  $("#bar-mic-btn")?.addEventListener("click", toggleVoiceMic);
+  $("#hud-open-tasks-btn")?.addEventListener("click", () => switchView("projects"));
+  $("#hud-manage-tasks-btn")?.addEventListener("click", () => switchView("projects"));
 
-  $("#hudQuickRemBtn")?.addEventListener("click", () => {
+  $("#add-reminder-quick")?.addEventListener("click", () => {
     switchView("system");
     $$("#settingsTabs .pill-filter").forEach((t) => t.classList.toggle("active", t.dataset.stab === "google"));
     $$(".settings-pane").forEach((p) => p.classList.toggle("active", p.id === "stab-google"));
   });
 
-  $("#toggleChatBtn")?.addEventListener("click", () => {
-    const rail = $("#chatspaceRail");
-    const grid = $("#stitchGrid");
-    const btn = $("#toggleChatBtn");
-    if (!rail || !grid || !btn) return;
+  $("#toggle-chat-btn")?.addEventListener("click", () => {
+    const rail = $("#chatspace-rail");
+    const stage = $("#voice-hud-stage");
+    const label = $("#toggle-chat-label");
+    const btn = $("#toggle-chat-btn");
+    if (!rail || !stage || !btn) return;
     const hidden = rail.classList.toggle("hidden");
-    grid.classList.toggle("chat-hidden", hidden);
-    btn.textContent = hidden ? "Open Chatspace" : "Hide Chatspace";
+    btn.setAttribute("aria-expanded", String(!hidden));
+    stage.classList.toggle("lg:col-span-12", hidden);
+    stage.classList.toggle("lg:col-span-7", !hidden);
+    if (label) label.textContent = hidden ? "Open Chatspace" : "Hide Chatspace";
   });
 
   $("#chatForm").addEventListener("submit", (e) => { e.preventDefault(); sendChatMessage($("#chatInput").value); });
