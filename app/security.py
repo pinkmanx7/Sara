@@ -120,7 +120,9 @@ class SecurityShieldMiddleware(BaseHTTPMiddleware):
                 content={"detail": "SARA Shield intercepted an unexpected error to prevent malfunction."},
             )
 
-        # 4. Strict Security Headers
+        # 4. Strict Security Headers & No-Store for local UI assets
+        if path == "/" or path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
