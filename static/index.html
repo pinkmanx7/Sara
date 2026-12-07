@@ -3,400 +3,466 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SARA AGENT — Voice & Personal AI</title>
+  <title>SARA AGENT — Precision Voice &amp; Agentic HUD</title>
+  <link href="https://fonts.googleapis.com/css2?family=Titillium+Web:wght@600;700;900&amp;family=PT+Sans:wght@400;700&amp;family=Red+Hat+Mono:wght@500;700&amp;display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <!-- Left Navigation Rail -->
-    <aside class="sidebar">
-      <button id="brandHomeBtn" class="brand brand-btn" type="button" title="Return to Home (Command Center)">
-        <div class="reactor-ring" id="reactorRing">
-          <span class="reactor-core"></span>
+  <div class="hud-shell">
+    <!-- Top Tactical Command Header (Stitch HUD) -->
+    <header class="hud-header">
+      <button id="brandHomeBtn" class="brand-btn" type="button" title="Return to Command HUD">
+        <div class="brand-logo-box" id="reactorRing" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.75" stroke-dasharray="18 6"></circle>
+            <circle cx="12" cy="12" r="5" stroke="currentColor" stroke-width="2"></circle>
+            <circle cx="12" cy="12" r="2" fill="currentColor"></circle>
+            <path d="M12 1V4M12 20V23M1 12H4M20 12H23" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"></path>
+          </svg>
         </div>
         <div>
-          <div class="brand-title">SARA AGENT</div>
+          <div class="brand-title-row">
+            <span class="brand-title">SARA AGENT</span>
+            <span class="brand-online">ONLINE</span>
+          </div>
+          <div class="brand-sub">Tactical Voice &amp; Agentic HUD</div>
         </div>
       </button>
 
-      <nav class="nav-list">
-        <button class="nav-btn active" data-view="chat">
-          <span class="nav-icon">◈</span> Command Center
-        </button>
-        <button class="nav-btn" data-view="projects">
-          <span class="nav-icon">◫</span> Projects & Tasks
-        </button>
-        <button class="nav-btn" data-view="sessions">
-          <span class="nav-icon">◷</span> Sessions
-        </button>
-        <button class="nav-btn" data-view="system">
-          <span class="nav-icon">⚙</span> Settings
-        </button>
-      </nav>
-
-      <!-- ChatGPT-style Sessions & + New Chat -->
-      <div class="sidebar-section" style="flex:1;min-height:0;display:flex;flex-direction:column;">
-        <div class="section-header">
-          <span class="section-label">Sessions</span>
-          <button id="sidebarNewChatBtn" class="mini-btn">+ New Chat</button>
+      <!-- Live IST Clock & Telemetry Strip -->
+      <div class="hud-telemetry-strip">
+        <div class="tele-item">
+          <span class="tele-label">LOCAL</span>
+          <span id="istClockTime" class="tele-val accent">--:--:-- -- IST</span>
         </div>
-        <div id="sidebarSessionsList" class="conversation-list" style="flex:1;max-height:none;"></div>
-      </div>
-
-      <div class="sidebar-section">
-        <label class="section-label" for="globalProjectFilter">Project Context</label>
-        <select id="globalProjectFilter" class="input-select">
-          <option value="">All Projects</option>
-        </select>
-      </div>
-
-      <!-- Bottom-Left Unified Jarvis Indian Standard Time Clock -->
-      <div class="ist-clock-box" id="istClockBox">
-        <div class="ist-clock-time" id="istClockTime">--:--:-- --</div>
-        <div class="ist-clock-date" id="istClockDate">---, -- --- ----</div>
-      </div>
-    </aside>
-
-    <!-- Main Workspace -->
-    <main class="main-area">
-      <!-- Top Voice & Quick Capture Bar -->
-      <header class="topbar">
-        <form id="brainDumpForm" class="brain-dump-form">
-          <span class="kbd-badge">Ctrl+K</span>
-          <input
-            id="brainDumpInput"
-            type="text"
-            placeholder="Quick Capture (Ctrl+K): 'Remind me to call Alex tomorrow 5pm' or 'Fix bug urgent'"
-            autocomplete="off"
-          />
-          <button type="submit" class="btn-secondary">Add</button>
-        </form>
-
-        <div class="voice-controls">
-          <button id="voiceMicBtn" class="voice-btn" title="Push to Talk (Ctrl+M)">
-            <span class="voice-dot"></span>
-            <span id="voiceMicLabel">Speak</span>
-          </button>
-          <button id="voiceLoopBtn" class="btn-secondary" title="Hands-Free Continuous Voice Mode">
-            ∞ Hands-Free
-          </button>
-          <button id="autoSpeakBtn" class="mini-btn" title="Toggle Auto-Read Replies">
-            🔇 Manual Read
-          </button>
-          <button id="stopAudioBtn" class="mini-btn hidden" title="Stop Speaking">⏹</button>
-          <button id="pendingBadgeBtn" class="pill-btn hidden">
-            Approvals: <span id="pendingCount">0</span>
-          </button>
+        <span class="tele-sep">|</span>
+        <div class="tele-item">
+          <span id="istClockDate" class="tele-val">---, -- --- ----</span>
         </div>
-      </header>
+        <span class="tele-sep">|</span>
+        <div class="tele-item">
+          <span class="tele-label">SHIELD</span>
+          <span class="tele-val accent">ACTIVE</span>
+        </div>
+      </div>
 
-      <!-- VIEW 1: 3D Holographic Voice Command Center -->
-      <section id="view-chat" class="view active">
-        <canvas id="holoWaveCanvas" class="holo-wave-bg"></canvas>
-        <div class="chat-container">
-          <!-- Inline Approvals Banner (shown only when needed) -->
+      <div class="header-right">
+        <nav class="nav-pills">
+          <button class="nav-btn active" data-view="chat">◈ Command HUD</button>
+          <button class="nav-btn" data-view="projects">◫ Projects &amp; Tasks</button>
+          <button class="nav-btn" data-view="sessions">◷ Sessions</button>
+          <button class="nav-btn" data-view="system">⚙ Settings</button>
+        </nav>
+        <button id="toggleChatBtn" class="btn-secondary" type="button" title="Toggle Chatspace Rail">Hide Chatspace</button>
+      </div>
+    </header>
+
+    <!-- Sub Command Bar: Quick Capture (Ctrl+K) + Voice Controls -->
+    <div class="sub-command-bar">
+      <form id="brainDumpForm" class="brain-dump-form">
+        <span class="kbd-badge">Ctrl+K</span>
+        <input
+          id="brainDumpInput"
+          type="text"
+          placeholder="Quick Capture (Ctrl+K): 'Remind me to call Alex tomorrow 5pm' or 'Fix bug urgent'"
+          autocomplete="off"
+        />
+        <button type="submit" class="btn-secondary">Add</button>
+      </form>
+
+      <div class="voice-controls">
+        <span id="headerVoiceBadge" class="status-badge">
+          <span class="status-dot"></span>
+          <span id="headerVoiceLabel">Voice Ready</span>
+        </span>
+        <button id="voiceMicBtn" class="voice-btn" type="button" title="Push to Talk (Ctrl+M)">
+          <span class="voice-dot"></span>
+          <span id="voiceMicLabel">Speak</span>
+        </button>
+        <button id="voiceLoopBtn" class="btn-secondary" type="button" title="Hands-Free Continuous Voice Mode">∞ Hands-Free</button>
+        <button id="autoSpeakBtn" class="mini-btn" type="button" title="Toggle Auto-Read Replies">🔇 Manual Read</button>
+        <button id="stopAudioBtn" class="mini-btn hidden" type="button" title="Stop Speaking">⏹</button>
+        <button id="pendingBadgeBtn" class="pill-btn hidden" type="button">Approvals: <span id="pendingCount">0</span></button>
+      </div>
+    </div>
+
+    <!-- VIEW 1: Stitch 12-Column Tactical Voice HUD + Chatspace Rail -->
+    <section id="view-chat" class="view active">
+      <div id="stitchGrid" class="stitch-grid">
+        <!-- Left 7 Cols: Voice Core, Operational Cards & Execution Log -->
+        <div id="voiceHudStage" class="hud-stage-col">
+          <div class="voice-core-card">
+            <canvas id="holoWaveCanvas" class="holo-wave-bg"></canvas>
+            <span class="corner-bracket cb-tl"></span>
+            <span class="corner-bracket cb-tr"></span>
+            <span class="corner-bracket cb-bl"></span>
+            <span class="corner-bracket cb-br"></span>
+
+            <div class="core-top-meta">
+              <span>Acoustic Core · Local Whisper + Piper Male</span>
+              <span class="mono">48 kHz · SECURE</span>
+            </div>
+
+            <button id="voiceCoreBtn" class="voice-orb-btn" type="button" aria-label="Toggle SARA voice listening">
+              <svg width="136" height="136" viewBox="0 0 176 176" fill="none">
+                <circle cx="88" cy="88" r="82" stroke="#434656" stroke-width="1" stroke-dasharray="3 5"></circle>
+                <circle cx="88" cy="88" r="70" stroke="#B6C4FF" stroke-width="1.5" stroke-dasharray="28 10 8 10"></circle>
+                <circle cx="88" cy="88" r="56" stroke="#B6C4FF" stroke-width="2"></circle>
+                <circle cx="88" cy="88" r="42" fill="#0055FF"></circle>
+                <path d="M88 2V10M88 166V174M2 88H10M166 88H174" stroke="#B6C4FF" stroke-width="1.5" stroke-linecap="round"></path>
+                <rect x="69" y="76" width="4" height="24" rx="2" fill="#E3E6FF" class="eq-bar paused" style="animation-delay:0ms;"></rect>
+                <rect x="77" y="68" width="4" height="40" rx="2" fill="#E3E6FF" class="eq-bar paused" style="animation-delay:140ms;"></rect>
+                <rect x="85" y="62" width="6" height="52" rx="3" fill="#E3E6FF" class="eq-bar paused" style="animation-delay:280ms;"></rect>
+                <rect x="95" y="68" width="4" height="40" rx="2" fill="#E3E6FF" class="eq-bar paused" style="animation-delay:180ms;"></rect>
+                <rect x="103" y="76" width="4" height="24" rx="2" fill="#E3E6FF" class="eq-bar paused" style="animation-delay:90ms;"></rect>
+              </svg>
+            </button>
+
+            <h1 id="voiceStateTitle" class="voice-heading">Voice Standby</h1>
+            <p id="voiceStateSub" class="voice-sub">Click the Acoustic Core or Speak (Ctrl+M) to command SARA, or highlight any message to read aloud.</p>
+
+            <div class="core-actions">
+              <button id="coreSpeakBtn" class="btn-primary" type="button">🎙 Start Listening</button>
+              <button id="coreOpenTasksBtn" class="btn-secondary" type="button">◫ Open Tasks</button>
+            </div>
+
+            <div class="subagents-strip">
+              <div class="subagent-chip"><span class="muted">CODE_AGENT</span><span style="color:var(--primary)">ARMED</span></div>
+              <div class="subagent-chip"><span class="muted">PHONE_SYNC</span><span id="hudPhoneStatus" style="color:var(--primary)">READY</span></div>
+              <div class="subagent-chip"><span class="muted">REMINDERS</span><span id="hudRemindersCount" style="color:var(--tertiary)">0 DUE</span></div>
+            </div>
+          </div>
+
+          <!-- Operational Context Grid -->
+          <div class="context-grid-2">
+            <article class="hud-card">
+              <div>
+                <div class="hud-card-header">
+                  <h3>Upcoming Reminders</h3>
+                  <span id="hudRemBadge" class="badge prio-high">0</span>
+                </div>
+                <div id="hudRemindersList" class="specs-list muted" style="margin-top:8px;">No pending reminders.</div>
+              </div>
+              <div class="hud-card-footer">
+                <span class="muted">Persistent Backend Scheduler</span>
+                <button type="button" id="hudQuickRemBtn" class="mini-btn">+ Add Reminder</button>
+              </div>
+            </article>
+
+            <article class="hud-card">
+              <div>
+                <div class="hud-card-header">
+                  <h3>Active Tasks Pulse</h3>
+                  <span id="hudTasksBadge" class="badge prio-medium">0</span>
+                </div>
+                <div id="hudTasksList" class="specs-list muted" style="margin-top:8px;">No open tasks.</div>
+              </div>
+              <div class="hud-card-footer">
+                <span class="muted">Project Context</span>
+                <select id="globalProjectFilter" class="input-select" style="padding:3px 8px;font-size:11.5px;">
+                  <option value="">All Projects</option>
+                </select>
+              </div>
+            </article>
+          </div>
+
+          <!-- Agent Execution Log -->
+          <article class="exec-log-card">
+            <div class="hud-card-header" style="padding-bottom:6px;border-bottom:1px solid var(--outline-variant);">
+              <span class="tele-label" style="color:var(--on-surface);">AGENT EXECUTION LOG</span>
+              <span class="mono muted">STREAM // LIVE</span>
+            </div>
+            <div id="hudExecLog" class="specs-list"></div>
+          </article>
+        </div>
+
+        <!-- Right 5 Cols: Chatspace Rail -->
+        <aside id="chatspaceRail" class="chatspace-rail">
+          <div class="chatspace-header">
+            <div>
+              <h2>Chatspace</h2>
+              <span id="activeSessionLabel" class="mono muted">New Session</span>
+            </div>
+            <button id="sidebarNewChatBtn" class="mini-btn" type="button">+ New Chat</button>
+          </div>
+
           <div id="inlineApprovalsBar" class="inline-approvals hidden"></div>
 
-          <div class="chat-messages" id="chatMessages"></div>
+          <div id="chatMessages" class="chat-messages"></div>
 
-          <form id="chatForm" class="chat-input-bar holo-dock">
-            <textarea
-              id="chatInput"
-              rows="2"
-              placeholder="Command SARA AGENT (Enter to send, Ctrl+M for voice)..."
-            ></textarea>
-            <button type="submit" id="sendChatBtn" class="btn-primary">Send</button>
-          </form>
-        </div>
-      </section>
-
-      <!-- VIEW 2: Projects & Tasks -->
-      <section id="view-projects" class="view">
-        <div class="view-header">
-          <div>
-            <h2>Projects & Tasks</h2>
-            <p>Manage active projects and execute daily tasks.</p>
-          </div>
-          <div class="header-actions">
-            <button id="openNewProjectBtn" class="btn-secondary">+ New Project</button>
-            <button id="openNewTaskBtn" class="btn-primary">+ New Task</button>
-          </div>
-        </div>
-
-        <div id="projectsGrid" class="projects-grid"></div>
-
-        <div class="tasks-section">
-          <div class="tasks-toolbar">
-            <h3>Tasks</h3>
-            <div class="filter-pills" id="taskStatusFilters">
-              <button class="pill-filter active" data-status="">All</button>
-              <button class="pill-filter" data-status="todo">Todo</button>
-              <button class="pill-filter" data-status="in_progress">In Progress</button>
-              <button class="pill-filter" data-status="blocked">Issues / Blocked</button>
-              <button class="pill-filter" data-status="done">Completed</button>
-            </div>
-          </div>
-          <div id="tasksSummaryBar" class="tasks-summary-bar"></div>
-          <div id="tasksList" class="tasks-list"></div>
-        </div>
-      </section>
-
-      <!-- VIEW 3: Sessions & History Manager -->
-      <section id="view-sessions" class="view">
-        <div class="view-header">
-          <div>
-            <h2>Sessions & History</h2>
-            <p>Browse, search, resume, or clean up all conversation sessions.</p>
-          </div>
-          <div class="header-actions">
-            <input id="sessionSearchInput" type="text" placeholder="Search sessions..." />
-            <button id="newChatBtn" class="btn-primary">+ New Session</button>
-          </div>
-        </div>
-
-        <div class="sessions-workspace">
-          <div id="sessionsManagerList" class="sessions-manager-list"></div>
-          <div class="panel-card session-preview-card">
-            <div class="section-header" style="margin-bottom:12px;">
-              <h3 id="sessionPreviewTitle" style="margin:0;">Select a Session</h3>
-              <button id="resumeSessionBtn" class="btn-primary hidden">Resume in Command Center</button>
-            </div>
-            <div id="sessionPreviewMessages" class="session-preview-messages muted">
-              Click any session on the left to inspect its full conversation history.
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- VIEW 4: User's Custom Personal Section -->
-      <section id="view-custom-section" class="view">
-        <div class="view-header">
-          <div class="custom-sec-heading">
-            <span id="customSecIcon" class="sec-icon-lg">★</span>
-            <div>
-              <h2 id="customSecTitle">Personal Section</h2>
-              <p id="customSecDesc" class="muted"></p>
-            </div>
-          </div>
-          <div class="header-actions">
-            <button id="askJarvisSectionBtn" class="btn-secondary">Ask SARA AGENT</button>
-            <button id="deleteSectionBtn" class="btn-danger-outline">Delete Section</button>
-          </div>
-        </div>
-
-        <form id="sectionItemCreateForm" class="panel-card inline-form">
-          <input id="secItemTitle" type="text" placeholder="Add item, note, or AI prompt..." required />
-          <input id="secItemContent" type="text" placeholder="Optional details / prompt text..." />
-          <select id="secItemPriority" class="input-select">
-            <option value="medium">Medium</option>
-            <option value="high">High</option>
-            <option value="urgent">Urgent</option>
-            <option value="low">Low</option>
-          </select>
-          <button type="submit" class="btn-primary">+ Add</button>
-        </form>
-
-        <div id="sectionItemsList" class="tasks-list"></div>
-      </section>
-
-      <!-- VIEW 4: Versatile Settings Section -->
-      <section id="view-system" class="view">
-        <div class="view-header">
-          <div>
-            <h2>Settings & Specifications</h2>
-            <p>Configure Voice, Local AI Models, Workspace paths, and inspect system specifications.</p>
-          </div>
-          <div class="header-actions">
-            <button type="button" id="refreshSpecsBtn" class="btn-secondary">↻ Refresh Specs</button>
-            <button type="button" id="exportDataBtn" class="btn-secondary">⬇ Export Backup</button>
-          </div>
-        </div>
-
-        <div class="settings-tabs" id="settingsTabs">
-          <button type="button" class="pill-filter active" data-stab="voice">🎙 Voice & Speech</button>
-          <button type="button" class="pill-filter" data-stab="model">🧠 AI Model (Ollama)</button>
-          <button type="button" class="pill-filter" data-stab="google">📧 Google & Reminders</button>
-          <button type="button" class="pill-filter" data-stab="phone">📱 Phone Sync</button>
-          <button type="button" class="pill-filter" data-stab="specs">🖥 System & Security</button>
-        </div>
-
-        <div class="settings-pane active" id="stab-voice">
-          <form id="voiceSettingsForm" class="panel-card form-stack">
-            <h3>Male Character AI Voice (TTS & Mic)</h3>
-            <label>
-              <span>Voice Engine</span>
-              <select id="settingVoiceEngine" class="input-select">
-                <option value="piper">Local Neural Male Voice (Piper AI)</option>
-                <option value="sapi">Windows SAPI Male Character (WAV)</option>
-                <option value="browser">Browser SpeechSynthesis</option>
-              </select>
-            </label>
-            <label>
-              <span>Voice Actor</span>
-              <select id="settingVoiceName" class="input-select"></select>
-            </label>
-            <div class="form-row-2">
-              <label>
-                <span>Character Pitch (Deep Middle-Aged: -3): <strong id="pitchValLabel">-3</strong></span>
-                <input id="settingVoicePitch" type="range" min="-8" max="4" step="1" value="-3" />
-              </label>
-              <label>
-                <span>Speaking Cadence (Measured: -1): <strong id="rateValLabel">-1</strong></span>
-                <input id="settingVoiceRate" type="range" min="-5" max="5" step="1" value="-1" />
-              </label>
-            </div>
-            <label class="checkbox-row">
-              <input id="settingAutoSpeak" type="checkbox" />
-              <span>Automatically read SARA AGENT replies aloud</span>
-            </label>
-            <label>
-              <span>Holographic Wave Intensity</span>
-              <select id="holoModeSelect" class="input-select">
-                <option value="calm" selected>Holo: Calm (Default)</option>
-                <option value="pulse">Holo: Pulse</option>
-                <option value="hyper">Holo: Hyper</option>
-              </select>
-            </label>
-            <div class="form-actions">
-              <button type="submit" class="btn-primary">Save Voice Settings</button>
-              <button type="button" id="testVoiceBtn" class="btn-secondary">▶ Test Character Voice</button>
-            </div>
-          </form>
-        </div>
-
-        <div class="settings-pane" id="stab-model">
-          <form id="settingsForm" class="panel-card form-stack">
-            <h3>Local AI Model Configuration (Ollama)</h3>
-            <div class="form-row-2">
-              <label>
-                <span>Ollama Base URL</span>
-                <input id="settingOllamaUrl" type="text" required />
-              </label>
-              <label>
-                <span>Active Medium Model</span>
-                <input id="settingOllamaModel" type="text" required />
-              </label>
-            </div>
-            <div class="form-row-2">
-              <label>
-                <span>Embedding Model</span>
-                <input id="settingEmbedModel" type="text" />
-              </label>
-              <label>
-                <span>Context Window (Tokens)</span>
-                <input id="settingNumCtx" type="number" min="1024" max="32768" step="512" value="4096" />
-              </label>
-            </div>
-            <label>
-              <span>Model Keep-Alive Duration</span>
-              <input id="settingKeepAlive" type="text" placeholder="30m" />
-            </label>
-            <label>
-              <span>System Persona</span>
-              <textarea id="settingPersona" rows="3"></textarea>
-            </label>
-            <div class="form-actions">
-              <button type="submit" class="btn-primary">Save Model Settings</button>
-              <button type="button" id="testOllamaBtn" class="btn-secondary">Test Ollama Connection</button>
-            </div>
-            <div id="ollamaDiagResult" class="muted"></div>
-            <div>
-              <div class="section-label" style="margin-bottom:6px;">Recommended Medium Models</div>
-              <div id="recommendedModelsList" class="chip-row"></div>
-            </div>
-            <div>
-              <div class="section-label" style="margin:10px 0 6px;">Installed Local Models</div>
-              <div id="installedModelsList" class="muted">Checking...</div>
-            </div>
-          </form>
-        </div>
-
-        <div class="settings-pane" id="stab-google">
-          <div class="system-grid">
-            <div class="panel-card form-stack">
-              <h3>Google Email & Calendar Sync</h3>
-              <div id="googleStatusBox" class="muted">Checking Google connection...</div>
-              <label>
-                <span>Upload Google OAuth Desktop credentials.json</span>
-                <input id="googleCredsFile" type="file" accept=".json" />
-              </label>
-              <div class="form-actions">
-                <button type="button" id="uploadGoogleCredsBtn" class="btn-secondary">Upload Credentials</button>
-                <button type="button" id="connectGoogleBtn" class="btn-primary">Connect Google Account</button>
-              </div>
-              <div class="section-header" style="margin-top:8px;">
-                <span class="section-label">Recent Gmail Inbox</span>
-                <button type="button" id="refreshEmailsBtn" class="mini-btn">↻ Refresh</button>
-              </div>
-              <div id="googleEmailsList" class="specs-list muted">Not connected yet.</div>
+          <div class="chatspace-footer">
+            <div class="chip-row">
+              <button type="button" class="chip-btn" data-prompt="List my open tasks">/tasks</button>
+              <button type="button" class="chip-btn" data-prompt="Convert 100 USD into INR">/usd to inr</button>
+              <button type="button" class="chip-btn" data-prompt="Check my phone messages">/phone sms</button>
+              <button type="button" class="chip-btn" data-prompt="Check my emails">/gmail</button>
             </div>
 
-            <div class="panel-card form-stack">
-              <h3>Reminders (Local + Google Calendar)</h3>
-              <form id="reminderCreateForm" class="inline-form">
-                <input id="reminderTitleInput" type="text" placeholder="Reminder title (e.g. Call client)" required />
-                <input id="reminderTimeInput" type="datetime-local" />
-                <button type="submit" class="btn-primary">+ Set</button>
-              </form>
-              <div id="remindersList" class="specs-list muted">No reminders set.</div>
-            </div>
-          </div>
-        </div>
-
-        <div class="settings-pane" id="stab-phone">
-          <div class="system-grid">
-            <div class="panel-card form-stack">
-              <h3>Phone Pairing & Security Token</h3>
-              <div id="phoneStatusBox" class="specs-list muted">Loading phone bridge...</div>
-              <label>
-                <span>Optional ntfy Push Topic URL (instant mobile alerts)</span>
-                <input id="phoneNtfyInput" type="text" placeholder="https://ntfy.sh/my-private-sara-topic" />
-              </label>
-              <div class="form-actions">
-                <button type="button" id="savePhoneNtfyBtn" class="btn-primary">Save Push URL</button>
-                <button type="button" id="rotatePhoneTokenBtn" class="btn-secondary">↻ Rotate Token</button>
-              </div>
-            </div>
-
-            <div class="panel-card form-stack">
-              <div class="section-header">
-                <h3 style="margin:0;">SMS & Notifications Feed</h3>
-                <button type="button" id="refreshPhoneMsgsBtn" class="mini-btn">↻ Refresh</button>
-              </div>
-              <form id="phoneSendForm" class="inline-form">
-                <select id="phoneSendChannel" class="input-select">
-                  <option value="notification">Push Notification</option>
-                  <option value="sms">Queue SMS</option>
-                </select>
-                <input id="phoneSendTo" type="text" placeholder="Phone # (for SMS)" />
-                <input id="phoneSendBody" type="text" placeholder="Message text..." required />
-                <button type="submit" class="btn-primary">Send</button>
-              </form>
-              <div id="phoneMessagesList" class="specs-list muted">No phone messages synced yet.</div>
-            </div>
-          </div>
-        </div>
-
-        <div class="settings-pane" id="stab-specs">
-          <div class="system-grid">
-            <form id="workspaceSettingsForm" class="panel-card form-stack">
-              <h3>Workspace Specification</h3>
-              <label>
-                <span>Default Workspace Root</span>
-                <input id="settingWorkspaceRoot" type="text" />
-              </label>
-              <div class="form-actions">
-                <button type="submit" class="btn-primary">Save Workspace</button>
-              </div>
+            <form id="chatForm" class="chat-input-bar">
+              <textarea id="chatInput" rows="1" placeholder="Command SARA or type /tasks, /remind..."></textarea>
+              <button id="barMicBtn" class="btn-secondary" type="button" title="Voice Input (Ctrl+M)">🎙</button>
+              <button id="sendChatBtn" class="btn-primary" type="submit">Send</button>
             </form>
-            <div class="panel-card">
-              <h3>Live Hardware & Database Specs</h3>
-              <div id="systemSpecsBody" class="specs-list muted">Loading specifications...</div>
-            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- VIEW 2: Projects & Tasks -->
+    <section id="view-projects" class="view">
+      <div class="view-header">
+        <div>
+          <h2>Projects &amp; Tasks</h2>
+          <p>Track completed, incomplete, and blocked tasks across your projects.</p>
+        </div>
+        <div class="header-actions">
+          <button id="openNewProjectBtn" class="btn-secondary" type="button">+ New Project</button>
+          <button id="openNewTaskBtn" class="btn-primary" type="button">+ New Task</button>
+        </div>
+      </div>
+
+      <div id="projectsGrid" class="projects-grid"></div>
+
+      <div class="tasks-section">
+        <div class="tasks-toolbar">
+          <h3>Tasks</h3>
+          <div class="filter-pills" id="taskStatusFilters">
+            <button class="pill-filter active" data-status="">All</button>
+            <button class="pill-filter" data-status="todo">Todo</button>
+            <button class="pill-filter" data-status="in_progress">In Progress</button>
+            <button class="pill-filter" data-status="blocked">Issues / Blocked</button>
+            <button class="pill-filter" data-status="done">Completed</button>
           </div>
         </div>
-      </section>
-    </main>
+        <div id="tasksSummaryBar" class="tasks-summary-bar"></div>
+        <div id="tasksList" class="tasks-list"></div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: Sessions & History Manager -->
+    <section id="view-sessions" class="view">
+      <div class="view-header">
+        <div>
+          <h2>Sessions &amp; History</h2>
+          <p>Browse, search, resume, or delete past conversation sessions.</p>
+        </div>
+        <div class="header-actions">
+          <input id="sessionSearchInput" type="text" placeholder="Search sessions..." />
+          <button id="newChatBtn" class="btn-primary" type="button">+ New Chat</button>
+        </div>
+      </div>
+
+      <div class="sessions-workspace">
+        <div id="sessionsManagerList" class="sessions-manager-list"></div>
+        <div class="panel-card session-preview-card">
+          <div class="hud-card-header" style="margin-bottom:12px;">
+            <h3 id="sessionPreviewTitle" style="margin:0;">Select a Session</h3>
+            <button id="resumeSessionBtn" class="btn-primary hidden" type="button">Resume in Command HUD</button>
+          </div>
+          <div id="sessionPreviewMessages" class="session-preview-messages muted">
+            Click any session on the left to inspect its full conversation history.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 4: Versatile Settings Section -->
+    <section id="view-system" class="view">
+      <div class="view-header">
+        <div>
+          <h2>Settings &amp; Specifications</h2>
+          <p>Configure Voice, Local AI Models, Google Workspace, Phone Sync, and System Specs.</p>
+        </div>
+        <div class="header-actions">
+          <button type="button" id="refreshSpecsBtn" class="btn-secondary">↻ Refresh Specs</button>
+          <button type="button" id="exportDataBtn" class="btn-secondary">⬇ Export Backup</button>
+        </div>
+      </div>
+
+      <div class="settings-tabs" id="settingsTabs">
+        <button type="button" class="pill-filter active" data-stab="voice">🎙 Voice &amp; Speech</button>
+        <button type="button" class="pill-filter" data-stab="model">🧠 AI Model (Ollama)</button>
+        <button type="button" class="pill-filter" data-stab="google">📧 Google &amp; Reminders</button>
+        <button type="button" class="pill-filter" data-stab="phone">📱 Phone Sync</button>
+        <button type="button" class="pill-filter" data-stab="specs">🖥 System &amp; Security</button>
+      </div>
+
+      <div class="settings-pane active" id="stab-voice">
+        <form id="voiceSettingsForm" class="panel-card form-stack">
+          <h3>Male Character AI Voice (TTS &amp; Mic)</h3>
+          <label>
+            <span>Voice Engine</span>
+            <select id="settingVoiceEngine" class="input-select">
+              <option value="piper">Local Neural Male Voice (Piper AI)</option>
+              <option value="sapi">Windows SAPI Male Character (WAV)</option>
+              <option value="browser">Browser SpeechSynthesis</option>
+            </select>
+          </label>
+          <label>
+            <span>Voice Actor</span>
+            <select id="settingVoiceName" class="input-select"></select>
+          </label>
+          <div class="form-row-2">
+            <label>
+              <span>Character Pitch (Deep Middle-Aged: -3): <strong id="pitchValLabel">-3</strong></span>
+              <input id="settingVoicePitch" type="range" min="-8" max="4" step="1" value="-3" />
+            </label>
+            <label>
+              <span>Speaking Cadence (Measured: -1): <strong id="rateValLabel">-1</strong></span>
+              <input id="settingVoiceRate" type="range" min="-5" max="5" step="1" value="-1" />
+            </label>
+          </div>
+          <label class="checkbox-row">
+            <input id="settingAutoSpeak" type="checkbox" />
+            <span>Automatically read SARA AGENT replies aloud</span>
+          </label>
+          <label>
+            <span>Holographic Wave Intensity</span>
+            <select id="holoModeSelect" class="input-select">
+              <option value="calm" selected>Holo: Calm (Default)</option>
+              <option value="pulse">Holo: Pulse</option>
+              <option value="hyper">Holo: Hyper</option>
+            </select>
+          </label>
+          <div class="form-actions">
+            <button type="submit" class="btn-primary">Save Voice Settings</button>
+            <button type="button" id="testVoiceBtn" class="btn-secondary">▶ Test Character Voice</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="settings-pane" id="stab-model">
+        <form id="settingsForm" class="panel-card form-stack">
+          <h3>Local AI Model Configuration (Ollama)</h3>
+          <div class="form-row-2">
+            <label>
+              <span>Ollama Base URL</span>
+              <input id="settingOllamaUrl" type="text" required />
+            </label>
+            <label>
+              <span>Active Medium Model</span>
+              <input id="settingOllamaModel" type="text" required />
+            </label>
+          </div>
+          <div class="form-row-2">
+            <label>
+              <span>Embedding Model</span>
+              <input id="settingEmbedModel" type="text" />
+            </label>
+            <label>
+              <span>Context Window (Tokens)</span>
+              <input id="settingNumCtx" type="number" min="1024" max="32768" step="512" value="4096" />
+            </label>
+          </div>
+          <label>
+            <span>Model Keep-Alive Duration</span>
+            <input id="settingKeepAlive" type="text" placeholder="30m" />
+          </label>
+          <label>
+            <span>System Persona</span>
+            <textarea id="settingPersona" rows="3"></textarea>
+          </label>
+          <div class="form-actions">
+            <button type="submit" class="btn-primary">Save Model Settings</button>
+            <button type="button" id="testOllamaBtn" class="btn-secondary">Test Ollama Connection</button>
+          </div>
+          <div id="ollamaDiagResult" class="muted"></div>
+          <div>
+            <div class="tele-label" style="margin-bottom:6px;">Recommended Medium Models</div>
+            <div id="recommendedModelsList" class="chip-row"></div>
+          </div>
+          <div>
+            <div class="tele-label" style="margin:10px 0 6px;">Installed Local Models</div>
+            <div id="installedModelsList" class="muted">Checking...</div>
+          </div>
+        </form>
+      </div>
+
+      <div class="settings-pane" id="stab-google">
+        <div class="system-grid">
+          <div class="panel-card form-stack">
+            <h3>Google Email &amp; Calendar Sync</h3>
+            <div id="googleStatusBox" class="muted">Checking Google connection...</div>
+            <label>
+              <span>Upload Google OAuth Desktop credentials.json</span>
+              <input id="googleCredsFile" type="file" accept=".json" />
+            </label>
+            <div class="form-actions">
+              <button type="button" id="uploadGoogleCredsBtn" class="btn-secondary">Upload Credentials</button>
+              <button type="button" id="connectGoogleBtn" class="btn-primary">Connect Google Account</button>
+            </div>
+            <div class="hud-card-header" style="margin-top:8px;">
+              <span class="tele-label">Recent Gmail Inbox</span>
+              <button type="button" id="refreshEmailsBtn" class="mini-btn">↻ Refresh</button>
+            </div>
+            <div id="googleEmailsList" class="specs-list muted">Not connected yet.</div>
+          </div>
+
+          <div class="panel-card form-stack">
+            <h3>Reminders (Local + Google Calendar)</h3>
+            <form id="reminderCreateForm" class="inline-form">
+              <input id="reminderTitleInput" type="text" placeholder="Reminder title (e.g. Call client)" required />
+              <input id="reminderTimeInput" type="datetime-local" />
+              <button type="submit" class="btn-primary">+ Set</button>
+            </form>
+            <div id="remindersList" class="specs-list muted">No reminders set.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-pane" id="stab-phone">
+        <div class="system-grid">
+          <div class="panel-card form-stack">
+            <h3>Phone Pairing &amp; Security Token</h3>
+            <div id="phoneStatusBox" class="specs-list muted">Loading phone bridge...</div>
+            <label>
+              <span>Optional ntfy Push Topic URL (instant mobile alerts)</span>
+              <input id="phoneNtfyInput" type="text" placeholder="https://ntfy.sh/my-private-sara-topic" />
+            </label>
+            <div class="form-actions">
+              <button type="button" id="savePhoneNtfyBtn" class="btn-primary">Save Push URL</button>
+              <button type="button" id="rotatePhoneTokenBtn" class="btn-secondary">↻ Rotate Token</button>
+            </div>
+          </div>
+
+          <div class="panel-card form-stack">
+            <div class="hud-card-header">
+              <h3 style="margin:0;">SMS &amp; Notifications Feed</h3>
+              <button type="button" id="refreshPhoneMsgsBtn" class="mini-btn">↻ Refresh</button>
+            </div>
+            <form id="phoneSendForm" class="inline-form">
+              <select id="phoneSendChannel" class="input-select">
+                <option value="notification">Push Notification</option>
+                <option value="sms">Queue SMS</option>
+              </select>
+              <input id="phoneSendTo" type="text" placeholder="Phone # (for SMS)" />
+              <input id="phoneSendBody" type="text" placeholder="Message text..." required />
+              <button type="submit" class="btn-primary">Send</button>
+            </form>
+            <div id="phoneMessagesList" class="specs-list muted">No phone messages synced yet.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-pane" id="stab-specs">
+        <div class="system-grid">
+          <form id="workspaceSettingsForm" class="panel-card form-stack">
+            <h3>Workspace Specification</h3>
+            <label>
+              <span>Default Workspace Root</span>
+              <input id="settingWorkspaceRoot" type="text" />
+            </label>
+            <div class="form-actions">
+              <button type="submit" class="btn-primary">Save Workspace</button>
+            </div>
+          </form>
+          <div class="panel-card">
+            <h3>Live Hardware &amp; Database Specs</h3>
+            <div id="systemSpecsBody" class="specs-list muted">Loading specifications...</div>
+          </div>
+        </div>
+      </div>
+    </section>
   </div>
 
   <!-- Modal -->
@@ -404,7 +470,7 @@
     <div class="modal-card">
       <div class="modal-header">
         <h3 id="modalTitle">Modal</h3>
-        <button id="closeModalBtn" class="mini-btn">✕</button>
+        <button id="closeModalBtn" class="mini-btn" type="button">✕</button>
       </div>
       <div id="modalBody"></div>
     </div>

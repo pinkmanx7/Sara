@@ -72,13 +72,38 @@ const holoWaveState = {
 
 function setVoiceHudState(mode, title, sub) {
   holoWaveState.mode = mode || "idle";
-  const orb = $("#voiceOrb");
-  if (orb) {
-    orb.classList.remove("listening", "thinking", "speaking");
+  const coreBtn = $("#voiceCoreBtn");
+  const badge = $("#headerVoiceBadge");
+  const badgeLabel = $("#headerVoiceLabel");
+  const coreSpeakBtn = $("#coreSpeakBtn");
+
+  if (coreBtn) {
+    coreBtn.classList.remove("listening", "thinking", "speaking");
     if (mode === "listening" || mode === "thinking" || mode === "speaking") {
-      orb.classList.add(mode);
+      coreBtn.classList.add(mode);
     }
   }
+  if (badge) {
+    badge.classList.remove("listening", "speaking");
+    if (mode === "listening" || mode === "speaking") badge.classList.add(mode);
+  }
+  if (badgeLabel) {
+    badgeLabel.textContent = mode === "listening"
+      ? "Voice Listening"
+      : mode === "speaking"
+        ? "Speaking"
+        : mode === "thinking"
+          ? "Processing"
+          : "Voice Standby";
+  }
+  if (coreSpeakBtn) {
+    coreSpeakBtn.textContent = mode === "listening" ? "⏹ Stop Listening" : "🎙 Start Listening";
+  }
+
+  $$(".eq-bar").forEach((bar) => {
+    bar.classList.toggle("paused", mode !== "listening" && mode !== "speaking");
+  });
+
   const titleEl = $("#voiceStateTitle");
   const subEl = $("#voiceStateSub");
   if (title && titleEl) titleEl.textContent = title;
@@ -1146,12 +1171,34 @@ function bindEvents() {
   const startFreshChat = () => {
     state.activeConversationId = null;
     $("#chatMessages").innerHTML = "";
+    if ($("#activeSessionLabel")) $("#activeSessionLabel").textContent = "New Session";
     loadConversations();
     switchView("chat");
   };
 
   $("#newChatBtn").addEventListener("click", startFreshChat);
   $("#sidebarNewChatBtn")?.addEventListener("click", startFreshChat);
+
+  $("#voiceCoreBtn")?.addEventListener("click", toggleVoiceMic);
+  $("#coreSpeakBtn")?.addEventListener("click", toggleVoiceMic);
+  $("#barMicBtn")?.addEventListener("click", toggleVoiceMic);
+  $("#coreOpenTasksBtn")?.addEventListener("click", () => switchView("projects"));
+
+  $("#hudQuickRemBtn")?.addEventListener("click", () => {
+    switchView("system");
+    $$("#settingsTabs .pill-filter").forEach((t) => t.classList.toggle("active", t.dataset.stab === "google"));
+    $$(".settings-pane").forEach((p) => p.classList.toggle("active", p.id === "stab-google"));
+  });
+
+  $("#toggleChatBtn")?.addEventListener("click", () => {
+    const rail = $("#chatspaceRail");
+    const grid = $("#stitchGrid");
+    const btn = $("#toggleChatBtn");
+    if (!rail || !grid || !btn) return;
+    const hidden = rail.classList.toggle("hidden");
+    grid.classList.toggle("chat-hidden", hidden);
+    btn.textContent = hidden ? "Open Chatspace" : "Hide Chatspace";
+  });
 
   $("#chatForm").addEventListener("submit", (e) => { e.preventDefault(); sendChatMessage($("#chatInput").value); });
   $("#chatInput").addEventListener("keydown", (e) => {
@@ -1485,6 +1532,58 @@ async function checkDueReminders() {
   } catch (_) {}
 }
 
+async function refreshHudCards() {
+  try {
+    const [rems, tasks, activity, phone] = await Promise.all([
+      api("/api/reminders?status=pending"),
+      api("/api/tasks"),
+      api("/api/activity?limit=4"),
+      api("/api/phone/status"),
+    ]);
+
+    const openTasks = tasks.filter((t) => t.status !== "done");
+    if ($("#hudRemBadge")) $("#hudRemBadge").textContent = String(rems.length);
+    if ($("#hudRemindersCount")) $("#hudRemindersCount").textContent = `${rems.length} DUE`;
+    if ($("#hudTasksBadge")) $("#hudTasksBadge").textContent = String(openTasks.length);
+    if ($("#hudPhoneStatus")) $("#hudPhoneStatus").textContent = phone.ntfy_url ? "LIVE" : "READY";
+
+    const remBox = $("#hudRemindersList");
+    if (remBox) {
+      remBox.innerHTML = rems.slice(0, 3).map((r) => `
+        <div class="spec-row">
+          <span>${escapeHtml(r.title)}</span>
+          <span class="mono" style="color:var(--tertiary)">${escapeHtml(r.remind_at.replace("T", " ").slice(11, 16))}</span>
+        </div>
+      `).join("") || `<div class="muted">No pending reminders.</div>`;
+    }
+
+    const taskBox = $("#hudTasksList");
+    if (taskBox) {
+      taskBox.innerHTML = openTasks.slice(0, 3).map((t) => `
+        <div class="spec-row">
+          <span>#${t.id} ${escapeHtml(t.title)}</span>
+          <span class="badge prio-${escapeHtml(t.priority)}">${escapeHtml(t.priority)}</span>
+        </div>
+      `).join("") || `<div class="muted">All tasks completed.</div>`;
+    }
+
+    const logBox = $("#hudExecLog");
+    if (logBox) {
+      logBox.innerHTML = activity.map((a) => `
+        <div class="exec-log-row">
+          <span>${escapeHtml((a.created_at || "").slice(11, 19))} · ${escapeHtml(a.summary)}</span>
+          <span style="color:var(--primary)">ok</span>
+        </div>
+      `).join("") || `<div class="muted">No events logged yet.</div>`;
+    }
+
+    const currentConv = _cachedConversations.find((c) => c.id === state.activeConversationId);
+    if ($("#activeSessionLabel")) {
+      $("#activeSessionLabel").textContent = currentConv ? currentConv.title : "New Session";
+    }
+  } catch (_) {}
+}
+
 async function init() {
   window.addEventListener("unhandledrejection", (ev) => {
     toast(ev.reason?.message || "Unexpected error intercepted safely", "error");
@@ -1506,7 +1605,9 @@ async function init() {
     loadApprovals(),
     loadSettings(),
   ]);
+  await refreshHudCards();
   setInterval(refreshHealth, 15000);
+  setInterval(refreshHudCards, 15000);
   setInterval(checkDueReminders, 30000);
 }
 
