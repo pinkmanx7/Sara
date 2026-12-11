@@ -172,23 +172,45 @@ if (typeof window !== "undefined") {
     }
 
     async function detectPhoneDetails() {
+      // 1. Prefer native Capacitor Device plugin inside Android APK for genuine hardware details
+      const capDev = window.Capacitor?.Plugins?.Device;
+      if (capDev?.getInfo) {
+        try {
+          const info = await capDev.getInfo();
+          const bat = capDev.getBatteryInfo ? await capDev.getBatteryInfo() : {};
+          const mfg = (info.manufacturer || "").trim();
+          const mdl = (info.model || info.name || "Android").trim();
+          const brandName = mfg ? `${mfg.charAt(0).toUpperCase() + mfg.slice(1)} ${mdl}` : mdl;
+          const pct = typeof bat.batteryLevel === "number" ? `${Math.round(bat.batteryLevel * 100)}%${bat.isCharging ? " ⚡" : ""}` : "--";
+          const network = navigator.connection ? (navigator.connection.effectiveType || "Wi-Fi") : (navigator.onLine ? "Wi-Fi" : "Offline");
+          return {
+            device_name: brandName,
+            device_model: mdl,
+            manufacturer: mfg,
+            os_version: `${info.operatingSystem || "Android"} ${info.osVersion || ""}`.trim(),
+            battery: pct,
+            network,
+            ram_gb: navigator.deviceMemory ? `${navigator.deviceMemory} GB` : "--",
+            screen: `${window.screen.width}x${window.screen.height}`,
+          };
+        } catch (_) {}
+      }
+
+      // 2. High-entropy browser fallback (Chrome /mobile/)
       const ua = navigator.userAgent || "";
       const androidVer = (ua.match(/Android\s+([0-9.]+)/i) || [])[1];
-      let model = (ua.match(/Android[^;)]*;\s*([^;)]+?)(?:\s+Build\/|[;)])/i) || [])[1] || "Android Phone";
+      let model = (ua.match(/Android[^;)]*;\s*([^;)]+?)(?:\s+Build\/|[;)])/i) || [])[1] || "";
       if (navigator.userAgentData?.getHighEntropyValues) {
         try {
           const hi = await navigator.userAgentData.getHighEntropyValues(["model", "platformVersion"]);
           if (hi.model) model = hi.model;
         } catch (_) {}
       }
-      model = model.trim();
-      let name = "Android Device";
-      if (/^SM-/i.test(model)) name = "Samsung Galaxy";
-      else if (/pixel/i.test(model)) name = "Google Pixel";
-      else if (/redmi|poco|mi\s|22\d|23\d|24\d/i.test(model)) name = "Xiaomi / Redmi";
-      else if (/oneplus|cph|le2|ne2/i.test(model)) name = "OnePlus / OPPO";
-      else if (/moto/i.test(model)) name = "Motorola";
-      else if (model && model !== "K") name = model;
+      model = (model || "Android Mobile").trim();
+      if (model === "K") model = "Android Mobile";
+      let name = model;
+      if (/^SM-/i.test(model)) name = `Samsung ${model}`;
+      else if (/pixel/i.test(model)) name = `Google ${model}`;
 
       let battery = "--";
       if (navigator.getBattery) {
@@ -200,10 +222,13 @@ if (typeof window !== "undefined") {
       const network = navigator.connection ? (navigator.connection.effectiveType || "Wi-Fi") : (navigator.onLine ? "Wi-Fi" : "Offline");
       return {
         device_name: name,
-        device_model: model === "K" ? "Android Mobile" : model,
+        device_model: model,
+        manufacturer: "",
         os_version: androidVer ? `Android ${androidVer}` : "Android",
         battery,
         network,
+        ram_gb: navigator.deviceMemory ? `${navigator.deviceMemory} GB` : "--",
+        screen: `${window.screen.width}x${window.screen.height}`,
       };
     }
 
@@ -250,6 +275,10 @@ if (typeof window !== "undefined") {
         ws.onmessage = (ev) => {
           try {
             const msg = JSON.parse(ev.data || "{}");
+            if (msg.event === "phone.request_device") {
+              reportPhoneDevice();
+              return;
+            }
             if (msg.event === "pong" || msg.event === "ping" || msg.event === "connected" || msg.event === "phone.connected" || msg.event === "phone.disconnected") {
               return;
             }

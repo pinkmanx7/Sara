@@ -1466,6 +1466,15 @@ function bindEvents() {
   });
 
   $("#refreshPhoneMsgsBtn")?.addEventListener("click", loadPhoneBridge);
+  $("#fetchPhoneDeviceBtn")?.addEventListener("click", async () => {
+    try {
+      const res = await api("/api/phone/request-device", { method: "POST" });
+      toast(res.requested ? "Fetching original details from linked phone..." : "No phone connected live yet");
+      setTimeout(loadPhoneBridge, 700);
+    } catch (err) {
+      toast(`Fetch failed: ${err.message}`, "error");
+    }
+  });
 
   $("#phoneSendForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -1700,13 +1709,13 @@ function renderPhoneDeviceDemo(dev) {
     dot.classList.toggle("bg-success", connected);
     dot.classList.toggle("bg-dark-tertiary", !connected);
   }
-  if (statusText) statusText.textContent = connected ? "CONNECTED" : (dev.is_demo ? "DEMO PREVIEW" : "STANDBY");
+  if (statusText) statusText.textContent = connected ? "CONNECTED" : "STANDBY";
   if (icon) icon.textContent = connected ? "phonelink_ring" : "smartphone";
-  if (nameEl) nameEl.textContent = dev.device_name || "Android Device";
-  if (modelEl) modelEl.textContent = `${dev.device_model || "Unknown"} · ${dev.os_version || "Android"}`;
-  if (metaEl) metaEl.innerHTML = `<span>${escapeHtml(dev.battery || "--")}</span><span>${escapeHtml(dev.network || "Wi-Fi")}</span>`;
+  if (nameEl) nameEl.textContent = dev.device_name || "No Phone Linked";
+  if (modelEl) modelEl.textContent = `${dev.device_model || "--"} · ${dev.os_version || "--"}`;
+  if (metaEl) metaEl.innerHTML = `<span>${escapeHtml(dev.battery || "--")}</span><span>${escapeHtml(dev.network || "--")}</span>`;
   if (liveTag) {
-    liveTag.textContent = connected ? "● Live Connected" : (dev.is_demo ? "Demo Preview" : "Last Seen Device");
+    liveTag.textContent = connected ? "● Live Connected" : "Last Seen / Waiting";
     liveTag.style.color = connected ? "#22c55e" : "";
   }
   if (specsEl) {
@@ -1714,9 +1723,9 @@ function renderPhoneDeviceDemo(dev) {
       <div class="p-2 rounded bg-dark-surface-container border border-dark-outline-variant"><div class="text-[10px] text-dark-on-surface-variant">Phone</div><div class="font-bold truncate">${escapeHtml(dev.device_name || "--")}</div></div>
       <div class="p-2 rounded bg-dark-surface-container border border-dark-outline-variant"><div class="text-[10px] text-dark-on-surface-variant">Model</div><div class="font-mono font-bold truncate">${escapeHtml(dev.device_model || "--")}</div></div>
       <div class="p-2 rounded bg-dark-surface-container border border-dark-outline-variant"><div class="text-[10px] text-dark-on-surface-variant">OS</div><div class="font-bold truncate">${escapeHtml(dev.os_version || "--")}</div></div>
-      <div class="p-2 rounded bg-dark-surface-container border border-dark-outline-variant"><div class="text-[10px] text-dark-on-surface-variant">IP Address</div><div class="font-mono font-bold truncate">${escapeHtml(dev.ip || "--")}</div></div>
       <div class="p-2 rounded bg-dark-surface-container border border-dark-outline-variant"><div class="text-[10px] text-dark-on-surface-variant">Battery</div><div class="font-bold truncate">${escapeHtml(dev.battery || "--")}</div></div>
       <div class="p-2 rounded bg-dark-surface-container border border-dark-outline-variant"><div class="text-[10px] text-dark-on-surface-variant">Network</div><div class="font-bold truncate">${escapeHtml(dev.network || "--")}</div></div>
+      <div class="p-2 rounded bg-dark-surface-container border border-dark-outline-variant"><div class="text-[10px] text-dark-on-surface-variant">IP / Screen</div><div class="font-mono font-bold truncate">${escapeHtml(dev.ip || "--")} ${dev.screen && dev.screen !== "--" ? "· " + escapeHtml(dev.screen) : ""}</div></div>
     `;
   }
 }

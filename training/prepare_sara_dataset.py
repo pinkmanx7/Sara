@@ -74,6 +74,18 @@ CORE_SARA_EXAMPLES: list[dict[str, Any]] = [
         [{"from": "noreply@github.com", "subject": "Security alert summary"}],
     ),
     _make_sample(
+        "Fetch my linked phone details, model, OS, and battery",
+        "Boss, your linked phone is live: Samsung SM-S918B running Android 14, battery at 88%, on Wi-Fi.",
+        {"name": "get_linked_phone_details", "arguments": {}},
+        {"phone_connected": True, "phone_device": {"device_name": "Samsung SM-S918B", "device_model": "SM-S918B", "os_version": "Android 14", "battery": "88%", "network": "Wi-Fi"}},
+    ),
+    _make_sample(
+        "What is my phone battery and model right now?",
+        "Your connected phone is Google Pixel 8 (Android 14) with 76% battery on 5g.",
+        {"name": "get_linked_phone_details", "arguments": {}},
+        {"phone_connected": True, "phone_device": {"device_name": "Google Pixel 8", "device_model": "Pixel 8", "os_version": "Android 14", "battery": "76%", "network": "5g"}},
+    ),
+    _make_sample(
         "Create a new project called Voice Hub with high priority",
         "Created project 'Voice Hub' (#5) with high priority.",
         {"name": "create_project", "arguments": {"name": "Voice Hub", "priority": "high"}},

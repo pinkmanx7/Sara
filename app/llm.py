@@ -320,6 +320,24 @@ class JarvisAgent:
                 events,
             )
 
+        if any(k in lower for k in ("phone details", "phone model", "phone battery", "fetch phone", "my phone info", "linked phone")):
+            res = self.tool_executor.invoke("get_linked_phone_details", {}, conversation_id=conv_id)
+            events.append(res)
+            out = res.get("output") or {}
+            dev = out.get("phone_device") or {}
+            if not dev or dev.get("status"):
+                return "No linked Android phone has reported its hardware details yet. Open **SARA AGENT PRO** on your phone and connect in **⚙ Pro**.", events
+            return (
+                f"**Linked Phone Details** ({'Connected Live' if out.get('phone_connected') else 'Last Seen'}):\n"
+                f"- **Phone:** {dev.get('device_name', '--')}\n"
+                f"- **Model:** `{dev.get('device_model', '--')}`\n"
+                f"- **OS:** {dev.get('os_version', '--')}\n"
+                f"- **Battery:** {dev.get('battery', '--')}\n"
+                f"- **Network:** {dev.get('network', '--')}\n"
+                f"- **IP:** `{dev.get('ip', '--')}`",
+                events,
+            )
+
         if any(k in lower for k in ("system status", "cpu", "ram", "disk", "telemetry")):
             res = self.tool_executor.invoke("get_system_status", {}, conversation_id=conv_id)
             events.append(res)

@@ -41,13 +41,16 @@ def phone_status(request: Request) -> dict[str, Any]:
             phone_device = {}
     if not phone_device:
         phone_device = {
-            "device_name": "Pixel 8 Pro (Demo)",
-            "device_model": "GC3VE · Android 14",
-            "os_version": "Android 14",
-            "ip": lan_ip,
-            "battery": "92%",
-            "network": "Wi-Fi",
-            "is_demo": True,
+            "device_name": "No Phone Linked",
+            "device_model": "Connect Android app to fetch",
+            "os_version": "--",
+            "manufacturer": "--",
+            "ram_gb": "--",
+            "screen": "--",
+            "ip": "--",
+            "battery": "--",
+            "network": "--",
+            "connected": phone_connected,
         }
     phone_device["connected"] = phone_connected
     with db.connect() as conn:
@@ -433,9 +436,12 @@ def post_guild_message(
 class PhoneDevicePayload(BaseModel):
     device_name: str = Field(default="Android Device", max_length=120)
     device_model: str = Field(default="Unknown Model", max_length=120)
+    manufacturer: str = Field(default="", max_length=80)
     os_version: str = Field(default="Android", max_length=60)
     battery: str = Field(default="--", max_length=40)
     network: str = Field(default="Wi-Fi", max_length=40)
+    ram_gb: str = Field(default="--", max_length=32)
+    screen: str = Field(default="--", max_length=40)
 
 
 @router.post("/device")
@@ -444,7 +450,7 @@ def update_phone_device(
     request: Request,
     x_sara_phone_token: str | None = Header(default=None),
 ) -> dict[str, Any]:
-    """Receive and store the connected phone's name, model, OS, battery, and network."""
+    """Receive and store the connected phone's original hardware name, model, OS, battery, and network."""
     db = request.app.state.db
     if not verify_phone_token(db, x_sara_phone_token):
         raise HTTPException(status_code=401, detail="Invalid or missing X-Sara-Phone-Token")
@@ -452,17 +458,42 @@ def update_phone_device(
     info = {
         "device_name": payload.device_name.strip() or "Android Device",
         "device_model": payload.device_model.strip() or "Unknown Model",
+        "manufacturer": payload.manufacturer.strip() or "",
         "os_version": payload.os_version.strip() or "Android",
         "battery": payload.battery.strip() or "--",
         "network": payload.network.strip() or "Wi-Fi",
+        "ram_gb": payload.ram_gb.strip() or "--",
+        "screen": payload.screen.strip() or "--",
         "ip": request.client.host if request.client else "",
-        "is_demo": False,
         "updated_at": utc_now(),
     }
     live_sync.set_phone_device(info)
     db.set_setting("last_phone_device_json", json.dumps(info))
+    if getattr(request.app.state, "boss_brain", None) is not None:
+        request.app.state.boss_brain.set_profile(
+            "linked_phone",
+            f"{info['device_name']} ({info['device_model']}, {info['os_version']})",
+        )
+        request.app.state.boss_brain.add_fact(
+            "device",
+            f"Boss's linked phone is {info['device_name']} (model {info['device_model']}, {info['os_version']}).",
+            source_db="phone_live",
+        )
     live_sync.broadcast("phone.device_updated", {**info, "connected": True})
     return {"ok": True, "phone_device": {**info, "connected": True}}
+
+
+@router.post("/request-device")
+def request_live_phone_details(request: Request) -> dict[str, Any]:
+    """Ask the linked Android phone over WebSocket to push its latest original hardware/battery details immediately."""
+    connected = live_sync.phone_count() > 0
+    if connected:
+        live_sync.broadcast("phone.request_device", {"requested_at": utc_now()})
+    return {
+        "requested": connected,
+        "phone_connected": connected,
+        "phone_device": live_sync.get_phone_device(),
+    }
 
 
 @router.post("/heal")

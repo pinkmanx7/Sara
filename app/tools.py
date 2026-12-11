@@ -369,6 +369,14 @@ OLLAMA_TOOLS_SCHEMA: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_linked_phone_details",
+            "description": "Fetch the linked Android phone's real hardware details (phone name, model, OS, battery, network, IP) immediately.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
 ]
 
 CONFIRM_REQUIRED_TOOLS = {"delete_task", "archive_project", "send_email", "send_sms_message"}
@@ -856,6 +864,32 @@ class ToolExecutor:
             if args.get("run_now"):
                 todo = self.boss_brain.execute_todo(int(todo["id"]))
             return todo
+
+        if tool_name == "get_linked_phone_details":
+            import json, time
+            from app.services.live_sync import live_sync
+
+            connected = live_sync.phone_count() > 0
+            if connected:
+                prev_ts = live_sync.get_phone_device().get("updated_at")
+                live_sync.broadcast("phone.request_device", {"requested_at": utc_now()})
+                for _ in range(12):
+                    time.sleep(0.1)
+                    cur = live_sync.get_phone_device()
+                    if cur.get("updated_at") and cur.get("updated_at") != prev_ts:
+                        break
+            dev = live_sync.get_phone_device()
+            if not dev:
+                raw = self.db.get_settings_map().get("last_phone_device_json")
+                if raw:
+                    try:
+                        dev = json.loads(raw)
+                    except Exception:
+                        dev = {}
+            return {
+                "phone_connected": connected,
+                "phone_device": dev or {"status": "No phone has reported hardware details yet."},
+            }
 
         raise ValueError(f"Unknown tool: {tool_name}")
 
