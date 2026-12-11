@@ -86,6 +86,18 @@ CORE_SARA_EXAMPLES: list[dict[str, Any]] = [
         {"phone_connected": True, "phone_device": {"device_name": "Google Pixel 8", "device_model": "Pixel 8", "os_version": "Android 14", "battery": "76%", "network": "5g"}},
     ),
     _make_sample(
+        "Use Guild mode to fetch my Termux phone hardware details and update SARA",
+        "Guild mode accessed your linked phone via Termux/WebSocket: Samsung SM-S918B (Android 14, 88% battery) is synced and updated in SARA.",
+        {"name": "get_linked_phone_details", "arguments": {}},
+        {"phone_connected": True, "phone_device": {"device_name": "Samsung SM-S918B", "device_model": "SM-S918B", "os_version": "Android 14", "battery": "88%", "network": "Termux Live"}},
+    ),
+    _make_sample(
+        "In Guild mode, assign a high priority task to run security check on PC",
+        "Boss, I've queued and started 'Run security check on PC' in your Boss execution queue via Guild mode.",
+        {"name": "assign_boss_todo", "arguments": {"title": "Run security check on PC", "priority": "high", "run_now": True}},
+        {"id": 19, "title": "Run security check on PC", "status": "completed"},
+    ),
+    _make_sample(
         "Create a new project called Voice Hub with high priority",
         "Created project 'Voice Hub' (#5) with high priority.",
         {"name": "create_project", "arguments": {"name": "Voice Hub", "priority": "high"}},

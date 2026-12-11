@@ -459,6 +459,17 @@ class JarvisTestSuite(unittest.TestCase):
         self.assertEqual(st_after["phone_device"]["device_name"], "Samsung Galaxy")
         self.assertEqual(st_after["phone_device"]["device_model"], "SM-S918B")
 
+        # Guild Mode command execution (real system command + phone fetch through Guild)
+        with patch("app.llm.OllamaClient.chat", side_effect=RuntimeError("offline")):
+            g_cmd = self.client.post(
+                "/api/phone/guild",
+                headers={"X-Sara-Phone-Token": token},
+                json={"sender": "phone", "body": "/fetch phone"},
+            )
+        self.assertEqual(g_cmd.status_code, 201)
+        self.assertIn("guild_reply", g_cmd.json())
+        self.assertIn("Samsung Galaxy", g_cmd.json()["guild_reply"]["body"])
+
         # Verify live sync snapshot returns both
         sync_res = self.client.get("/api/phone/sync", headers={"X-Sara-Phone-Token": token})
         self.assertEqual(sync_res.status_code, 200)

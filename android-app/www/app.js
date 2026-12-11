@@ -148,6 +148,10 @@ if (typeof window !== "undefined") {
         renderSnapshot(data);
         if ($("#hostLabel")) $("#hostLabel").textContent = baseUrl().replace(/^https?:\/\//, "");
         if (!state.ws || state.ws.readyState !== 1) setLive(true, "SYNCED");
+        if (!state._lastDevPush || Date.now() - state._lastDevPush > 30000) {
+          state._lastDevPush = Date.now();
+          reportPhoneDevice();
+        }
       } catch (_) {
         setLive(false, "OFFLINE");
         renderSnapshot(state.cachedSnapshot);
@@ -614,6 +618,11 @@ if (typeof window !== "undefined") {
       if ($("#sessionSelect")) $("#sessionSelect").value = "";
       loadSessionMessages(null);
     });
+
+    $$("[data-guild-chip]").forEach((btn) => btn.addEventListener("click", () => {
+      if ($("#guildInput")) $("#guildInput").value = btn.dataset.guildChip;
+      sendGuildMessage();
+    }));
 
     $("#guildSendBtn")?.addEventListener("click", sendGuildMessage);
     $("#guildInput")?.addEventListener("keydown", (e) => { if (e.key === "Enter") sendGuildMessage(); });

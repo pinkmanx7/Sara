@@ -377,7 +377,13 @@ globalThis.tailwind.config = {
             </div>
 
             <div id="pcGuildMessages" class="p-4 flex flex-col gap-2.5 max-h-[240px] min-h-[140px] overflow-y-auto text-sm">
-              <div class="text-xs text-dark-on-surface-variant">Text info or random notes here — your phone receives them live in Guild.</div>
+              <div class="text-xs text-dark-on-surface-variant">Chat OR run real tasks &amp; phone commands in Guild (/fetch phone, /system status, /tasks).</div>
+            </div>
+
+            <div class="px-3 pb-2 flex flex-wrap gap-1.5">
+              <button type="button" class="pc-guild-chip px-2.5 py-0.5 rounded-full bg-dark-surface-container border border-dark-outline-variant text-[11px] hover:border-dark-primary" data-guild-cmd="/fetch phone">/fetch phone</button>
+              <button type="button" class="pc-guild-chip px-2.5 py-0.5 rounded-full bg-dark-surface-container border border-dark-outline-variant text-[11px] hover:border-dark-primary" data-guild-cmd="/system status">/system</button>
+              <button type="button" class="pc-guild-chip px-2.5 py-0.5 rounded-full bg-dark-surface-container border border-dark-outline-variant text-[11px] hover:border-dark-primary" data-guild-cmd="/tasks">/tasks</button>
             </div>
 
             <form id="pcGuildForm" class="p-3 border-t border-dark-outline-variant bg-dark-surface-container flex items-center gap-2">

@@ -390,6 +390,31 @@ def phone_run_command(
 class GuildMessagePayload(BaseModel):
     sender: str = Field(default="pc", pattern="^(pc|phone)$")
     body: str = Field(..., min_length=1, max_length=2000)
+    execute: bool | None = None
+
+
+def _is_guild_command(text: str, explicit: bool | None) -> bool:
+    if explicit is True:
+        return True
+    if explicit is False:
+        return False
+    low = text.lower().strip()
+    if low.startswith(("/", "!", "@sara", "run:", "task:", "todo:")):
+        return True
+    return any(
+        k in low
+        for k in (
+            "fetch phone",
+            "phone details",
+            "phone model",
+            "phone battery",
+            "system status",
+            "daily briefing",
+            "remind me",
+            "usd to inr",
+            "usd into inr",
+        )
+    )
 
 
 @router.get("/guild")
@@ -430,6 +455,27 @@ def post_guild_message(
         gid = int(cur.lastrowid)
     item = {"id": gid, "sender": payload.sender, "body": body, "created_at": now}
     live_sync.broadcast("guild.message", item)
+
+    if _is_guild_command(body, payload.execute):
+        cmd = body.lstrip("/!").strip()
+        if cmd.lower().startswith("@sara"):
+            cmd = cmd[5:].strip()
+        if cmd.lower().startswith("run:"):
+            cmd = cmd[4:].strip()
+        if cmd.lower() in ("phone", "fetch phone", "phone details", "phone model", "phone battery"):
+            cmd = "fetch phone details"
+        res = request.app.state.agent.handle_chat(user_message=cmd)
+        reply = (res.get("reply") or "Executed.").strip()
+        reply_ts = utc_now()
+        with db.connect() as conn:
+            rcur = conn.execute(
+                "INSERT INTO guild_messages (sender, body, created_at) VALUES (?, ?, ?)",
+                ("pc", f"[SARA Guild] {reply[:1500]}", reply_ts),
+            )
+            rgid = int(rcur.lastrowid)
+        reply_item = {"id": rgid, "sender": "pc", "body": f"[SARA Guild] {reply[:1500]}", "created_at": reply_ts}
+        live_sync.broadcast("guild.message", reply_item)
+        item["guild_reply"] = reply_item
     return item
 
 
@@ -486,9 +532,16 @@ def update_phone_device(
 @router.post("/request-device")
 def request_live_phone_details(request: Request) -> dict[str, Any]:
     """Ask the linked Android phone over WebSocket to push its latest original hardware/battery details immediately."""
+    import time
     connected = live_sync.phone_count() > 0
     if connected:
+        prev_ts = live_sync.get_phone_device().get("updated_at")
         live_sync.broadcast("phone.request_device", {"requested_at": utc_now()})
+        for _ in range(12):
+            time.sleep(0.1)
+            cur = live_sync.get_phone_device()
+            if cur.get("updated_at") and cur.get("updated_at") != prev_ts:
+                break
     return {
         "requested": connected,
         "phone_connected": connected,

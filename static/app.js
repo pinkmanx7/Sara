@@ -1234,6 +1234,20 @@ function bindEvents() {
     syncRightDockLayout();
   });
 
+  $$(".pc-guild-chip").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const cmd = btn.dataset.guildCmd;
+      if (!cmd) return;
+      try {
+        await api("/api/phone/guild", { method: "POST", body: JSON.stringify({ sender: "pc", body: cmd, execute: true }) });
+        await loadPcGuildMessages();
+        if (cmd.includes("phone")) await loadPhoneBridge();
+      } catch (err) {
+        toast(`Guild command failed: ${err.message}`, "error");
+      }
+    });
+  });
+
   $("#pcGuildForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const input = $("#pcGuildInput");
@@ -1469,8 +1483,11 @@ function bindEvents() {
   $("#fetchPhoneDeviceBtn")?.addEventListener("click", async () => {
     try {
       const res = await api("/api/phone/request-device", { method: "POST" });
-      toast(res.requested ? "Fetching original details from linked phone..." : "No phone connected live yet");
-      setTimeout(loadPhoneBridge, 700);
+      if (res.phone_device && res.phone_device.device_name) {
+        renderPhoneDeviceDemo({ ...res.phone_device, connected: res.phone_connected });
+      }
+      toast(res.requested ? "Fetched original details from linked phone!" : "No phone connected live — open SARA AGENT on phone.");
+      await loadPhoneBridge();
     } catch (err) {
       toast(`Fetch failed: ${err.message}`, "error");
     }
