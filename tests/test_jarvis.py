@@ -417,6 +417,18 @@ class JarvisTestSuite(unittest.TestCase):
         self.assertEqual(cmd_res.status_code, 200)
         self.assertIn("System Telemetry", cmd_res.json()["reply"])
 
+        # Guild chat PC -> Phone and Phone -> PC
+        g1 = self.client.post("/api/phone/guild", json={"sender": "pc", "body": "Random note from PC"})
+        self.assertEqual(g1.status_code, 201)
+        g2 = self.client.post(
+            "/api/phone/guild",
+            headers={"X-Sara-Phone-Token": token},
+            json={"sender": "phone", "body": "Got it on phone!"},
+        )
+        self.assertEqual(g2.status_code, 201)
+        sync_after = self.client.get("/api/phone/sync", headers={"X-Sara-Phone-Token": token}).json()
+        self.assertEqual(len(sync_after["guild_messages"]), 2)
+
         # Verify live sync snapshot returns both
         sync_res = self.client.get("/api/phone/sync", headers={"X-Sara-Phone-Token": token})
         self.assertEqual(sync_res.status_code, 200)

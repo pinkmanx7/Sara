@@ -65,9 +65,17 @@ if (typeof window !== "undefined") {
       el._t = setTimeout(() => { el.style.display = "none"; }, 2800);
     }
 
+    let wasConnected = false;
     function setLive(ok, label) {
       $("#liveDot")?.classList.toggle("live", ok);
       if ($("#liveText")) $("#liveText").textContent = label || (ok ? "LIVE" : "OFFLINE");
+      if ($("#brandTitle")) {
+        $("#brandTitle").textContent = ok ? "SARA AGENT ON PHONE" : "SARA AGENT";
+      }
+      if (ok && !wasConnected) {
+        toast("Connected to PC! SARA AGENT ON PHONE is Live.");
+      }
+      wasConnected = ok;
     }
 
     function headers() {
@@ -109,6 +117,7 @@ if (typeof window !== "undefined") {
         const data = await res.json();
         renderTodos(data.boss_todos || [], data.tasks || []);
         renderReminders(data.reminders || []);
+        renderGuild(data.guild_messages || []);
         if ($("#hostLabel")) $("#hostLabel").textContent = baseUrl().replace(/^https?:\/\//, "");
         if (!state.ws || state.ws.readyState !== 1) setLive(true, "SYNCED");
       } catch (_) {
@@ -123,10 +132,18 @@ if (typeof window !== "undefined") {
       try {
         if (state.ws) state.ws.close();
         const wsBase = baseUrl().replace(/^http:/i, "ws:").replace(/^https:/i, "wss:");
-        const ws = new WebSocket(`${wsBase}/api/phone/ws/live?token=${encodeURIComponent(state.phoneToken)}`);
+        const ws = new WebSocket(`${wsBase}/api/phone/ws/live?token=${encodeURIComponent(state.phoneToken)}&client=phone`);
         state.ws = ws;
         ws.onopen = () => setLive(true, "LIVE WS");
-        ws.onmessage = () => syncSnapshot();
+        ws.onmessage = (ev) => {
+          try {
+            const msg = JSON.parse(ev.data || "{}");
+            if (msg.event === "guild.message" && msg.data?.sender === "pc") {
+              toast(`⚔ Guild (PC): ${msg.data.body}`);
+            }
+          } catch (_) {}
+          syncSnapshot();
+        };
         ws.onclose = () => {
           setLive(false, "RECONNECTING");
           setTimeout(connectWebSocket, 4500);
@@ -168,6 +185,48 @@ if (typeof window !== "undefined") {
       $$("[data-run-id]").forEach((btn) => {
         btn.addEventListener("click", () => runTodo(Number(btn.dataset.runId)));
       });
+    }
+
+    function renderGuild(msgs) {
+      const root = $("#guildMessages");
+      if (!root) return;
+      if (!msgs.length) {
+        root.innerHTML = `<div class="brand-host">No Guild messages yet. Text info or randoms here!</div>`;
+        return;
+      }
+      root.innerHTML = msgs.map((m) => {
+        const isPhone = m.sender === "phone";
+        return `
+          <div style="display:flex;justify-content:${isPhone ? "flex-end" : "flex-start"};">
+            <div style="max-width:84%;padding:8px 11px;border-radius:12px;font-size:13px;background:${isPhone ? "#0055FF" : "#102038"};border:1px solid rgba(182,196,255,0.18);">
+              <div style="font-size:10px;opacity:0.75;font-weight:700;margin-bottom:2px;">${isPhone ? "PHONE" : "PC"}</div>
+              <div>${escapeHtml(m.body)}</div>
+            </div>
+          </div>
+        `;
+      }).join("");
+      root.scrollTop = root.scrollHeight;
+    }
+
+    async function sendGuildMessage() {
+      const input = $("#guildInput");
+      const body = (input?.value || "").trim();
+      if (!body) return;
+      if (!state.phoneToken) return toast("Pair token in Link tab first");
+      const check = validateSecureEndpoint(baseUrl());
+      if (!check.ok) return toast(check.reason);
+      input.value = "";
+      try {
+        const res = await fetch(`${baseUrl()}/api/phone/guild`, {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify({ sender: "phone", body }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        syncSnapshot();
+      } catch (err) {
+        toast(`Guild error: ${err.message}`);
+      }
     }
 
     function renderReminders(rems) {
@@ -287,6 +346,10 @@ if (typeof window !== "undefined") {
     $("#cmdRunBtn")?.addEventListener("click", () => runCommand($("#cmdInput").value));
     $("#cmdInput")?.addEventListener("keydown", (e) => {
       if (e.key === "Enter") runCommand($("#cmdInput").value);
+    });
+    $("#guildSendBtn")?.addEventListener("click", sendGuildMessage);
+    $("#guildInput")?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") sendGuildMessage();
     });
 
     $("#assignBtn")?.addEventListener("click", async () => {

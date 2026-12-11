@@ -1210,15 +1210,43 @@ function bindEvents() {
 
   $("#toggle-chat-btn")?.addEventListener("click", () => {
     const rail = $("#chatspace-rail");
-    const stage = $("#voice-hud-stage");
     const label = $("#toggle-chat-label");
     const btn = $("#toggle-chat-btn");
-    if (!rail || !stage || !btn) return;
+    if (!rail || !btn) return;
     const hidden = rail.classList.toggle("hidden");
     btn.setAttribute("aria-expanded", String(!hidden));
-    stage.classList.toggle("lg:col-span-12", hidden);
-    stage.classList.toggle("lg:col-span-7", !hidden);
     if (label) label.textContent = hidden ? "Open Chatspace" : "Hide Chatspace";
+    syncRightDockLayout();
+  });
+
+  $("#toggle-phone-screen-btn")?.addEventListener("click", () => {
+    const phoneRail = $("#phoneScreenRail");
+    if (!phoneRail) return;
+    phoneRail.classList.toggle("hidden");
+    if (!phoneRail.classList.contains("hidden")) loadPcGuildMessages();
+    syncRightDockLayout();
+  });
+
+  $("#closePhoneScreenBtn")?.addEventListener("click", () => {
+    $("#phoneScreenRail")?.classList.add("hidden");
+    syncRightDockLayout();
+  });
+
+  $("#pcGuildForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const input = $("#pcGuildInput");
+    const body = (input?.value || "").trim();
+    if (!body) return;
+    input.value = "";
+    try {
+      await api("/api/phone/guild", {
+        method: "POST",
+        body: JSON.stringify({ sender: "pc", body }),
+      });
+      await loadPcGuildMessages();
+    } catch (err) {
+      toast(`Guild send failed: ${err.message}`, "error");
+    }
   });
 
   $("#chatForm").addEventListener("submit", (e) => { e.preventDefault(); sendChatMessage($("#chatInput").value); });
@@ -1631,17 +1659,92 @@ async function init() {
     loadSettings(),
   ]);
   await refreshHudCards();
+  await checkPhoneLivePresence();
   connectLiveSync();
   setInterval(refreshHealth, 15000);
   setInterval(refreshHudCards, 15000);
   setInterval(checkDueReminders, 30000);
 }
 
+function syncRightDockLayout() {
+  const dock = $("#rightSideDock");
+  const stage = $("#voice-hud-stage");
+  const chatHidden = $("#chatspace-rail")?.classList.contains("hidden") ?? true;
+  const phoneHidden = $("#phoneScreenRail")?.classList.contains("hidden") ?? true;
+  const bothHidden = chatHidden && phoneHidden;
+  if (dock) dock.classList.toggle("hidden", bothHidden);
+  if (stage) {
+    stage.classList.toggle("lg:col-span-12", bothHidden);
+    stage.classList.toggle("lg:col-span-7", !bothHidden);
+  }
+}
+
+let _phoneWasConnected = false;
+function handlePhonePresence(connected, showPopup = true) {
+  const dot = $("#phoneLinkDot");
+  if (dot) {
+    dot.classList.toggle("bg-success", connected);
+    dot.classList.toggle("bg-dark-outline", !connected);
+  }
+  if (connected && !_phoneWasConnected) {
+    $("#phoneScreenRail")?.classList.remove("hidden");
+    syncRightDockLayout();
+    loadPcGuildMessages();
+    if (showPopup) toast("📱 Phone Connected — SARA AGENT ON PHONE is Live!", "success");
+  }
+  _phoneWasConnected = connected;
+}
+
+async function checkPhoneLivePresence() {
+  try {
+    const st = await api("/api/phone/status");
+    handlePhonePresence(Boolean(st.phone_connected), false);
+  } catch (_) {}
+}
+
+async function loadPcGuildMessages() {
+  const box = $("#pcGuildMessages");
+  if (!box) return;
+  try {
+    const msgs = await api("/api/phone/guild");
+    if (!msgs.length) {
+      box.innerHTML = `<div class="text-xs text-dark-on-surface-variant">No Guild messages yet. Say hi to your phone!</div>`;
+      return;
+    }
+    box.innerHTML = msgs.map((m) => {
+      const isPc = m.sender === "pc";
+      return `
+        <div class="flex flex-col ${isPc ? "items-end" : "items-start"}">
+          <div class="max-w-[85%] rounded-lg px-3 py-1.5 text-xs ${isPc ? "bg-dark-primary-container text-dark-on-primary-container" : "bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface"}">
+            <span class="font-bold uppercase text-[10px] opacity-75 mr-1">${isPc ? "PC" : "PHONE"}:</span>
+            ${escapeHtml(m.body)}
+          </div>
+        </div>
+      `;
+    }).join("");
+    box.scrollTop = box.scrollHeight;
+  } catch (_) {}
+}
+
 function connectLiveSync() {
   try {
     const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
     const ws = new WebSocket(`${proto}//${window.location.host}/api/phone/ws/live`);
-    ws.onmessage = () => {
+    ws.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(ev.data || "{}");
+        if (msg.event === "phone.connected" || (msg.event === "connected" && msg.data?.phone_connected)) {
+          handlePhonePresence(true, true);
+        } else if (msg.event === "phone.disconnected") {
+          handlePhonePresence(Boolean(msg.data?.connected), false);
+          toast("📱 Phone disconnected from SARA AGENT");
+        } else if (msg.event === "guild.message") {
+          loadPcGuildMessages();
+          if (msg.data?.sender === "phone") {
+            toast(`⚔ Guild (Phone): ${msg.data.body}`, "success");
+          }
+        }
+      } catch (_) {}
       refreshHudCards();
       if (state.activeView === "projects") loadProjectsAndTasks();
       if (state.activeView === "system") loadGoogleAndReminders();

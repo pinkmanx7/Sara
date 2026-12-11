@@ -43,6 +43,7 @@ def phone_status(request: Request) -> dict[str, Any]:
         "ntfy_url": s.get("phone_ntfy_url", ""),
         "total_messages": total_msgs,
         "unread_count": unread,
+        "phone_connected": live_sync.phone_count() > 0,
     }
 
 
@@ -180,11 +181,20 @@ def phone_live_snapshot(
                 "SELECT id, direction, channel, sender, title, body, status, created_at FROM phone_messages ORDER BY id DESC LIMIT 20"
             ).fetchall()
         ]
+        guild_messages = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT id, sender, body, created_at FROM guild_messages ORDER BY id DESC LIMIT 50"
+            ).fetchall()
+        ]
+    guild_messages.reverse()
     return {
         "boss_todos": brain.list_todos(limit=25),
         "tasks": tasks,
         "reminders": reminders,
         "messages": messages,
+        "guild_messages": guild_messages,
+        "phone_connected": True,
         "server_time_utc": utc_now(),
     }
 
@@ -268,18 +278,70 @@ def phone_run_command(
     }
 
 
+class GuildMessagePayload(BaseModel):
+    sender: str = Field(default="pc", pattern="^(pc|phone)$")
+    body: str = Field(..., min_length=1, max_length=2000)
+
+
+@router.get("/guild")
+def list_guild_messages(
+    request: Request,
+    x_sara_phone_token: str | None = Header(default=None),
+) -> list[dict[str, Any]]:
+    db = request.app.state.db
+    client_host = request.client.host if request.client else ""
+    is_local = client_host in ("127.0.0.1", "::1", "localhost", "testclient", get_lan_ip())
+    if not is_local and not verify_phone_token(db, x_sara_phone_token):
+        raise HTTPException(status_code=401, detail="Invalid or missing X-Sara-Phone-Token")
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT id, sender, body, created_at FROM guild_messages ORDER BY id DESC LIMIT 50"
+        ).fetchall()
+    return [dict(r) for r in reversed(rows)]
+
+
+@router.post("/guild", status_code=201)
+def post_guild_message(
+    payload: GuildMessagePayload,
+    request: Request,
+    x_sara_phone_token: str | None = Header(default=None),
+) -> dict[str, Any]:
+    db = request.app.state.db
+    client_host = request.client.host if request.client else ""
+    is_local = client_host in ("127.0.0.1", "::1", "localhost", "testclient", get_lan_ip())
+    if not is_local and not verify_phone_token(db, x_sara_phone_token):
+        raise HTTPException(status_code=401, detail="Invalid or missing X-Sara-Phone-Token")
+    now = utc_now()
+    body = payload.body.strip()
+    with db.connect() as conn:
+        cur = conn.execute(
+            "INSERT INTO guild_messages (sender, body, created_at) VALUES (?, ?, ?)",
+            (payload.sender, body, now),
+        )
+        gid = int(cur.lastrowid)
+    item = {"id": gid, "sender": payload.sender, "body": body, "created_at": now}
+    live_sync.broadcast("guild.message", item)
+    return item
+
+
 @router.websocket("/ws/live")
-async def live_sync_ws(websocket: WebSocket, token: str = "") -> None:
+async def live_sync_ws(websocket: WebSocket, token: str = "", client: str = "") -> None:
     """Real-time WebSocket stream linking PC HUD and Android Pocket Link."""
     db = websocket.app.state.db
     client_host = websocket.client.host if websocket.client else ""
-    is_local = client_host in ("127.0.0.1", "::1", "localhost", get_lan_ip())
+    is_local = client_host in ("127.0.0.1", "::1", "localhost", "testclient", get_lan_ip())
     if not is_local and not verify_phone_token(db, token):
         await websocket.close(code=1008)
         return
-    await live_sync.connect(websocket)
+    is_phone = client == "phone" or (not is_local and bool(token))
+    await live_sync.connect(websocket, is_phone=is_phone)
     try:
-        await websocket.send_json({"event": "connected", "data": {"server_time_utc": utc_now()}})
+        await websocket.send_json(
+            {
+                "event": "connected",
+                "data": {"server_time_utc": utc_now(), "phone_connected": live_sync.phone_count() > 0},
+            }
+        )
         while True:
             msg = await websocket.receive_text()
             if msg == "ping":

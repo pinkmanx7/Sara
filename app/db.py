@@ -197,6 +197,13 @@ CREATE TABLE IF NOT EXISTS phone_messages (
 
 CREATE INDEX IF NOT EXISTS idx_phone_messages_dir ON phone_messages(direction, channel, id);
 
+CREATE TABLE IF NOT EXISTS guild_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    sender TEXT NOT NULL DEFAULT 'pc' CHECK (sender IN ('pc', 'phone')),
+    body TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS scheduled_jobs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,

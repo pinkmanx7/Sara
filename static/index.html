@@ -74,7 +74,7 @@ globalThis.tailwind.config = {
   },
 };
 </script>
-  <link href="https://fonts.googleapis.com/css2?family=Titillium+Web:wght@600;700;900&amp;family=PT+Sans:wght@400;700&amp;family=Red+Hat+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Titillium+Web:wght@600;700;900&amp;family=Orbitron:wght@700;900&amp;family=Cinzel:wght@700;900&amp;family=PT+Sans:wght@400;700&amp;family=Red+Hat+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
   <link rel="stylesheet" href="/static/styles.css">
   <style>
@@ -199,6 +199,11 @@ globalThis.tailwind.config = {
           <span class="w-2 h-2 rounded-full bg-dark-primary"></span>
           <span id="header-voice-label">Voice Standby</span>
         </span>
+
+        <button id="toggle-phone-screen-btn" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded bg-dark-surface-container-low text-dark-on-surface border border-dark-outline-variant font-headline text-label-sm hover:border-dark-primary">
+          <span id="phoneLinkDot" class="w-2 h-2 rounded-full bg-dark-outline"></span>
+          <span>Phone Screen</span>
+        </button>
 
         <button id="toggle-chat-btn" type="button" aria-expanded="true" aria-controls="chatspace-rail" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-dark-surface-container-high text-dark-on-surface border border-dark-outline-variant font-headline text-label-sm hover:bg-dark-surface-container-highest">
           <span class="material-symbols-outlined text-[18px]" aria-hidden="true">dock_to_right</span>
@@ -350,8 +355,39 @@ globalThis.tailwind.config = {
           </article>
         </div>
 
+        <!-- Right Side Dock: Phone Screen Window + Chatspace Rail -->
+        <div id="rightSideDock" class="lg:col-span-5 flex flex-col gap-5">
+          <!-- Connected Phone Screen Window (appears on right side when phone connects) -->
+          <aside id="phoneScreenRail" class="hidden bg-dark-surface-container-low border-2 border-dark-primary/60 rounded-xl overflow-hidden shadow-lg flex flex-col">
+            <div class="px-4 py-3 bg-dark-surface-container border-b border-dark-outline-variant flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-success animate-pulse"></span>
+                <div class="flex flex-col">
+                  <span style="font-family:'Orbitron',sans-serif;" class="text-xs font-black tracking-widest text-dark-primary">SARA AGENT ON PHONE</span>
+                  <span class="font-mono text-[11px] text-dark-on-surface-variant">Live Phone Screen · Guild Sync</span>
+                </div>
+              </div>
+              <button id="closePhoneScreenBtn" type="button" aria-label="Close Phone Screen" title="Close Phone Screen" class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-dark-surface-container-high border border-dark-outline-variant text-dark-on-surface hover:border-dark-primary hover:text-dark-primary text-sm font-bold">✕</button>
+            </div>
+
+            <!-- Guild Chat Space -->
+            <div class="px-4 py-2.5 bg-dark-surface-container-lowest border-b border-dark-outline-variant flex items-center justify-between">
+              <span style="font-family:'Cinzel',serif;" class="text-base font-black tracking-wider text-dark-primary">⚔ GUILD</span>
+              <span class="font-mono text-[11px] text-dark-on-surface-variant">PC ↔ Phone Instant Channel</span>
+            </div>
+
+            <div id="pcGuildMessages" class="p-4 flex flex-col gap-2.5 max-h-[240px] min-h-[140px] overflow-y-auto text-sm">
+              <div class="text-xs text-dark-on-surface-variant">Text info or random notes here — your phone receives them live in Guild.</div>
+            </div>
+
+            <form id="pcGuildForm" class="p-3 border-t border-dark-outline-variant bg-dark-surface-container flex items-center gap-2">
+              <input id="pcGuildInput" type="text" placeholder="Message Guild (sent live to phone)..." class="flex-1 rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-3 py-2 text-sm text-dark-on-surface focus:border-dark-primary">
+              <button type="submit" class="px-3.5 py-2 rounded bg-dark-primary-container text-dark-on-primary-container font-headline text-label-sm hover:bg-light-primary">Send</button>
+            </form>
+          </aside>
+
         <!-- Right Collapsible Rail: Chatspace & Command Log -->
-        <aside id="chatspace-rail" class="lg:col-span-5 bg-dark-surface-container-low border border-dark-outline-variant rounded-md flex flex-col justify-between min-h-[700px]">
+        <aside id="chatspace-rail" class="bg-dark-surface-container-low border border-dark-outline-variant rounded-md flex flex-col justify-between min-h-[700px]">
           <div class="px-5 py-4 border-b border-dark-outline-variant flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
               <span class="material-symbols-outlined text-dark-primary text-[20px]" aria-hidden="true">forum</span>
@@ -394,6 +430,7 @@ globalThis.tailwind.config = {
             </form>
           </div>
         </aside>
+        </div>
       </main>
     </section>
 

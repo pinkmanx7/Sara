@@ -6,7 +6,7 @@
   <title>SARA AGENT</title>
   <meta name="theme-color" content="#051425" />
   <link rel="manifest" href="./manifest.webmanifest" />
-  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Cinzel:wght@700;900&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
       --bg: #040d1a;
@@ -187,7 +187,7 @@
       background: rgba(4, 13, 26, 0.94);
       backdrop-filter: blur(14px);
       border-top: 1px solid var(--border);
-      display: grid; grid-template-columns: repeat(3, 1fr);
+      display: grid; grid-template-columns: repeat(4, 1fr);
       padding: 6px 8px env(safe-area-inset-bottom, 6px);
     }
     nav button {
@@ -218,7 +218,7 @@
     <div class="brand">
       <span class="brand-dot"></span>
       <div>
-        <div class="brand-name">SARA AGENT</div>
+        <div class="brand-name" id="brandTitle">SARA AGENT</div>
         <div class="brand-host" id="hostLabel">Not paired</div>
       </div>
     </div>
@@ -280,6 +280,23 @@
       </div>
     </section>
 
+    <!-- GUILD CHAT TAB -->
+    <section id="pane-guild" class="pane">
+      <div class="card">
+        <div class="item-top">
+          <div style="font-family:'Cinzel',serif;font-size:18px;font-weight:900;letter-spacing:0.12em;color:#93c5fd;">⚔ GUILD</div>
+          <span class="badge">PC ↔ Phone Live</span>
+        </div>
+        <div id="guildMessages" style="display:flex;flex-direction:column;gap:8px;max-height:360px;min-height:180px;overflow-y:auto;">
+          <div class="brand-host">Send info or random notes — synced live with your PC Guild window.</div>
+        </div>
+        <div class="row" style="flex-wrap:nowrap;">
+          <input id="guildInput" type="text" placeholder="Message Guild..." style="flex:1;" />
+          <button id="guildSendBtn" class="btn" type="button" style="width:auto;padding:0 16px;">Send</button>
+        </div>
+      </div>
+    </section>
+
     <!-- TASKS & REMINDERS TAB -->
     <section id="pane-feed" class="pane">
       <div class="card">
@@ -323,7 +340,8 @@
 
   <nav>
     <button type="button" class="active" data-tab="command"><span>⌘</span><span>Command</span></button>
-    <button type="button" data-tab="feed"><span>⚡</span><span>Tasks &amp; Alerts</span></button>
+    <button type="button" data-tab="guild"><span>⚔</span><span>Guild</span></button>
+    <button type="button" data-tab="feed"><span>⚡</span><span>Tasks</span></button>
     <button type="button" data-tab="link"><span>🔒</span><span>Link</span></button>
   </nav>
 
