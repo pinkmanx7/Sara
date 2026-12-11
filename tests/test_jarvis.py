@@ -442,6 +442,23 @@ class JarvisTestSuite(unittest.TestCase):
         self.assertEqual(msgs_res.status_code, 200)
         self.assertGreaterEqual(len(msgs_res.json()), 2)
 
+        # Report phone device & model details and verify status returns it
+        dev_res = self.client.post(
+            "/api/phone/device",
+            headers={"X-Sara-Phone-Token": token},
+            json={
+                "device_name": "Samsung Galaxy",
+                "device_model": "SM-S918B",
+                "os_version": "Android 14",
+                "battery": "88%",
+                "network": "5g",
+            },
+        )
+        self.assertEqual(dev_res.status_code, 200)
+        st_after = self.client.get("/api/phone/status").json()
+        self.assertEqual(st_after["phone_device"]["device_name"], "Samsung Galaxy")
+        self.assertEqual(st_after["phone_device"]["device_model"], "SM-S918B")
+
         # Verify live sync snapshot returns both
         sync_res = self.client.get("/api/phone/sync", headers={"X-Sara-Phone-Token": token})
         self.assertEqual(sync_res.status_code, 200)

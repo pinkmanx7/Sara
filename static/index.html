@@ -629,6 +629,39 @@ globalThis.tailwind.config = {
       </div>
 
       <div class="settings-pane" id="stab-phone">
+        <!-- Small Phone Design & Live Connected Device Demo -->
+        <div class="mb-4 bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-5 flex flex-wrap items-center gap-6">
+          <div id="phoneDemoFrame" class="w-[210px] rounded-[28px] border-2 border-dark-primary/60 bg-dark-surface-container-lowest p-3.5 flex flex-col items-center text-center gap-2.5 shadow-xl shrink-0">
+            <div class="w-12 h-1.5 rounded-full bg-dark-outline-variant/60"></div>
+            <div class="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-dark-surface-container border border-dark-outline-variant text-[10px] font-bold" id="phoneDemoBadge">
+              <span id="phoneDemoDot" class="w-2 h-2 rounded-full bg-dark-tertiary"></span>
+              <span id="phoneDemoStatusText">DEMO / STANDBY</span>
+            </div>
+            <div class="w-12 h-12 rounded-2xl bg-dark-primary-container/20 border border-dark-primary/50 flex items-center justify-center text-dark-primary">
+              <span id="phoneDemoIcon" class="material-symbols-outlined text-[28px]">smartphone</span>
+            </div>
+            <div class="flex flex-col gap-0.5 w-full">
+              <span class="font-mono text-[10px] tracking-widest text-dark-primary uppercase">SARA AGENT ON PHONE</span>
+              <span id="phoneDemoName" class="font-display text-sm font-bold text-dark-on-surface truncate">Pixel 8 Pro (Demo)</span>
+              <span id="phoneDemoModel" class="font-mono text-[11px] text-dark-on-surface-variant truncate">GC3VE · Android 14</span>
+            </div>
+            <div id="phoneDemoMeta" class="w-full pt-2 border-t border-dark-outline-variant font-mono text-[10px] text-dark-on-surface-variant flex items-center justify-between">
+              <span>92%</span>
+              <span>Wi-Fi</span>
+            </div>
+            <div class="w-14 h-1 rounded-full bg-dark-outline-variant/70 mt-1"></div>
+          </div>
+
+          <div class="flex-1 min-w-[240px] flex flex-col gap-2">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="font-display text-lg font-bold text-dark-primary">Connected Phone Device</h3>
+              <span id="phoneDemoLiveTag" class="px-2.5 py-0.5 rounded-full bg-dark-surface-container border border-dark-outline-variant font-mono text-[11px] text-dark-on-surface-variant">Waiting for live link</span>
+            </div>
+            <p class="text-xs text-dark-on-surface-variant">Automatically fetches your phone name, model, OS, battery, and network when SARA AGENT connects on Android.</p>
+            <div id="phoneDeviceSpecs" class="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1 text-xs"></div>
+          </div>
+        </div>
+
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div class="bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-5 flex flex-col gap-4">
             <h3 class="font-display text-lg font-bold text-dark-primary">Phone Pairing &amp; Security Token</h3>

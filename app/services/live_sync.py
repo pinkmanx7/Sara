@@ -16,8 +16,18 @@ class LiveSyncHub:
     def __init__(self) -> None:
         self._connections: set[WebSocket] = set()
         self._phone_connections: set[WebSocket] = set()
+        self._phone_device: dict[str, Any] = {}
         self._lock = threading.Lock()
         self._loop: asyncio.AbstractEventLoop | None = None
+
+    def set_phone_device(self, info: dict[str, Any]) -> dict[str, Any]:
+        with self._lock:
+            self._phone_device = {**self._phone_device, **info}
+            return dict(self._phone_device)
+
+    def get_phone_device(self) -> dict[str, Any]:
+        with self._lock:
+            return dict(self._phone_device)
 
     def set_loop(self, loop: asyncio.AbstractEventLoop) -> None:
         self._loop = loop

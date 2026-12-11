@@ -31,6 +31,25 @@ def phone_status(request: Request) -> dict[str, Any]:
     s = db.get_settings_map()
     lan_ip = get_lan_ip()
     port = request.url.port or settings.port
+    phone_connected = live_sync.phone_count() > 0
+    phone_device = live_sync.get_phone_device()
+    if not phone_device and s.get("last_phone_device_json"):
+        try:
+            import json
+            phone_device = json.loads(s["last_phone_device_json"])
+        except Exception:
+            phone_device = {}
+    if not phone_device:
+        phone_device = {
+            "device_name": "Pixel 8 Pro (Demo)",
+            "device_model": "GC3VE · Android 14",
+            "os_version": "Android 14",
+            "ip": lan_ip,
+            "battery": "92%",
+            "network": "Wi-Fi",
+            "is_demo": True,
+        }
+    phone_device["connected"] = phone_connected
     with db.connect() as conn:
         total_msgs = conn.execute("SELECT COUNT(*) FROM phone_messages").fetchone()[0]
         unread = conn.execute("SELECT COUNT(*) FROM phone_messages WHERE direction = 'inbound' AND status = 'received'").fetchone()[0]
@@ -43,7 +62,8 @@ def phone_status(request: Request) -> dict[str, Any]:
         "ntfy_url": s.get("phone_ntfy_url", ""),
         "total_messages": total_msgs,
         "unread_count": unread,
-        "phone_connected": live_sync.phone_count() > 0,
+        "phone_connected": phone_connected,
+        "phone_device": phone_device,
     }
 
 
@@ -410,6 +430,41 @@ def post_guild_message(
     return item
 
 
+class PhoneDevicePayload(BaseModel):
+    device_name: str = Field(default="Android Device", max_length=120)
+    device_model: str = Field(default="Unknown Model", max_length=120)
+    os_version: str = Field(default="Android", max_length=60)
+    battery: str = Field(default="--", max_length=40)
+    network: str = Field(default="Wi-Fi", max_length=40)
+
+
+@router.post("/device")
+def update_phone_device(
+    payload: PhoneDevicePayload,
+    request: Request,
+    x_sara_phone_token: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Receive and store the connected phone's name, model, OS, battery, and network."""
+    db = request.app.state.db
+    if not verify_phone_token(db, x_sara_phone_token):
+        raise HTTPException(status_code=401, detail="Invalid or missing X-Sara-Phone-Token")
+    import json
+    info = {
+        "device_name": payload.device_name.strip() or "Android Device",
+        "device_model": payload.device_model.strip() or "Unknown Model",
+        "os_version": payload.os_version.strip() or "Android",
+        "battery": payload.battery.strip() or "--",
+        "network": payload.network.strip() or "Wi-Fi",
+        "ip": request.client.host if request.client else "",
+        "is_demo": False,
+        "updated_at": utc_now(),
+    }
+    live_sync.set_phone_device(info)
+    db.set_setting("last_phone_device_json", json.dumps(info))
+    live_sync.broadcast("phone.device_updated", {**info, "connected": True})
+    return {"ok": True, "phone_device": {**info, "connected": True}}
+
+
 @router.post("/heal")
 def phone_heal_connection(
     request: Request,
@@ -431,7 +486,14 @@ def phone_heal_connection(
 
 
 @router.websocket("/ws/live")
-async def live_sync_ws(websocket: WebSocket, token: str = "", client: str = "") -> None:
+async def live_sync_ws(
+    websocket: WebSocket,
+    token: str = "",
+    client: str = "",
+    device_name: str = "",
+    device_model: str = "",
+    os_version: str = "",
+) -> None:
     """Real-time WebSocket stream linking PC HUD and Android Pocket Link."""
     db = websocket.app.state.db
     client_host = websocket.client.host if websocket.client else ""
@@ -440,6 +502,17 @@ async def live_sync_ws(websocket: WebSocket, token: str = "", client: str = "") 
         await websocket.close(code=1008)
         return
     is_phone = client == "phone" or (not is_local and bool(token))
+    if is_phone and (device_name or device_model):
+        live_sync.set_phone_device(
+            {
+                "device_name": device_name or "Android Device",
+                "device_model": device_model or "Unknown Model",
+                "os_version": os_version or "Android",
+                "ip": client_host,
+                "is_demo": False,
+                "updated_at": utc_now(),
+            }
+        )
     await live_sync.connect(websocket, is_phone=is_phone)
     try:
         import asyncio

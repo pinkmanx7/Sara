@@ -983,6 +983,8 @@ async function loadPhoneBridge() {
     api("/api/phone/messages?limit=12"),
   ]);
 
+  renderPhoneDeviceDemo(pStatus.phone_device || {});
+
   const box = $("#phoneStatusBox");
   if (box) {
     box.innerHTML = `
@@ -1679,6 +1681,46 @@ function syncRightDockLayout() {
   }
 }
 
+function renderPhoneDeviceDemo(dev) {
+  const connected = Boolean(dev.connected);
+  const frame = $("#phoneDemoFrame");
+  const dot = $("#phoneDemoDot");
+  const statusText = $("#phoneDemoStatusText");
+  const icon = $("#phoneDemoIcon");
+  const nameEl = $("#phoneDemoName");
+  const modelEl = $("#phoneDemoModel");
+  const metaEl = $("#phoneDemoMeta");
+  const liveTag = $("#phoneDemoLiveTag");
+  const specsEl = $("#phoneDeviceSpecs");
+  if (!frame) return;
+
+  frame.classList.toggle("border-success", connected);
+  frame.classList.toggle("border-dark-primary/60", !connected);
+  if (dot) {
+    dot.classList.toggle("bg-success", connected);
+    dot.classList.toggle("bg-dark-tertiary", !connected);
+  }
+  if (statusText) statusText.textContent = connected ? "CONNECTED" : (dev.is_demo ? "DEMO PREVIEW" : "STANDBY");
+  if (icon) icon.textContent = connected ? "phonelink_ring" : "smartphone";
+  if (nameEl) nameEl.textContent = dev.device_name || "Android Device";
+  if (modelEl) modelEl.textContent = `${dev.device_model || "Unknown"} · ${dev.os_version || "Android"}`;
+  if (metaEl) metaEl.innerHTML = `<span>${escapeHtml(dev.battery || "--")}</span><span>${escapeHtml(dev.network || "Wi-Fi")}</span>`;
+  if (liveTag) {
+    liveTag.textContent = connected ? "● Live Connected" : (dev.is_demo ? "Demo Preview" : "Last Seen Device");
+    liveTag.style.color = connected ? "#22c55e" : "";
+  }
+  if (specsEl) {
+    specsEl.innerHTML = `
+      <div class="p-2 rounded bg-dark-surface-container border border-dark-outline-variant"><div class="text-[10px] text-dark-on-surface-variant">Phone</div><div class="font-bold truncate">${escapeHtml(dev.device_name || "--")}</div></div>
+      <div class="p-2 rounded bg-dark-surface-container border border-dark-outline-variant"><div class="text-[10px] text-dark-on-surface-variant">Model</div><div class="font-mono font-bold truncate">${escapeHtml(dev.device_model || "--")}</div></div>
+      <div class="p-2 rounded bg-dark-surface-container border border-dark-outline-variant"><div class="text-[10px] text-dark-on-surface-variant">OS</div><div class="font-bold truncate">${escapeHtml(dev.os_version || "--")}</div></div>
+      <div class="p-2 rounded bg-dark-surface-container border border-dark-outline-variant"><div class="text-[10px] text-dark-on-surface-variant">IP Address</div><div class="font-mono font-bold truncate">${escapeHtml(dev.ip || "--")}</div></div>
+      <div class="p-2 rounded bg-dark-surface-container border border-dark-outline-variant"><div class="text-[10px] text-dark-on-surface-variant">Battery</div><div class="font-bold truncate">${escapeHtml(dev.battery || "--")}</div></div>
+      <div class="p-2 rounded bg-dark-surface-container border border-dark-outline-variant"><div class="text-[10px] text-dark-on-surface-variant">Network</div><div class="font-bold truncate">${escapeHtml(dev.network || "--")}</div></div>
+    `;
+  }
+}
+
 let _phoneWasConnected = false;
 function handlePhonePresence(connected, showPopup = true) {
   const dot = $("#phoneLinkDot");
@@ -1748,10 +1790,16 @@ function connectLiveSync() {
         if (msg.event === "pong" || msg.event === "ping") return;
         if (msg.event === "phone.connected" || (msg.event === "connected" && msg.data?.phone_connected)) {
           handlePhonePresence(true, msg.event === "phone.connected");
+          loadPhoneBridge();
+          return;
+        }
+        if (msg.event === "phone.device_updated") {
+          renderPhoneDeviceDemo(msg.data || {});
           return;
         }
         if (msg.event === "phone.disconnected") {
           handlePhonePresence(Boolean(msg.data?.connected), false);
+          loadPhoneBridge();
           return;
         }
         if (msg.event === "guild.message") {

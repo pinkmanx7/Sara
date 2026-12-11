@@ -171,7 +171,57 @@ if (typeof window !== "undefined") {
       updateStorageStats();
     }
 
-    function connectWebSocket() {
+    async function detectPhoneDetails() {
+      const ua = navigator.userAgent || "";
+      const androidVer = (ua.match(/Android\s+([0-9.]+)/i) || [])[1];
+      let model = (ua.match(/Android[^;)]*;\s*([^;)]+?)(?:\s+Build\/|[;)])/i) || [])[1] || "Android Phone";
+      if (navigator.userAgentData?.getHighEntropyValues) {
+        try {
+          const hi = await navigator.userAgentData.getHighEntropyValues(["model", "platformVersion"]);
+          if (hi.model) model = hi.model;
+        } catch (_) {}
+      }
+      model = model.trim();
+      let name = "Android Device";
+      if (/^SM-/i.test(model)) name = "Samsung Galaxy";
+      else if (/pixel/i.test(model)) name = "Google Pixel";
+      else if (/redmi|poco|mi\s|22\d|23\d|24\d/i.test(model)) name = "Xiaomi / Redmi";
+      else if (/oneplus|cph|le2|ne2/i.test(model)) name = "OnePlus / OPPO";
+      else if (/moto/i.test(model)) name = "Motorola";
+      else if (model && model !== "K") name = model;
+
+      let battery = "--";
+      if (navigator.getBattery) {
+        try {
+          const b = await navigator.getBattery();
+          battery = `${Math.round(b.level * 100)}%${b.charging ? " ⚡" : ""}`;
+        } catch (_) {}
+      }
+      const network = navigator.connection ? (navigator.connection.effectiveType || "Wi-Fi") : (navigator.onLine ? "Wi-Fi" : "Offline");
+      return {
+        device_name: name,
+        device_model: model === "K" ? "Android Mobile" : model,
+        os_version: androidVer ? `Android ${androidVer}` : "Android",
+        battery,
+        network,
+      };
+    }
+
+    async function reportPhoneDevice() {
+      if (!state.phoneToken) return;
+      const check = validateSecureEndpoint(baseUrl());
+      if (!check.ok) return;
+      try {
+        const info = await detectPhoneDetails();
+        await fetch(`${baseUrl()}/api/phone/device`, {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify(info),
+        });
+      } catch (_) {}
+    }
+
+    async function connectWebSocket() {
       if (!state.phoneToken) return;
       const check = validateSecureEndpoint(baseUrl());
       if (!check.ok) return;
@@ -179,11 +229,20 @@ if (typeof window !== "undefined") {
       clearTimeout(state._wsReconnect);
       try {
         clearInterval(state._wsPing);
+        const info = await detectPhoneDetails();
         const wsBase = baseUrl().replace(/^http:/i, "ws:").replace(/^https:/i, "wss:");
-        const ws = new WebSocket(`${wsBase}/api/phone/ws/live?token=${encodeURIComponent(state.phoneToken)}&client=phone`);
+        const qs = new URLSearchParams({
+          token: state.phoneToken,
+          client: "phone",
+          device_name: info.device_name,
+          device_model: info.device_model,
+          os_version: info.os_version,
+        });
+        const ws = new WebSocket(`${wsBase}/api/phone/ws/live?${qs.toString()}`);
         state.ws = ws;
         ws.onopen = () => {
           setLive(true, "LIVE WS");
+          reportPhoneDevice();
           state._wsPing = setInterval(() => {
             if (ws.readyState === 1) ws.send("ping");
           }, 20000);
