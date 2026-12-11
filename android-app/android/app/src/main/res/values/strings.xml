@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">SARA Pocket Link</string>
-    <string name="title_activity_main">SARA Pocket Link</string>
+    <string name="app_name">SARA AGENT PRO</string>
+    <string name="title_activity_main">SARA AGENT PRO</string>
     <string name="package_name">com.saraagent.pocketlink</string>
     <string name="custom_url_scheme">com.saraagent.pocketlink</string>
 </resources>
