@@ -1726,12 +1726,18 @@ async function loadPcGuildMessages() {
   } catch (_) {}
 }
 
+let _pcWs = null;
+let _pcWsTimer = null;
 function connectLiveSync() {
+  if (_pcWs && (_pcWs.readyState === 0 || _pcWs.readyState === 1)) return;
+  clearTimeout(_pcWsTimer);
   try {
     const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
     const ws = new WebSocket(`${proto}//${window.location.host}/api/phone/ws/live`);
+    _pcWs = ws;
     let pingTimer = null;
     ws.onopen = () => {
+      clearInterval(pingTimer);
       pingTimer = setInterval(() => {
         if (ws.readyState === 1) ws.send("ping");
       }, 20000);
@@ -1739,17 +1745,21 @@ function connectLiveSync() {
     ws.onmessage = (ev) => {
       try {
         const msg = JSON.parse(ev.data || "{}");
-        if (msg.event === "pong") return;
+        if (msg.event === "pong" || msg.event === "ping") return;
         if (msg.event === "phone.connected" || (msg.event === "connected" && msg.data?.phone_connected)) {
-          handlePhonePresence(true, true);
-        } else if (msg.event === "phone.disconnected") {
+          handlePhonePresence(true, msg.event === "phone.connected");
+          return;
+        }
+        if (msg.event === "phone.disconnected") {
           handlePhonePresence(Boolean(msg.data?.connected), false);
-          toast("📱 Phone disconnected from SARA AGENT");
-        } else if (msg.event === "guild.message") {
+          return;
+        }
+        if (msg.event === "guild.message") {
           loadPcGuildMessages();
           if (msg.data?.sender === "phone") {
             toast(`⚔ Guild (Phone): ${msg.data.body}`, "success");
           }
+          return;
         }
       } catch (_) {}
       refreshHudCards();
@@ -1757,8 +1767,9 @@ function connectLiveSync() {
       if (state.activeView === "system") loadGoogleAndReminders();
     };
     ws.onclose = () => {
-      if (pingTimer) clearInterval(pingTimer);
-      setTimeout(connectLiveSync, 5000);
+      clearInterval(pingTimer);
+      _pcWs = null;
+      _pcWsTimer = setTimeout(connectLiveSync, 5000);
     };
   } catch (_) {}
 }

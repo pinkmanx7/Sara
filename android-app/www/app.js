@@ -155,6 +155,15 @@ if (typeof window !== "undefined") {
     }
 
     function renderSnapshot(data) {
+      const sig = JSON.stringify({
+        b: data.boss_todos || [],
+        t: data.tasks || [],
+        r: data.reminders || [],
+        g: data.guild_messages || [],
+        c: data.conversations || [],
+      });
+      if (sig === state._lastSnapSig) return;
+      state._lastSnapSig = sig;
       renderTodos(data.boss_todos || [], data.tasks || []);
       renderReminders(data.reminders || []);
       renderGuild(data.guild_messages || []);
@@ -167,8 +176,8 @@ if (typeof window !== "undefined") {
       const check = validateSecureEndpoint(baseUrl());
       if (!check.ok) return;
       if (state.ws && (state.ws.readyState === 0 || state.ws.readyState === 1)) return;
+      clearTimeout(state._wsReconnect);
       try {
-        if (state.ws) state.ws.close();
         clearInterval(state._wsPing);
         const wsBase = baseUrl().replace(/^http:/i, "ws:").replace(/^https:/i, "wss:");
         const ws = new WebSocket(`${wsBase}/api/phone/ws/live?token=${encodeURIComponent(state.phoneToken)}&client=phone`);
@@ -182,7 +191,9 @@ if (typeof window !== "undefined") {
         ws.onmessage = (ev) => {
           try {
             const msg = JSON.parse(ev.data || "{}");
-            if (msg.event === "pong" || msg.event === "connected") return;
+            if (msg.event === "pong" || msg.event === "ping" || msg.event === "connected" || msg.event === "phone.connected" || msg.event === "phone.disconnected") {
+              return;
+            }
             if (msg.event === "guild.message" && msg.data?.sender === "pc") {
               toast(`⚔ Guild (PC): ${msg.data.body}`);
             }
@@ -193,7 +204,8 @@ if (typeof window !== "undefined") {
           clearInterval(state._wsPing);
           state.ws = null;
           setLive(false, "RECONNECTING");
-          setTimeout(connectWebSocket, 4500);
+          clearTimeout(state._wsReconnect);
+          state._wsReconnect = setTimeout(connectWebSocket, 5000);
         };
       } catch (_) {
         setLive(false, "OFFLINE");
@@ -628,7 +640,9 @@ if (typeof window !== "undefined") {
     updateTelemetry();
     syncSnapshot();
     connectWebSocket();
-    setInterval(syncSnapshot, 10000);
+    setInterval(() => {
+      if (!state.ws || state.ws.readyState !== 1) syncSnapshot();
+    }, 30000);
   })();
 }
 

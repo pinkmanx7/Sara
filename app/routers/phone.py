@@ -442,6 +442,7 @@ async def live_sync_ws(websocket: WebSocket, token: str = "", client: str = "") 
     is_phone = client == "phone" or (not is_local and bool(token))
     await live_sync.connect(websocket, is_phone=is_phone)
     try:
+        import asyncio
         await websocket.send_json(
             {
                 "event": "connected",
@@ -449,9 +450,12 @@ async def live_sync_ws(websocket: WebSocket, token: str = "", client: str = "") 
             }
         )
         while True:
-            msg = await websocket.receive_text()
-            if msg == "ping":
-                await websocket.send_json({"event": "pong", "data": {"server_time_utc": utc_now()}})
+            try:
+                msg = await asyncio.wait_for(websocket.receive_text(), timeout=25.0)
+                if msg == "ping":
+                    await websocket.send_json({"event": "pong", "data": {"server_time_utc": utc_now()}})
+            except asyncio.TimeoutError:
+                await websocket.send_json({"event": "ping", "data": {"server_time_utc": utc_now()}})
     except WebSocketDisconnect:
         live_sync.disconnect(websocket)
     except Exception:

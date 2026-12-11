@@ -29,26 +29,28 @@ class LiveSyncHub:
     async def connect(self, ws: WebSocket, is_phone: bool = False) -> None:
         await ws.accept()
         with self._lock:
+            prev_phones = len(self._phone_connections)
             self._connections.add(ws)
             if is_phone:
                 self._phone_connections.add(ws)
+            now_phones = len(self._phone_connections)
         if self._loop is None:
             try:
                 self._loop = asyncio.get_running_loop()
             except RuntimeError:
                 pass
-        if is_phone:
-            self.broadcast("phone.connected", {"connected": True, "phone_count": self.phone_count()})
+        if is_phone and prev_phones == 0 and now_phones > 0:
+            self.broadcast("phone.connected", {"connected": True, "phone_count": now_phones})
 
     def disconnect(self, ws: WebSocket) -> None:
-        was_phone = False
+        went_offline = False
         with self._lock:
             self._connections.discard(ws)
             if ws in self._phone_connections:
                 self._phone_connections.discard(ws)
-                was_phone = True
-        if was_phone:
-            self.broadcast("phone.disconnected", {"connected": self.phone_count() > 0, "phone_count": self.phone_count()})
+                went_offline = len(self._phone_connections) == 0
+        if went_offline:
+            self.broadcast("phone.disconnected", {"connected": False, "phone_count": 0})
 
     async def _send_all(self, payload: str) -> None:
         with self._lock:
