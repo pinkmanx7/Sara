@@ -52,6 +52,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: sara-pocket-link-latest
+          make_latest: true
           name: SARA Pocket Link (Android APK)
           body: |
             Direct Android APK build for **SARA // POCKET LINK** (`com.saraagent.pocketlink`).

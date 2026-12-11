@@ -11,9 +11,16 @@ import uvicorn
 from app.config import settings
 
 
+def _browser_url(url: str) -> str:
+    """Wildcard bind addresses are not valid browser destinations."""
+    if settings.host in ("0.0.0.0", "::", ""):
+        return url.replace(settings.host, "127.0.0.1", 1)
+    return url
+
+
 def _open_browser(url: str) -> None:
     time.sleep(1.2)
-    webbrowser.open(url)
+    webbrowser.open(_browser_url(url))
 
 
 def main() -> None:

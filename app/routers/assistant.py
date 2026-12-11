@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
+
+IST = timezone(timedelta(hours=5, minutes=30))
 from typing import Any, Iterator
 
 import psutil
@@ -164,6 +166,11 @@ def search_memories(request: Request, q: str = "", project_id: int | None = None
 
 @router.post("/memories", status_code=201)
 def create_memory(payload: MemoryCreate, request: Request) -> dict[str, Any]:
+    db = request.app.state.db
+    if payload.project_id is not None:
+        with db.connect() as conn:
+            if not conn.execute("SELECT 1 FROM projects WHERE id = ?", (payload.project_id,)).fetchone():
+                raise HTTPException(status_code=404, detail="Project not found")
     return request.app.state.memory_service.add_memory(
         content=payload.content,
         kind=payload.kind,
@@ -186,6 +193,10 @@ def daily_briefing(request: Request) -> dict[str, Any]:
 
 @router.post("/brain-dump")
 def brain_dump(payload: BrainDumpRequest, request: Request) -> dict[str, Any]:
+    if payload.project_id is not None:
+        with request.app.state.db.connect() as conn:
+            if not conn.execute("SELECT 1 FROM projects WHERE id = ?", (payload.project_id,)).fetchone():
+                raise HTTPException(status_code=404, detail="Project not found")
     return parse_and_store_brain_dump(
         db=request.app.state.db,
         memory_service=request.app.state.memory_service,
@@ -222,24 +233,34 @@ def list_approvals(request: Request, status: str | None = None) -> list[dict[str
 
 
 @router.post("/approvals/{proposal_id}/approve")
-def approve_proposal(proposal_id: int, request: Request, _: ApprovalDecision | None = None) -> dict[str, Any]:
+def approve_proposal(proposal_id: int, request: Request, decision: ApprovalDecision | None = None) -> dict[str, Any]:
     try:
-        return request.app.state.tool_executor.resolve_proposal(proposal_id, approve=True)
+        result = request.app.state.tool_executor.resolve_proposal(proposal_id, approve=True)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if decision and decision.note.strip():
+        request.app.state.db.log_activity(
+            "approval.note", f"Note on approved proposal #{proposal_id}: {decision.note.strip()[:300]}"
+        )
+    return result
 
 
 @router.post("/approvals/{proposal_id}/reject")
-def reject_proposal(proposal_id: int, request: Request, _: ApprovalDecision | None = None) -> dict[str, Any]:
+def reject_proposal(proposal_id: int, request: Request, decision: ApprovalDecision | None = None) -> dict[str, Any]:
     try:
-        return request.app.state.tool_executor.resolve_proposal(proposal_id, approve=False)
+        result = request.app.state.tool_executor.resolve_proposal(proposal_id, approve=False)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if decision and decision.note.strip():
+        request.app.state.db.log_activity(
+            "approval.note", f"Note on rejected proposal #{proposal_id}: {decision.note.strip()[:300]}"
+        )
+    return result
 
 
 @router.get("/habits")
 def list_habits(request: Request) -> list[dict[str, Any]]:
-    today = datetime.now(timezone.utc).date().isoformat()
+    today = datetime.now(IST).date().isoformat()
     with request.app.state.db.connect() as conn:
         rows = conn.execute("SELECT * FROM habits ORDER BY id ASC").fetchall()
     return [
@@ -277,7 +298,7 @@ def create_habit(payload: HabitCreate, request: Request) -> dict[str, Any]:
 
 @router.post("/habits/{habit_id}/checkin")
 def checkin_habit(habit_id: int, request: Request) -> dict[str, Any]:
-    today = datetime.now(timezone.utc).date().isoformat()
+    today = datetime.now(IST).date().isoformat()
     db = request.app.state.db
     with db.connect() as conn:
         row = conn.execute("SELECT * FROM habits WHERE id = ?", (habit_id,)).fetchone()
@@ -290,7 +311,13 @@ def checkin_habit(habit_id: int, request: Request) -> dict[str, Any]:
                 "streak": row["streak"],
                 "checked_today": True,
             }
-        new_streak = int(row["streak"]) + 1
+        previous = row["last_checked_date"]
+        try:
+            gap = (date.fromisoformat(today) - date.fromisoformat(previous)).days if previous else None
+        except ValueError:
+            gap = None
+        # A missed day breaks the streak; only a consecutive-day check-in extends it.
+        new_streak = int(row["streak"]) + 1 if gap == 1 else 1
         conn.execute(
             "UPDATE habits SET streak = ?, last_checked_date = ? WHERE id = ?",
             (new_streak, today, habit_id),

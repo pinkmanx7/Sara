@@ -266,6 +266,7 @@ class MemoryService:
                         SELECT rowid, bm25(memories_fts) AS rank
                         FROM memories_fts
                         WHERE memories_fts MATCH ?
+                        ORDER BY bm25(memories_fts)
                         LIMIT 40
                         """,
                         (fts_query,),
@@ -318,7 +319,7 @@ class MemoryService:
             """
             params: list[Any] = []
             if project_id is not None:
-                sql += " WHERE m.project_id = ?"
+                sql += " WHERE (m.project_id = ? OR m.project_id IS NULL)"
                 params.append(project_id)
             sql += " ORDER BY m.id DESC LIMIT ?"
             params.append(limit)

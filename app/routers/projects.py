@@ -122,7 +122,12 @@ def create_project(payload: ProjectCreate, request: Request) -> dict[str, Any]:
 @router.patch("/projects/{project_id}")
 def update_project(project_id: int, payload: ProjectUpdate, request: Request) -> dict[str, Any]:
     db = request.app.state.db
-    updates = payload.model_dump(exclude_none=True)
+    # exclude_unset keeps intentional nulls (deadline can be cleared); other
+    # columns are NOT NULL and must never be written as NULL.
+    updates = {
+        k: v for k, v in payload.model_dump(exclude_unset=True).items()
+        if k == "deadline" or v is not None
+    }
     if not updates:
         raise HTTPException(status_code=400, detail="No fields provided to update")
     updates["updated_at"] = utc_now()
@@ -250,6 +255,8 @@ def update_task(task_id: int, payload: TaskUpdate, request: Request) -> dict[str
 
     updates: dict[str, Any] = {}
     for k, v in raw.items():
+        if v is None and k not in ("project_id", "due_at"):
+            continue
         if k == "tags":
             updates["tags_json"] = json.dumps(v or [])
         else:

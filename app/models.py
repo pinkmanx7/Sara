@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from datetime import datetime
+
+from pydantic import BaseModel, Field, field_validator
 
 
 ProjectStatus = Literal["active", "paused", "completed", "archived"]
@@ -82,15 +84,26 @@ class SettingsUpdate(BaseModel):
     ollama_model: str | None = None
     ollama_embed_model: str | None = None
     ollama_keep_alive: str | None = None
-    ollama_num_ctx: str | None = None
+    ollama_num_ctx: int | None = Field(default=None, ge=256, le=131072)
     persona_prompt: str | None = None
     workspace_root: str | None = None
     voice_enabled: str | None = None
     voice_engine: str | None = None
     voice_name: str | None = None
-    voice_pitch: str | None = None
-    voice_rate: str | None = None
+    voice_pitch: int | None = Field(default=None, ge=-10, le=10)
+    voice_rate: int | None = Field(default=None, ge=-10, le=10)
     voice_auto_speak: str | None = None
+
+
+def _validate_iso_timestamp(value: str | None) -> str | None:
+    """Reject malformed timestamps at the boundary instead of storing unreachable records."""
+    if value is None or not str(value).strip():
+        return value
+    try:
+        datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError(f"Invalid ISO timestamp: {value!r}") from exc
+    return value
 
 
 SectionType = Literal["checklist", "notes", "prompts"]
@@ -141,10 +154,14 @@ class ReminderCreate(BaseModel):
     task_id: int | None = None
     email_notify: bool = False
 
+    _remind_at_check = field_validator("remind_at")(_validate_iso_timestamp)
+
 
 class ReminderUpdate(BaseModel):
     status: ReminderStatus | None = None
     remind_at: str | None = None
+
+    _remind_at_check = field_validator("remind_at")(_validate_iso_timestamp)
 
 
 class EmailSendRequest(BaseModel):
@@ -175,6 +192,8 @@ class ScheduledJobCreate(BaseModel):
     command_text: str = Field(..., min_length=1, max_length=2000)
     run_at: str | None = None
     interval_mins: int = Field(default=0, ge=0, le=10080)
+
+    _run_at_check = field_validator("run_at")(_validate_iso_timestamp)
 
 
 class HabitCreate(BaseModel):

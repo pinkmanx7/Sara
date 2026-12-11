@@ -2895,6 +2895,242 @@
           }
         }
       }
+    },
+    "/api/phone/sync": {
+      "get": {
+        "tags": [
+          "phone-bridge"
+        ],
+        "summary": "Phone Live Snapshot",
+        "description": "Return a live snapshot of Boss todos, tasks, reminders, and messages for the Android app.",
+        "operationId": "phone_live_snapshot_api_phone_sync_get",
+        "parameters": [
+          {
+            "name": "x-sara-phone-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Sara-Phone-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Phone Live Snapshot Api Phone Sync Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/phone/assign": {
+      "post": {
+        "tags": [
+          "phone-bridge"
+        ],
+        "summary": "Phone Assign Item",
+        "description": "Assign a Boss todo or reminder directly from the Android app and broadcast live.",
+        "operationId": "phone_assign_item_api_phone_assign_post",
+        "parameters": [
+          {
+            "name": "x-sara-phone-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Sara-Phone-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneAssignPayload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Phone Assign Item Api Phone Assign Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/phone/todos/{todo_id}/run": {
+      "post": {
+        "tags": [
+          "phone-bridge"
+        ],
+        "summary": "Phone Run Todo",
+        "operationId": "phone_run_todo_api_phone_todos__todo_id__run_post",
+        "parameters": [
+          {
+            "name": "todo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Todo Id"
+            }
+          },
+          {
+            "name": "x-sara-phone-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Sara-Phone-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Phone Run Todo Api Phone Todos  Todo Id  Run Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/phone/command": {
+      "post": {
+        "tags": [
+          "phone-bridge"
+        ],
+        "summary": "Phone Run Command",
+        "description": "Execute any SARA command/prompt from the Android app and broadcast updates.",
+        "operationId": "phone_run_command_api_phone_command_post",
+        "parameters": [
+          {
+            "name": "x-sara-phone-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Sara-Phone-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneCommandPayload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Phone Run Command Api Phone Command Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3267,6 +3503,68 @@
           "content"
         ],
         "title": "MemoryCreate"
+      },
+      "PhoneAssignPayload": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "pattern": "^(todo|reminder)$",
+            "title": "Kind",
+            "default": "todo"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "instruction": {
+            "type": "string",
+            "title": "Instruction",
+            "default": ""
+          },
+          "priority": {
+            "type": "string",
+            "title": "Priority",
+            "default": "medium"
+          },
+          "remind_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remind At"
+          },
+          "run_now": {
+            "type": "boolean",
+            "title": "Run Now",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "title": "PhoneAssignPayload"
+      },
+      "PhoneCommandPayload": {
+        "properties": {
+          "command": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Command"
+          }
+        },
+        "type": "object",
+        "required": [
+          "command"
+        ],
+        "title": "PhoneCommandPayload"
       },
       "PhoneSendRequest": {
         "properties": {

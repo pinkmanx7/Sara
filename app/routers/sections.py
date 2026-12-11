@@ -25,6 +25,14 @@ def _slugify(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-") or "section"
 
 
+def _safe_int(value: Any, default: int) -> int:
+    """Stored settings are strings; malformed values must not break voice endpoints."""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
 def _fetch_sections_with_items(db: Any) -> list[dict[str, Any]]:
     with db.connect() as conn:
         sections = conn.execute(
@@ -160,6 +168,8 @@ def update_section_item(item_id: int, payload: SectionItemUpdate, request: Reque
         raise HTTPException(status_code=400, detail="No fields provided")
     updates: dict[str, Any] = {}
     for k, v in raw.items():
+        if v is None:
+            continue
         updates[k] = int(bool(v)) if k == "is_done" else v
     updates["updated_at"] = utc_now()
     assignments = ", ".join(f"{k} = ?" for k in updates)
@@ -201,8 +211,8 @@ def get_voices(request: Request) -> dict[str, Any]:
         "character_profile": {
             "label": "SARA AGENT — Male, Middle-Aged Character",
             "voice_name": s.get("voice_name") or default_voice,
-            "pitch": int(s.get("voice_pitch", "-3")),
-            "rate": int(s.get("voice_rate", "-1")),
+            "pitch": _safe_int(s.get("voice_pitch", "-3"), -3),
+            "rate": _safe_int(s.get("voice_rate", "-1"), -1),
             "engine": s.get("voice_engine") or default_engine,
             "auto_speak": s.get("voice_auto_speak", "true") == "true",
         },
@@ -215,8 +225,8 @@ def speak_text(payload: VoiceSpeakRequest, request: Request) -> Response:
     piper_models = list_piper_models()
     engine = s.get("voice_engine") or ("piper" if piper_models else "sapi")
     voice_name = payload.voice_name or s.get("voice_name") or (piper_models[0]["name"] if piper_models else "Microsoft David Desktop")
-    pitch = payload.pitch if payload.pitch is not None else int(s.get("voice_pitch", "-3"))
-    rate = payload.rate if payload.rate is not None else int(s.get("voice_rate", "-1"))
+    pitch = payload.pitch if payload.pitch is not None else _safe_int(s.get("voice_pitch", "-3"), -3)
+    rate = payload.rate if payload.rate is not None else _safe_int(s.get("voice_rate", "-1"), -1)
     try:
         wav_bytes = synthesize_character_speech(
             text=payload.text,
@@ -231,8 +241,8 @@ def speak_text(payload: VoiceSpeakRequest, request: Request) -> Response:
 
 
 @router.post("/voice/transcribe")
-async def transcribe_voice(audio: UploadFile = File(...)) -> dict[str, str]:
-    raw = await audio.read()
+def transcribe_voice(audio: UploadFile = File(...)) -> dict[str, str]:
+    raw = audio.file.read()
     suffix = Path(audio.filename or "recording.webm").suffix or ".webm"
     try:
         text = transcribe_audio(raw, suffix=suffix)

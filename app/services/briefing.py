@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import re
 from datetime import date, datetime, timedelta, timezone
+
+IST = timezone(timedelta(hours=5, minutes=30))
 from typing import Any
 
 from app.db import Database, utc_now
@@ -28,7 +30,7 @@ def _parse_iso_date(value: str | None) -> date | None:
 
 def build_daily_briefing(db: Database) -> dict[str, Any]:
     """Assemble today's priorities, overdue alerts, project health, and habit check-ins."""
-    today = datetime.now(timezone.utc).date()
+    today = datetime.now(IST).date()
     with db.connect() as conn:
         projects = conn.execute(
             "SELECT id, name, status, priority, deadline, color, updated_at FROM projects WHERE status != 'archived' ORDER BY id DESC"
@@ -187,7 +189,7 @@ def parse_and_store_brain_dump(
     with db.connect() as conn:
         projects = conn.execute("SELECT id, name FROM projects WHERE status != 'archived'").fetchall()
 
-    today = datetime.now(timezone.utc).date()
+    today = datetime.now(IST).date()
     created_tasks: list[dict[str, Any]] = []
     created_memories: list[dict[str, Any]] = []
     created_reminders: list[dict[str, Any]] = []

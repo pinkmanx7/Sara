@@ -259,8 +259,17 @@ class Database:
                     (key, value, now),
                 )
 
+            marker = conn.execute(
+                "SELECT value FROM settings WHERE key = 'starter_data_seeded'"
+            ).fetchone()
             project_count = conn.execute("SELECT COUNT(*) FROM projects").fetchone()[0]
-            if project_count == 0:
+            if marker is None and project_count > 0:
+                # Existing installation: remember that its data is already user-owned.
+                conn.execute(
+                    "INSERT INTO settings(key, value, updated_at) VALUES (?, '1', ?)",
+                    ("starter_data_seeded", now),
+                )
+            if marker is None and project_count == 0:
                 cur = conn.execute(
                     """
                     INSERT INTO projects (name, slug, description, status, priority, repo_path, goals, color, created_at, updated_at)
@@ -329,6 +338,10 @@ class Database:
                     VALUES ('system.init', 'J.A.R.V.I.S. workspace initialized', '{}', ?)
                     """,
                     (now,),
+                )
+                conn.execute(
+                    "INSERT INTO settings(key, value, updated_at) VALUES (?, '1', ?)",
+                    ("starter_data_seeded", now),
                 )
 
     def log_activity(self, event_type: str, summary: str, metadata: dict[str, Any] | None = None) -> None:
