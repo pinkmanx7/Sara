@@ -2,12 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const { validateSecureEndpoint } = require("../www/app.js");
 
-const root = path.resolve(import.meta.dirname, "..");
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(__dirname, "..");
 
 test("validateSecureEndpoint allows HTTPS and private Wi-Fi/Hotspot HTTP only", () => {
   assert.equal(validateSecureEndpoint("https://sara.example.com:8443").ok, true);
