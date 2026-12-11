@@ -399,13 +399,23 @@ class JarvisTestSuite(unittest.TestCase):
         self.assertEqual(assign_res.status_code, 201)
         self.assertEqual(assign_res.json()["item"]["status"], "completed")
 
-        # Assign a Reminder from Android
+        # Assign a Reminder from Android using natural-language remind_at (e.g. "in 30 minutes")
         rem_res = self.client.post(
             "/api/phone/assign",
             headers={"X-Sara-Phone-Token": token},
-            json={"kind": "reminder", "title": "Call Alex", "remind_at": "2026-12-12T09:00:00+05:30"},
+            json={"kind": "reminder", "title": "Call Alex", "remind_at": "in 30 minutes"},
         )
         self.assertEqual(rem_res.status_code, 201)
+
+        # Run a command from Android
+        with patch("app.llm.OllamaClient.chat", side_effect=RuntimeError("offline")):
+            cmd_res = self.client.post(
+                "/api/phone/command",
+                headers={"X-Sara-Phone-Token": token},
+                json={"command": "system status"},
+            )
+        self.assertEqual(cmd_res.status_code, 200)
+        self.assertIn("System Telemetry", cmd_res.json()["reply"])
 
         # Verify live sync snapshot returns both
         sync_res = self.client.get("/api/phone/sync", headers={"X-Sara-Phone-Token": token})

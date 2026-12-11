@@ -13,9 +13,17 @@ IST = timezone(timedelta(hours=5, minutes=30))
 
 
 def parse_remind_at(text: str, explicit_iso: str | None = None) -> str:
-    """Parse a natural-language time/date expression into an ISO-8601 IST timestamp."""
+    """Parse an ISO-8601 timestamp or natural-language time/date expression into ISO-8601 IST."""
     if explicit_iso:
-        return explicit_iso
+        raw = str(explicit_iso).strip()
+        try:
+            parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=IST)
+            return parsed.isoformat()
+        except ValueError:
+            # Fall back to natural-language parsing (e.g. "in 30 minutes", "today 23:00")
+            text = raw
 
     now = datetime.now(IST).replace(second=0, microsecond=0)
     lower = text.lower()
@@ -48,7 +56,7 @@ def parse_remind_at(text: str, explicit_iso: str | None = None) -> str:
             dt += timedelta(days=1)
         return dt.isoformat()
 
-    mil_match = re.search(r"\bat\s+(\d{1,2}):(\d{2})\b", lower)
+    mil_match = re.search(r"\b(?:at\s+)?(\d{1,2}):(\d{2})\b", lower)
     if mil_match:
         hour = int(mil_match.group(1)) % 24
         minute = int(mil_match.group(2)) % 60
@@ -57,7 +65,7 @@ def parse_remind_at(text: str, explicit_iso: str | None = None) -> str:
             dt += timedelta(days=1)
         return dt.isoformat()
 
-    if "tomorrow" in lower:
+    if "tomorrow" in lower or "next week" in lower:
         return datetime(target_date.year, target_date.month, target_date.day, 9, 0, tzinfo=IST).isoformat()
 
     return (now + timedelta(hours=1)).isoformat()
@@ -72,6 +80,12 @@ def create_reminder_record(
 ) -> dict[str, Any]:
     """Store a reminder in SQLite and sync to Google Calendar if connected."""
     clean_title = title.strip()[:240]
+    if task_id is not None:
+        # Ignore stale/invalid references instead of violating the FK constraint
+        # and turning a reminder request into an opaque 500.
+        with db.connect() as conn:
+            if not conn.execute("SELECT 1 FROM tasks WHERE id = ?", (task_id,)).fetchone():
+                task_id = None
     google_event_id = create_google_calendar_reminder(clean_title, remind_at)
     now = utc_now()
     with db.connect() as conn:

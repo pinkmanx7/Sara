@@ -107,7 +107,7 @@ if (typeof window !== "undefined") {
         }
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-        renderTodos(data.boss_todos || []);
+        renderTodos(data.boss_todos || [], data.tasks || []);
         renderReminders(data.reminders || []);
         if ($("#hostLabel")) $("#hostLabel").textContent = baseUrl().replace(/^https?:\/\//, "");
         if (!state.ws || state.ws.readyState !== 1) setLive(true, "SYNCED");
@@ -136,24 +136,35 @@ if (typeof window !== "undefined") {
       }
     }
 
-    function renderTodos(todos) {
+    function renderTodos(todos, tasks = []) {
       const root = $("#todosList");
       if (!root) return;
-      if (!todos.length) {
-        root.innerHTML = `<div class="brand-host">No tasks assigned yet.</div>`;
-        return;
-      }
-      root.innerHTML = todos.map((t) => `
-        <div class="item">
-          <div class="item-top">
-            <strong>#${t.id} ${escapeHtml(t.title)}</strong>
-            <span class="badge ${t.status}">${t.status}</span>
+      const cards = [];
+      for (const t of todos) {
+        cards.push(`
+          <div class="item">
+            <div class="item-top">
+              <strong>#${t.id} ${escapeHtml(t.title)}</strong>
+              <span class="badge ${t.status}">${t.status}</span>
+            </div>
+            <div class="brand-host">Priority: ${t.priority} · ${t.category}</div>
+            ${t.result_summary ? `<div class="reply-box">${escapeHtml(t.result_summary)}</div>` : ""}
+            ${t.status === "queued" ? `<button class="chip" data-run-id="${t.id}">▶ Run on PC</button>` : ""}
           </div>
-          <div class="brand-host">Priority: ${t.priority} · ${t.category}</div>
-          ${t.result_summary ? `<div class="reply-box">${escapeHtml(t.result_summary)}</div>` : ""}
-          ${t.status === "queued" ? `<button class="chip" data-run-id="${t.id}">▶ Run on PC</button>` : ""}
-        </div>
-      `).join("");
+        `);
+      }
+      for (const tk of tasks) {
+        cards.push(`
+          <div class="item">
+            <div class="item-top">
+              <strong>Task #${tk.id}: ${escapeHtml(tk.title)}</strong>
+              <span class="badge ${tk.status}">${tk.status}</span>
+            </div>
+            <div class="brand-host">Priority: ${tk.priority}</div>
+          </div>
+        `);
+      }
+      root.innerHTML = cards.length ? cards.join("") : `<div class="brand-host">No tasks assigned yet.</div>`;
       $$("[data-run-id]").forEach((btn) => {
         btn.addEventListener("click", () => runTodo(Number(btn.dataset.runId)));
       });

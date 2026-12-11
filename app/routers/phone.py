@@ -273,7 +273,7 @@ async def live_sync_ws(websocket: WebSocket, token: str = "") -> None:
     """Real-time WebSocket stream linking PC HUD and Android Pocket Link."""
     db = websocket.app.state.db
     client_host = websocket.client.host if websocket.client else ""
-    is_local = client_host in ("127.0.0.1", "::1", "localhost")
+    is_local = client_host in ("127.0.0.1", "::1", "localhost", get_lan_ip())
     if not is_local and not verify_phone_token(db, token):
         await websocket.close(code=1008)
         return
