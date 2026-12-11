@@ -380,6 +380,40 @@ class JarvisTestSuite(unittest.TestCase):
         self.assertEqual(todo["status"], "completed")
         self.assertIn("System Telemetry", todo["result_summary"])
 
+    def test_android_phone_assign_sync_and_security(self) -> None:
+        status_res = self.client.get("/api/phone/status")
+        self.assertEqual(status_res.status_code, 200)
+        token = status_res.json()["pairing_token"]
+
+        # Reject missing/invalid token
+        unauth = self.client.get("/api/phone/sync")
+        self.assertEqual(unauth.status_code, 401)
+
+        # Assign a Boss Todo from Android with valid token
+        with patch("app.llm.OllamaClient.chat", side_effect=RuntimeError("offline")):
+            assign_res = self.client.post(
+                "/api/phone/assign",
+                headers={"X-Sara-Phone-Token": token},
+                json={"kind": "todo", "title": "Phone check status", "instruction": "system status", "priority": "high", "run_now": True},
+            )
+        self.assertEqual(assign_res.status_code, 201)
+        self.assertEqual(assign_res.json()["item"]["status"], "completed")
+
+        # Assign a Reminder from Android
+        rem_res = self.client.post(
+            "/api/phone/assign",
+            headers={"X-Sara-Phone-Token": token},
+            json={"kind": "reminder", "title": "Call Alex", "remind_at": "2026-12-12T09:00:00+05:30"},
+        )
+        self.assertEqual(rem_res.status_code, 201)
+
+        # Verify live sync snapshot returns both
+        sync_res = self.client.get("/api/phone/sync", headers={"X-Sara-Phone-Token": token})
+        self.assertEqual(sync_res.status_code, 200)
+        data = sync_res.json()
+        self.assertTrue(any(t["title"] == "Phone check status" for t in data["boss_todos"]))
+        self.assertTrue(any(r["title"] == "Call Alex" for r in data["reminders"]))
+
 
 if __name__ == "__main__":
     unittest.main()

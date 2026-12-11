@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>SARA // POCKET LINK</title>
+  <meta name="theme-color" content="#0055FF" />
+  <link rel="manifest" href="/mobile-app/manifest.webmanifest" />
+  <style>
+    :root {
+      --bg: #051425;
+      --surface: #0D1C2E;
+      --card: #122032;
+      --border: #283648;
+      --primary: #0055FF;
+      --primary-soft: #B6C4FF;
+      --text: #D5E3FC;
+      --muted: #8D90A2;
+      --ok: #15803D;
+      --warn: #D97707;
+      --err: #BA1A1A;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 78px;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(5, 20, 37, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .orb {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: var(--primary); color: #fff;
+      display: grid; place-items: center; font-weight: 800; font-size: 13px;
+      box-shadow: 0 0 18px rgba(0, 85, 255, 0.45);
+    }
+    .title { font-weight: 800; font-size: 15px; letter-spacing: 0.04em; }
+    .sub { font-size: 11px; color: var(--muted); }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 5px 10px; border-radius: 999px;
+      background: var(--card); border: 1px solid var(--border);
+      font-size: 11px; font-weight: 700;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+    .dot.live { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+    main { padding: 14px; max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+    .pane { display: none; flex-direction: column; gap: 12px; }
+    .pane.active { display: flex; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card h2 { margin: 0; font-size: 15px; color: var(--primary-soft); }
+    label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 4px; }
+    input, textarea, select {
+      width: 100%;
+      background: #010F20;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      padding: 11px 12px;
+      font-size: 14px;
+      outline: none;
+    }
+    input:focus, textarea:focus, select:focus { border-color: var(--primary); }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .chip {
+      flex: 1 1 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 8px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+    }
+    .chip.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .btn {
+      width: 100%;
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      padding: 13px 16px;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .btn.secondary { background: var(--card); border: 1px solid var(--border); color: var(--text); }
+    .item {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .item-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .badge {
+      font-size: 10px; font-weight: 800; text-transform: uppercase;
+      padding: 3px 8px; border-radius: 999px;
+      background: #1D2B3D; color: var(--primary-soft);
+    }
+    .badge.completed { background: rgba(21, 128, 61, 0.25); color: #86efac; }
+    .badge.queued, .badge.pending { background: rgba(217, 119, 7, 0.25); color: #fcd34d; }
+    .badge.running { background: rgba(0, 85, 255, 0.28); color: #B6C4FF; }
+    .result-box {
+      font-size: 12px; color: #b8cae8; background: #010F20;
+      border: 1px solid var(--border); border-radius: 8px; padding: 8px;
+      white-space: pre-wrap;
+    }
+    nav {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 30;
+      background: rgba(13, 28, 46, 0.96);
+      backdrop-filter: blur(12px);
+      border-top: 1px solid var(--border);
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      padding: 6px 8px env(safe-area-inset-bottom, 6px);
+    }
+    nav button {
+      background: none; border: none; color: var(--muted);
+      padding: 8px 4px; font-size: 11px; font-weight: 700;
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      cursor: pointer;
+    }
+    nav button.active { color: var(--primary-soft); }
+    .toast {
+      position: fixed; top: 64px; left: 50%; transform: translateX(-50%);
+      background: #1D2B3D; border: 1px solid var(--primary);
+      color: #fff; padding: 8px 14px; border-radius: 999px;
+      font-size: 12px; font-weight: 700; z-index: 50; display: none;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="orb">S4</div>
+      <div>
+        <div class="title">SARA // POCKET LINK</div>
+        <div class="sub" id="hostLabel">Not paired</div>
+      </div>
+    </div>
+    <div class="pill">
+      <span class="dot" id="liveDot"></span>
+      <span id="liveText">OFFLINE</span>
+    </div>
+  </header>
+
+  <div id="toast" class="toast"></div>
+
+  <main>
+    <!-- ASSIGN TAB -->
+    <section id="pane-assign" class="pane active">
+      <div class="card">
+        <h2>Assign to PC SARA AGENT</h2>
+        <div class="row">
+          <button type="button" class="chip active" data-kind="todo">Boss Task / Todo</button>
+          <button type="button" class="chip" data-kind="reminder">Reminder</button>
+        </div>
+        <div>
+          <label for="assignTitle">Title / Command</label>
+          <input id="assignTitle" type="text" placeholder="e.g., Check system status or Remind me at 9pm" />
+        </div>
+        <div id="todoOptions">
+          <label for="assignInstruction">Detailed Instruction (optional)</label>
+          <textarea id="assignInstruction" rows="2" placeholder="What should SARA execute on your PC?"></textarea>
+          <div class="row" style="margin-top:8px;">
+            <select id="assignPriority" style="flex:1;">
+              <option value="high">High Priority</option>
+              <option value="urgent">Urgent</option>
+              <option value="medium" selected>Medium</option>
+              <option value="low">Low</option>
+            </select>
+            <label style="display:flex;align-items:center;gap:6px;margin:0;padding:0 6px;font-size:13px;color:var(--text);">
+              <input id="assignRunNow" type="checkbox" checked style="width:auto;" /> Run on PC now
+            </label>
+          </div>
+        </div>
+        <div id="reminderOptions" style="display:none;">
+          <label>Quick Time</label>
+          <div class="row">
+            <button type="button" class="chip" data-rtime="in 15 minutes">+15 min</button>
+            <button type="button" class="chip" data-rtime="in 1 hour">+1 hour</button>
+            <button type="button" class="chip" data-rtime="today 23:00">11:00 PM</button>
+            <button type="button" class="chip" data-rtime="tomorrow 09:00">Tomorrow 9 AM</button>
+          </div>
+          <div style="margin-top:8px;">
+            <label for="remindWhen">When (natural language or ISO)</label>
+            <input id="remindWhen" type="text" value="in 30 minutes" />
+          </div>
+        </div>
+        <button id="assignBtn" class="btn" type="button">Send &amp; Sync Live to PC</button>
+      </div>
+    </section>
+
+    <!-- LIVE FEED TAB -->
+    <section id="pane-feed" class="pane">
+      <div class="card">
+        <div class="item-top">
+          <h2>Live Boss Tasks &amp; Results</h2>
+          <button id="refreshBtn" class="chip" style="flex:0 0 auto;" type="button">↻ Sync</button>
+        </div>
+        <div id="todosList" style="display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+    </section>
+
+    <!-- REMINDERS TAB -->
+    <section id="pane-reminders" class="pane">
+      <div class="card">
+        <h2>Synced Reminders</h2>
+        <div id="remindersList" style="display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+    </section>
+
+    <!-- PAIR & PROXY TAB -->
+    <section id="pane-pair" class="pane">
+      <div class="card">
+        <h2>Secure Proxy &amp; PC Pairing</h2>
+        <div>
+          <label for="serverUrl">PC Server or HTTPS Proxy URL</label>
+          <input id="serverUrl" type="url" placeholder="https://192.168.1.10:8443 or http://192.168.1.10:8000" />
+        </div>
+        <div>
+          <label for="phoneToken">X-Sara-Phone-Token</label>
+          <input id="phoneToken" type="password" placeholder="Paste pairing token from PC Settings -> Phone Sync" />
+        </div>
+        <button id="savePairBtn" class="btn" type="button">Save &amp; Connect Live</button>
+        <div class="sub">All requests use constant-time token verification, CORS origin checks, and rate-limited proxy endpoints.</div>
+      </div>
+    </section>
+  </main>
+
+  <nav>
+    <button type="button" class="active" data-tab="assign"><span>＋</span><span>Assign</span></button>
+    <button type="button" data-tab="feed"><span>⚡</span><span>Live Feed</span></button>
+    <button type="button" data-tab="reminders"><span>⏰</span><span>Reminders</span></button>
+    <button type="button" data-tab="pair"><span>🔒</span><span>Proxy/Pair</span></button>
+  </nav>
+
+  <script src="/mobile-app/app.js"></script>
+</body>
+</html>

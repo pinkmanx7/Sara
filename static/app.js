@@ -425,6 +425,9 @@ async function handleVoiceCommand(transcript) {
 /* ---------------- Navigation & Core Data ---------------- */
 
 function switchView(viewName) {
+  // Unknown views (e.g. personal sections in layouts without that panel) must
+  // never hide every real view and leave a blank screen.
+  if (!$("#view-" + viewName)) viewName = "chat";
   state.activeView = viewName;
   $$(".nav-btn[data-view]").forEach((btn) => btn.classList.toggle("active", btn.dataset.view === viewName));
   if (viewName !== "custom-section") {
@@ -493,6 +496,7 @@ function openCustomSection(sectionId) {
 function renderCustomSectionView(sectionId) {
   const sec = state.sections.find((s) => s.id === sectionId);
   if (!sec) return;
+  if (!$("#customSecIcon") || !$("#customSecTitle") || !$("#sectionItemsList")) return;
   $("#customSecIcon").textContent = sec.icon;
   $("#customSecIcon").style.color = sec.color;
   $("#customSecTitle").textContent = sec.name;
@@ -1157,6 +1161,11 @@ function bindEvents() {
   $("#brandHomeBtn")?.addEventListener("click", () => switchView("chat"));
   $$(".nav-btn[data-view]").forEach((btn) => btn.addEventListener("click", () => switchView(btn.dataset.view)));
 
+  $("#globalProjectFilter")?.addEventListener("change", (e) => {
+    state.activeProjectId = e.target.value ? Number(e.target.value) : null;
+    loadProjectsAndTasks();
+  });
+
   $("#voiceMicBtn")?.addEventListener("click", toggleVoiceMic);
   $("#stopAudioBtn")?.addEventListener("click", stopSpeaking);
 
@@ -1417,7 +1426,11 @@ function bindEvents() {
   });
 
   $("#rotatePhoneTokenBtn")?.addEventListener("click", async () => {
-    await api("/api/phone/token/rotate", { method: "POST" });
+    const status = await api("/api/phone/status");
+    await api("/api/phone/token/rotate", {
+      method: "POST",
+      headers: { "X-Sara-Phone-Token": status.pairing_token },
+    });
     toast("Phone security token rotated", "success");
     loadPhoneBridge();
   });
@@ -1618,9 +1631,25 @@ async function init() {
     loadSettings(),
   ]);
   await refreshHudCards();
+  connectLiveSync();
   setInterval(refreshHealth, 15000);
   setInterval(refreshHudCards, 15000);
   setInterval(checkDueReminders, 30000);
+}
+
+function connectLiveSync() {
+  try {
+    const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const ws = new WebSocket(`${proto}//${window.location.host}/api/phone/ws/live`);
+    ws.onmessage = () => {
+      refreshHudCards();
+      if (state.activeView === "projects") loadProjectsAndTasks();
+      if (state.activeView === "system") loadGoogleAndReminders();
+    };
+    ws.onclose = () => {
+      setTimeout(connectLiveSync, 5000);
+    };
+  } catch (_) {}
 }
 
 init();

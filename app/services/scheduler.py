@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from app.db import Database, utc_now
+from app.services.live_sync import live_sync
 from app.services.phone_bridge import push_to_ntfy_if_configured, record_phone_event
 
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -111,6 +112,7 @@ class BackgroundScheduler:
                     title="SARA AGENT Reminder",
                     status="sent" if ntfy_ok else "queued",
                 )
+                live_sync.broadcast("reminder.triggered", {"id": r["id"], "title": r["title"], "status": "triggered"})
         return count
 
     def _process_due_jobs(self, now_ist: datetime) -> int:

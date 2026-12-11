@@ -1,0 +1,17 @@
+{
+  "name": "SARA Pocket Link",
+  "short_name": "SARA Link",
+  "description": "Assign tasks & reminders to your PC SARA AGENT in real time.",
+  "start_url": "/mobile",
+  "display": "standalone",
+  "background_color": "#051425",
+  "theme_color": "#0055FF",
+  "icons": [
+    {
+      "src": "/static/sara-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

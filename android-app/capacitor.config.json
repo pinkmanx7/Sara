@@ -1,0 +1,12 @@
+{
+  "appId": "com.saraagent.pocketlink",
+  "appName": "SARA Pocket Link",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": true,
+    "captureInput": true
+  }
+}

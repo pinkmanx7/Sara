@@ -20,6 +20,7 @@ from app.net import close_client
 from app.routers import assistant, boss, google, phone, projects, sections
 from app.security import ALLOWED_LOCAL_ORIGINS, SecurityShieldMiddleware
 from app.services.boss_brain import BossBrainService
+from app.services.live_sync import live_sync
 from app.services.memory import MemoryService
 from app.services.scheduler import BackgroundScheduler
 from app.tools import ToolExecutor
@@ -88,6 +89,8 @@ def create_app(db_path: Path | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> Iterator[None]:
+        import asyncio
+        live_sync.set_loop(asyncio.get_running_loop())
         scheduler.start()
         # Warm the models in the background so startup is instant but the first
         # prompt is not a cold 5-15s model load.
@@ -122,7 +125,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
         allow_origins=ALLOWED_LOCAL_ORIGINS,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Content-Type", "Authorization"],
+        allow_headers=["Content-Type", "Authorization", "X-Sara-Phone-Token"],
     )
 
     application.state.db = db
@@ -146,6 +149,14 @@ def create_app(db_path: Path | None = None) -> FastAPI:
         @application.get("/", include_in_schema=False)
         def serve_index() -> FileResponse:
             return FileResponse(static_dir / "index.html")
+
+    mobile_dir = BASE_DIR / "android-app" / "www"
+    if mobile_dir.exists():
+        application.mount("/mobile-app", StaticFiles(directory=str(mobile_dir)), name="mobile_app")
+
+        @application.get("/mobile", include_in_schema=False)
+        def serve_mobile_app() -> FileResponse:
+            return FileResponse(mobile_dir / "index.html")
 
     @application.get("/health", include_in_schema=False)
     def health_probe() -> dict[str, str]:

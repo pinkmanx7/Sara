@@ -11,6 +11,7 @@ from typing import Any, Iterator
 
 from app.config import BASE_DIR
 from app.db import Database, utc_now
+from app.services.live_sync import live_sync
 
 BOSS_SCHEMA_SQL = """
 PRAGMA journal_mode = WAL;
@@ -290,6 +291,7 @@ class BossBrainService:
             row = conn.execute("SELECT * FROM boss_todos WHERE id = ?", (todo_id,)).fetchone()
         if self.main_db is not None:
             self.main_db.log_activity("boss.todo.assigned", f"Boss assigned todo #{todo_id}: {clean_title}")
+        live_sync.broadcast("boss_todo.updated", dict(row))
         return dict(row)
 
     def list_todos(self, status: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
@@ -358,6 +360,7 @@ class BossBrainService:
                 f"Boss todo #{todo_id} ({row['title']}): {status}",
                 {"todo_id": todo_id, "duration_ms": elapsed_ms},
             )
+        live_sync.broadcast("boss_todo.updated", updated)
         return updated
 
     def run_pending_todos(self, limit: int = 3) -> list[dict[str, Any]]:

@@ -4,9 +4,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Header, HTTPException, Request
+from fastapi import APIRouter, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
+from pydantic import BaseModel, Field
 
+from app.config import settings
+from app.db import utc_now
 from app.models import PhoneSendRequest, PhoneWebhookMessage
+from app.services.live_sync import live_sync
+from app.services.reminders import parse_remind_at
 from app.services.phone_bridge import (
     ensure_phone_token,
     get_lan_ip,
@@ -25,14 +30,15 @@ def phone_status(request: Request) -> dict[str, Any]:
     token = ensure_phone_token(db)
     s = db.get_settings_map()
     lan_ip = get_lan_ip()
+    port = request.url.port or settings.port
     with db.connect() as conn:
         total_msgs = conn.execute("SELECT COUNT(*) FROM phone_messages").fetchone()[0]
         unread = conn.execute("SELECT COUNT(*) FROM phone_messages WHERE direction = 'inbound' AND status = 'received'").fetchone()[0]
     return {
         "paired": True,
         "lan_ip": lan_ip,
-        "webhook_url": f"http://{lan_ip}:8000/api/phone/webhook",
-        "outbound_url": f"http://{lan_ip}:8000/api/phone/outbound",
+        "webhook_url": f"http://{lan_ip}:{port}/api/phone/webhook",
+        "outbound_url": f"http://{lan_ip}:{port}/api/phone/outbound",
         "pairing_token": token,
         "ntfy_url": s.get("phone_ntfy_url", ""),
         "total_messages": total_msgs,
@@ -41,7 +47,12 @@ def phone_status(request: Request) -> dict[str, Any]:
 
 
 @router.post("/token/rotate")
-def rotate_token(request: Request) -> dict[str, str]:
+def rotate_token(
+    request: Request,
+    x_sara_phone_token: str | None = Header(default=None),
+) -> dict[str, str]:
+    if not verify_phone_token(request.app.state.db, x_sara_phone_token):
+        raise HTTPException(status_code=401, detail="Invalid or missing X-Sara-Phone-Token")
     new_token = rotate_phone_token(request.app.state.db)
     return {"pairing_token": new_token}
 
@@ -129,3 +140,128 @@ def poll_phone_outbound(
             placeholders = ",".join("?" for _ in ids)
             conn.execute(f"UPDATE phone_messages SET status = 'sent' WHERE id IN ({placeholders})", ids)
     return [dict(r) for r in rows]
+
+
+class PhoneAssignPayload(BaseModel):
+    kind: str = Field(default="todo", pattern="^(todo|reminder)$")
+    title: str = Field(..., min_length=1, max_length=240)
+    instruction: str = ""
+    priority: str = "medium"
+    remind_at: str | None = None
+    run_now: bool = True
+
+
+@router.get("/sync")
+def phone_live_snapshot(
+    request: Request,
+    x_sara_phone_token: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Return a live snapshot of Boss todos, tasks, reminders, and messages for the Android app."""
+    db = request.app.state.db
+    if not verify_phone_token(db, x_sara_phone_token):
+        raise HTTPException(status_code=401, detail="Invalid or missing X-Sara-Phone-Token")
+    brain = request.app.state.boss_brain
+    with db.connect() as conn:
+        reminders = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT id, title, remind_at, status, created_at FROM reminders ORDER BY id DESC LIMIT 25"
+            ).fetchall()
+        ]
+        tasks = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT id, title, status, priority, due_at, created_at FROM tasks ORDER BY id DESC LIMIT 25"
+            ).fetchall()
+        ]
+        messages = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT id, direction, channel, sender, title, body, status, created_at FROM phone_messages ORDER BY id DESC LIMIT 20"
+            ).fetchall()
+        ]
+    return {
+        "boss_todos": brain.list_todos(limit=25),
+        "tasks": tasks,
+        "reminders": reminders,
+        "messages": messages,
+        "server_time_utc": utc_now(),
+    }
+
+
+@router.post("/assign", status_code=201)
+def phone_assign_item(
+    payload: PhoneAssignPayload,
+    request: Request,
+    x_sara_phone_token: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Assign a Boss todo or reminder directly from the Android app and broadcast live."""
+    db = request.app.state.db
+    if not verify_phone_token(db, x_sara_phone_token):
+        raise HTTPException(status_code=401, detail="Invalid or missing X-Sara-Phone-Token")
+
+    if payload.kind == "reminder":
+        remind_iso = parse_remind_at(payload.title, explicit_iso=payload.remind_at)
+        now = utc_now()
+        with db.connect() as conn:
+            cur = conn.execute(
+                "INSERT INTO reminders (title, remind_at, status, created_at) VALUES (?, ?, 'pending', ?)",
+                (payload.title.strip(), remind_iso, now),
+            )
+            rid = int(cur.lastrowid)
+        db.log_activity("phone.reminder.assigned", f"Phone assigned reminder #{rid}: {payload.title}")
+        item = {"id": rid, "title": payload.title.strip(), "remind_at": remind_iso, "status": "pending"}
+        live_sync.broadcast("reminder.created", item)
+        return {"kind": "reminder", "item": item}
+
+    brain = request.app.state.boss_brain
+    todo = brain.assign_todo(
+        title=payload.title,
+        instruction=payload.instruction or payload.title,
+        category="phone",
+        priority=payload.priority,
+        auto_execute=True,
+    )
+    if payload.run_now:
+        todo = brain.execute_todo(int(todo["id"]))
+    live_sync.broadcast("boss_todo.updated", todo)
+    return {"kind": "todo", "item": todo}
+
+
+@router.post("/todos/{todo_id}/run")
+def phone_run_todo(
+    todo_id: int,
+    request: Request,
+    x_sara_phone_token: str | None = Header(default=None),
+) -> dict[str, Any]:
+    db = request.app.state.db
+    if not verify_phone_token(db, x_sara_phone_token):
+        raise HTTPException(status_code=401, detail="Invalid or missing X-Sara-Phone-Token")
+    try:
+        todo = request.app.state.boss_brain.execute_todo(todo_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    live_sync.broadcast("boss_todo.updated", todo)
+    return {"todo": todo}
+
+
+@router.websocket("/ws/live")
+async def live_sync_ws(websocket: WebSocket, token: str = "") -> None:
+    """Real-time WebSocket stream linking PC HUD and Android Pocket Link."""
+    db = websocket.app.state.db
+    client_host = websocket.client.host if websocket.client else ""
+    is_local = client_host in ("127.0.0.1", "::1", "localhost")
+    if not is_local and not verify_phone_token(db, token):
+        await websocket.close(code=1008)
+        return
+    await live_sync.connect(websocket)
+    try:
+        await websocket.send_json({"event": "connected", "data": {"server_time_utc": utc_now()}})
+        while True:
+            msg = await websocket.receive_text()
+            if msg == "ping":
+                await websocket.send_json({"event": "pong", "data": {"server_time_utc": utc_now()}})
+    except WebSocketDisconnect:
+        live_sync.disconnect(websocket)
+    except Exception:
+        live_sync.disconnect(websocket)

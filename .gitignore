@@ -44,6 +44,7 @@ models/voice/*.onnx
 
 # Node / Frontend
 node_modules/
+android-app/node_modules/
 npm-debug.log*
 
 # Environment variables
