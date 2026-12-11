@@ -152,11 +152,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
 
     mobile_dir = BASE_DIR / "android-app" / "www"
     if mobile_dir.exists():
-        application.mount("/mobile-app", StaticFiles(directory=str(mobile_dir)), name="mobile_app")
-
-        @application.get("/mobile", include_in_schema=False)
-        def serve_mobile_app() -> FileResponse:
-            return FileResponse(mobile_dir / "index.html")
+        application.mount("/mobile", StaticFiles(directory=str(mobile_dir), html=True), name="mobile_app")
 
     @application.get("/health", include_in_schema=False)
     def health_probe() -> dict[str, str]:

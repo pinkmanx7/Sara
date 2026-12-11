@@ -245,6 +245,29 @@ def phone_run_todo(
     return {"todo": todo}
 
 
+class PhoneCommandPayload(BaseModel):
+    command: str = Field(..., min_length=1, max_length=2000)
+
+
+@router.post("/command")
+def phone_run_command(
+    payload: PhoneCommandPayload,
+    request: Request,
+    x_sara_phone_token: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Execute any SARA command/prompt from the Android app and broadcast updates."""
+    db = request.app.state.db
+    if not verify_phone_token(db, x_sara_phone_token):
+        raise HTTPException(status_code=401, detail="Invalid or missing X-Sara-Phone-Token")
+    res = request.app.state.agent.handle_chat(user_message=payload.command.strip())
+    live_sync.broadcast("command.executed", {"command": payload.command.strip()})
+    return {
+        "reply": res.get("reply", ""),
+        "model_used": res.get("model_used", ""),
+        "tool_events": res.get("tool_events", []),
+    }
+
+
 @router.websocket("/ws/live")
 async def live_sync_ws(websocket: WebSocket, token: str = "") -> None:
     """Real-time WebSocket stream linking PC HUD and Android Pocket Link."""

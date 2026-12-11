@@ -9,7 +9,7 @@ function validateSecureEndpoint(rawUrl) {
     return { ok: true, url: parsed.origin };
   }
   if (parsed.protocol !== "http:") {
-    return { ok: false, reason: "Blocked unsafe protocol. Only HTTPS or private LAN HTTP is allowed." };
+    return { ok: false, reason: "Blocked unsafe protocol. Only HTTPS or private LAN/Hotspot HTTP is allowed." };
   }
   const host = parsed.hostname.toLowerCase();
   const isPrivateLan =
@@ -24,7 +24,7 @@ function validateSecureEndpoint(rawUrl) {
   if (!isPrivateLan) {
     return {
       ok: false,
-      reason: "Blocked unencrypted public HTTP endpoint. Use HTTPS proxy or private LAN IP.",
+      reason: "Blocked unencrypted public HTTP endpoint. Use HTTPS proxy or private Wi-Fi/Hotspot IP.",
     };
   }
   return { ok: true, url: parsed.origin };
@@ -35,25 +35,39 @@ if (typeof window !== "undefined") {
     const $ = (s) => document.querySelector(s);
     const $$ = (s) => Array.from(document.querySelectorAll(s));
 
+    const defaultOrigin =
+      window.location.hostname &&
+      window.location.hostname !== "localhost" &&
+      window.location.hostname !== "127.0.0.1"
+        ? window.location.origin
+        : "http://10.136.133.69:8000";
+
     const state = {
-      serverUrl: localStorage.getItem("sara_server_url") || window.location.origin,
+      serverUrl: localStorage.getItem("sara_server_url") || defaultOrigin,
       phoneToken: localStorage.getItem("sara_phone_token") || "",
       proxyAuth: localStorage.getItem("sara_proxy_auth") || "",
       kind: "todo",
       ws: null,
     };
 
+    // Hide motion splash smoothly after intro
+    setTimeout(() => {
+      const sp = $("#splash");
+      if (sp) sp.classList.add("hide");
+    }, 1500);
+
     function toast(msg) {
       const el = $("#toast");
+      if (!el) return;
       el.textContent = msg;
       el.style.display = "block";
       clearTimeout(el._t);
-      el._t = setTimeout(() => { el.style.display = "none"; }, 2600);
+      el._t = setTimeout(() => { el.style.display = "none"; }, 2800);
     }
 
     function setLive(ok, label) {
-      $("#liveDot").classList.toggle("live", ok);
-      $("#liveText").textContent = label || (ok ? "LIVE SYNC" : "OFFLINE");
+      $("#liveDot")?.classList.toggle("live", ok);
+      if ($("#liveText")) $("#liveText").textContent = label || (ok ? "LIVE" : "OFFLINE");
     }
 
     function headers() {
@@ -69,23 +83,33 @@ if (typeof window !== "undefined") {
       return state.serverUrl.replace(/\/+$/, "");
     }
 
+    function escapeHtml(s) {
+      return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
     async function syncSnapshot() {
-      if (!state.phoneToken) {
-        setLive(false, "PAIR NEEDED");
-        return;
-      }
       const check = validateSecureEndpoint(baseUrl());
       if (!check.ok) {
         setLive(false, "BLOCKED");
-        return toast(check.reason);
+        return;
+      }
+      if (!state.phoneToken) {
+        setLive(false, "PAIR NEEDED");
+        if ($("#hostLabel")) $("#hostLabel").textContent = baseUrl().replace(/^https?:\/\//, "");
+        return;
       }
       try {
         const res = await fetch(`${baseUrl()}/api/phone/sync`, { headers: headers() });
+        if (res.status === 401) {
+          setLive(false, "BAD TOKEN");
+          if ($("#diagText")) $("#diagText").textContent = "Invalid X-Sara-Phone-Token. Copy it from PC Settings -> Phone Sync.";
+          return;
+        }
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         renderTodos(data.boss_todos || []);
         renderReminders(data.reminders || []);
-        $("#hostLabel").textContent = baseUrl().replace(/^https?:\/\//, "");
+        if ($("#hostLabel")) $("#hostLabel").textContent = baseUrl().replace(/^https?:\/\//, "");
         if (!state.ws || state.ws.readyState !== 1) setLive(true, "SYNCED");
       } catch (_) {
         setLive(false, "OFFLINE");
@@ -105,21 +129,18 @@ if (typeof window !== "undefined") {
         ws.onmessage = () => syncSnapshot();
         ws.onclose = () => {
           setLive(false, "RECONNECTING");
-          setTimeout(connectWebSocket, 4000);
+          setTimeout(connectWebSocket, 4500);
         };
       } catch (_) {
         setLive(false, "OFFLINE");
       }
     }
 
-    function escapeHtml(s) {
-      return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-    }
-
     function renderTodos(todos) {
       const root = $("#todosList");
+      if (!root) return;
       if (!todos.length) {
-        root.innerHTML = `<div class="sub">No Boss tasks assigned yet.</div>`;
+        root.innerHTML = `<div class="brand-host">No tasks assigned yet.</div>`;
         return;
       }
       root.innerHTML = todos.map((t) => `
@@ -128,17 +149,21 @@ if (typeof window !== "undefined") {
             <strong>#${t.id} ${escapeHtml(t.title)}</strong>
             <span class="badge ${t.status}">${t.status}</span>
           </div>
-          <div class="sub">Priority: ${t.priority} · ${t.category}</div>
-          ${t.result_summary ? `<div class="result-box">${escapeHtml(t.result_summary)}</div>` : ""}
-          ${t.status === "queued" ? `<button class="chip" onclick="window.__runTodo(${t.id})">▶ Run on PC</button>` : ""}
+          <div class="brand-host">Priority: ${t.priority} · ${t.category}</div>
+          ${t.result_summary ? `<div class="reply-box">${escapeHtml(t.result_summary)}</div>` : ""}
+          ${t.status === "queued" ? `<button class="chip" data-run-id="${t.id}">▶ Run on PC</button>` : ""}
         </div>
       `).join("");
+      $$("[data-run-id]").forEach((btn) => {
+        btn.addEventListener("click", () => runTodo(Number(btn.dataset.runId)));
+      });
     }
 
     function renderReminders(rems) {
       const root = $("#remindersList");
+      if (!root) return;
       if (!rems.length) {
-        root.innerHTML = `<div class="sub">No reminders synced.</div>`;
+        root.innerHTML = `<div class="brand-host">No reminders synced.</div>`;
         return;
       }
       root.innerHTML = rems.map((r) => `
@@ -147,12 +172,12 @@ if (typeof window !== "undefined") {
             <strong>${escapeHtml(r.title)}</strong>
             <span class="badge ${r.status}">${r.status}</span>
           </div>
-          <div class="sub">${escapeHtml(r.remind_at)}</div>
+          <div class="brand-host">${escapeHtml(r.remind_at)}</div>
         </div>
       `).join("");
     }
 
-    window.__runTodo = async (id) => {
+    async function runTodo(id) {
       try {
         const res = await fetch(`${baseUrl()}/api/phone/todos/${id}/run`, { method: "POST", headers: headers() });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -161,14 +186,70 @@ if (typeof window !== "undefined") {
       } catch (err) {
         toast(`Run failed: ${err.message}`);
       }
-    };
+    }
+
+    async function runCommand(cmdText) {
+      const command = String(cmdText || "").trim();
+      if (!command) return toast("Enter a command first");
+      if (!state.phoneToken) return toast("Pair token in Link tab first");
+      const check = validateSecureEndpoint(baseUrl());
+      if (!check.ok) return toast(check.reason);
+
+      const box = $("#cmdReply");
+      box.style.display = "block";
+      box.textContent = "Running on PC SARA AGENT...";
+      try {
+        const res = await fetch(`${baseUrl()}/api/phone/command`, {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify({ command }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        box.textContent = data.reply || "Done.";
+        $("#cmdInput").value = "";
+        syncSnapshot();
+      } catch (err) {
+        box.textContent = `Error: ${err.message}`;
+      }
+    }
+
+    async function autoFindPc() {
+      const candidates = [
+        baseUrl(),
+        "http://10.136.133.69:8000",
+        "http://192.168.137.1:8000",
+        "http://192.168.43.1:8000",
+        "http://172.20.10.1:8000",
+        "http://127.0.0.1:8000",
+      ];
+      toast("Scanning Wi-Fi & Hotspot...");
+      for (const url of [...new Set(candidates)]) {
+        try {
+          const ctrl = new AbortController();
+          const tid = setTimeout(() => ctrl.abort(), 1400);
+          const r = await fetch(`${url}/api/health`, { signal: ctrl.signal });
+          clearTimeout(tid);
+          if (r.ok) {
+            $("#serverUrl").value = url;
+            state.serverUrl = url;
+            localStorage.setItem("sara_server_url", url);
+            toast(`Found PC at ${url}`);
+            syncSnapshot();
+            connectWebSocket();
+            return;
+          }
+        } catch (_) {}
+      }
+      toast("No PC found on common IPs. Enter PC IPv4 manually.");
+    }
 
     $$("nav button").forEach((btn) => {
       btn.addEventListener("click", () => {
         $$("nav button").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
         $$(".pane").forEach((p) => p.classList.remove("active"));
-        $(`#pane-${btn.dataset.tab}`).classList.add("active");
+        $(`#pane-${btn.dataset.tab}`)?.classList.add("active");
       });
     });
 
@@ -188,10 +269,19 @@ if (typeof window !== "undefined") {
       });
     });
 
-    $("#assignBtn").addEventListener("click", async () => {
+    $$("[data-cmd]").forEach((btn) => {
+      btn.addEventListener("click", () => runCommand(btn.dataset.cmd));
+    });
+
+    $("#cmdRunBtn")?.addEventListener("click", () => runCommand($("#cmdInput").value));
+    $("#cmdInput")?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") runCommand($("#cmdInput").value);
+    });
+
+    $("#assignBtn")?.addEventListener("click", async () => {
       const title = $("#assignTitle").value.trim();
       if (!title) return toast("Enter a title first");
-      if (!state.phoneToken) return toast("Set pairing token in Proxy/Pair tab");
+      if (!state.phoneToken) return toast("Pair token in Link tab first");
       const check = validateSecureEndpoint(baseUrl());
       if (!check.ok) return toast(check.reason);
       try {
@@ -200,7 +290,7 @@ if (typeof window !== "undefined") {
           : {
               kind: "todo",
               title,
-              instruction: $("#assignInstruction").value.trim() || title,
+              instruction: title,
               priority: $("#assignPriority").value,
               run_now: $("#assignRunNow").checked,
             };
@@ -211,16 +301,15 @@ if (typeof window !== "undefined") {
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         $("#assignTitle").value = "";
-        $("#assignInstruction").value = "";
-        toast(state.kind === "reminder" ? "Reminder synced to PC!" : "Task assigned & synced to PC!");
+        toast(state.kind === "reminder" ? "Reminder synced to PC!" : "Task assigned & synced!");
         syncSnapshot();
       } catch (err) {
         toast(`Failed: ${err.message}`);
       }
     });
 
-    $("#savePairBtn").addEventListener("click", () => {
-      const candidate = $("#serverUrl").value.trim() || window.location.origin;
+    $("#savePairBtn")?.addEventListener("click", () => {
+      const candidate = $("#serverUrl").value.trim() || defaultOrigin;
       const check = validateSecureEndpoint(candidate);
       if (!check.ok) {
         setLive(false, "BLOCKED");
@@ -232,18 +321,21 @@ if (typeof window !== "undefined") {
       localStorage.setItem("sara_server_url", state.serverUrl);
       localStorage.setItem("sara_phone_token", state.phoneToken);
       localStorage.setItem("sara_proxy_auth", state.proxyAuth);
-      toast("Saved secure pairing config");
+      toast("Connecting live...");
       syncSnapshot();
       connectWebSocket();
     });
 
-    $("#refreshBtn").addEventListener("click", syncSnapshot);
+    $("#autoFindBtn")?.addEventListener("click", autoFindPc);
+    $("#refreshBtn")?.addEventListener("click", syncSnapshot);
 
-    $("#serverUrl").value = state.serverUrl;
-    $("#phoneToken").value = state.phoneToken;
-    $("#proxyAuth").value = state.proxyAuth;
+    if ($("#serverUrl")) $("#serverUrl").value = state.serverUrl;
+    if ($("#phoneToken")) $("#phoneToken").value = state.phoneToken;
+    if ($("#proxyAuth")) $("#proxyAuth").value = state.proxyAuth;
+
     syncSnapshot();
     connectWebSocket();
+    setInterval(syncSnapshot, 10000);
   })();
 }
 
