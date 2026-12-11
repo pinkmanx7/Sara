@@ -2,10 +2,14 @@ name: Build SARA Pocket Link Android APK
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, android-app-release ]
     paths:
       - 'android-app/**'
+      - '.github/workflows/build-android-apk.yml'
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-apk:
@@ -24,19 +28,34 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Install Capacitor & Generate Android Project
+      - name: Test & Sync Android Capacitor Project
         working-directory: android-app
         run: |
           npm install
-          npx cap add android
+          npm test
           npx cap sync android
 
       - name: Build Debug APK
         working-directory: android-app/android
-        run: ./gradlew assembleDebug
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk ../../sara-pocket-link.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: sara-pocket-link-debug-apk
-          path: android-app/android/app/build/outputs/apk/debug/app-debug.apk
+          name: sara-pocket-link-apk
+          path: sara-pocket-link.apk
+
+      - name: Publish Direct Download APK Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: sara-pocket-link-latest
+          name: SARA Pocket Link (Android APK)
+          body: |
+            Direct Android APK build for **SARA // POCKET LINK** (`com.saraagent.pocketlink`).
+            Includes `network_security_config.xml` cleartext protection, `allowBackup=false`, and live PC WebSocket sync.
+          files: sara-pocket-link.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

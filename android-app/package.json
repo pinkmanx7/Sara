@@ -5,7 +5,8 @@
   "private": true,
   "scripts": {
     "cap:sync": "npx cap sync android",
-    "cap:open": "npx cap open android"
+    "cap:open": "npx cap open android",
+    "test": "node --test tests/test_android_app.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^6.1.2",
