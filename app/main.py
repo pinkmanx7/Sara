@@ -123,9 +123,13 @@ def create_app(db_path: Path | None = None) -> FastAPI:
     application.add_middleware(
         CORSMiddleware,
         allow_origins=ALLOWED_LOCAL_ORIGINS,
+        allow_origin_regex=(
+            r"^https?://(127\.0\.0\.1|localhost|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+)(:\d+)?$"
+            r"|^https://[a-zA-Z0-9.-]+\.(onrender\.com|up\.railway\.app|fly\.dev|trycloudflare\.com|ngrok-free\.app)$"
+        ),
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Content-Type", "Authorization", "X-Sara-Phone-Token"],
+        allow_headers=["Content-Type", "Authorization", "X-Sara-Phone-Token", "X-Proxy-Auth"],
     )
 
     application.state.db = db

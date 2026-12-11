@@ -27,10 +27,10 @@ MAX_JSON_BODY_BYTES = 2 * 1024 * 1024  # 2 MB max for JSON requests
 
 # Sliding-window rate limits per client IP (requests per 60 seconds)
 RATE_LIMITS: dict[str, int] = {
-    "/api/chat": 45,
-    "/api/voice/": 45,
-    "/api/google/": 30,
-    "/api/phone/": 60,
+    "/api/chat": 60,
+    "/api/voice/": 60,
+    "/api/google/": 45,
+    "/api/phone/": 240,
 }
 
 

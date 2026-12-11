@@ -166,15 +166,23 @@ if (typeof window !== "undefined") {
       if (!state.phoneToken) return;
       const check = validateSecureEndpoint(baseUrl());
       if (!check.ok) return;
+      if (state.ws && (state.ws.readyState === 0 || state.ws.readyState === 1)) return;
       try {
         if (state.ws) state.ws.close();
+        clearInterval(state._wsPing);
         const wsBase = baseUrl().replace(/^http:/i, "ws:").replace(/^https:/i, "wss:");
         const ws = new WebSocket(`${wsBase}/api/phone/ws/live?token=${encodeURIComponent(state.phoneToken)}&client=phone`);
         state.ws = ws;
-        ws.onopen = () => setLive(true, "LIVE WS");
+        ws.onopen = () => {
+          setLive(true, "LIVE WS");
+          state._wsPing = setInterval(() => {
+            if (ws.readyState === 1) ws.send("ping");
+          }, 20000);
+        };
         ws.onmessage = (ev) => {
           try {
             const msg = JSON.parse(ev.data || "{}");
+            if (msg.event === "pong" || msg.event === "connected") return;
             if (msg.event === "guild.message" && msg.data?.sender === "pc") {
               toast(`⚔ Guild (PC): ${msg.data.body}`);
             }
@@ -182,6 +190,8 @@ if (typeof window !== "undefined") {
           syncSnapshot();
         };
         ws.onclose = () => {
+          clearInterval(state._wsPing);
+          state.ws = null;
           setLive(false, "RECONNECTING");
           setTimeout(connectWebSocket, 4500);
         };
@@ -563,9 +573,33 @@ if (typeof window !== "undefined") {
       localStorage.setItem("sara_server_url", state.serverUrl);
       localStorage.setItem("sara_phone_token", state.phoneToken);
       localStorage.setItem("sara_proxy_auth", state.proxyAuth);
+      if (state.ws) { try { state.ws.close(); } catch (_) {} state.ws = null; }
       toast("Connecting live...");
       syncSnapshot();
       connectWebSocket();
+    });
+
+    $("#healPhoneBtn")?.addEventListener("click", async () => {
+      toast("Running link diagnostics...");
+      if (state.ws) { try { state.ws.close(); } catch (_) {} state.ws = null; }
+      clearInterval(state._wsPing);
+      try {
+        const res = await fetch(`${baseUrl()}/api/phone/heal`, { method: "POST", headers: headers() });
+        if (res.status === 401) {
+          if ($("#diagText")) $("#diagText").textContent = "Token mismatch! Copy X-Sara-Phone-Token from PC Settings -> Phone Sync.";
+          return toast("Bad token — check PC Settings -> Phone Sync");
+        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d = await res.json();
+        if ($("#diagText")) {
+          $("#diagText").textContent = `Healthy! Server ${d.server_url} · Scheduler: ${d.scheduler_alive ? "ON" : "OFF"}`;
+        }
+        toast("Link healed & reconnecting!");
+        syncSnapshot();
+        connectWebSocket();
+      } catch (_) {
+        await autoFindPc();
+      }
     });
 
     $("#exportBackupBtn")?.addEventListener("click", () => {

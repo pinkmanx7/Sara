@@ -410,6 +410,26 @@ def post_guild_message(
     return item
 
 
+@router.post("/heal")
+def phone_heal_connection(
+    request: Request,
+    x_sara_phone_token: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Run live server/phone self-check and return current LAN/hosting status."""
+    db = request.app.state.db
+    if not verify_phone_token(db, x_sara_phone_token):
+        raise HTTPException(status_code=401, detail="Invalid or missing X-Sara-Phone-Token")
+    lan_ip = get_lan_ip()
+    return {
+        "ok": True,
+        "lan_ip": lan_ip,
+        "server_url": f"http://{lan_ip}:8000",
+        "phone_connected": live_sync.phone_count() > 0,
+        "scheduler_alive": bool(getattr(request.app.state.scheduler, "_thread", None) and request.app.state.scheduler._thread.is_alive()),
+        "server_time_utc": utc_now(),
+    }
+
+
 @router.websocket("/ws/live")
 async def live_sync_ws(websocket: WebSocket, token: str = "", client: str = "") -> None:
     """Real-time WebSocket stream linking PC HUD and Android Pocket Link."""

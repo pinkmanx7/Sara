@@ -1730,9 +1730,16 @@ function connectLiveSync() {
   try {
     const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
     const ws = new WebSocket(`${proto}//${window.location.host}/api/phone/ws/live`);
+    let pingTimer = null;
+    ws.onopen = () => {
+      pingTimer = setInterval(() => {
+        if (ws.readyState === 1) ws.send("ping");
+      }, 20000);
+    };
     ws.onmessage = (ev) => {
       try {
         const msg = JSON.parse(ev.data || "{}");
+        if (msg.event === "pong") return;
         if (msg.event === "phone.connected" || (msg.event === "connected" && msg.data?.phone_connected)) {
           handlePhonePresence(true, true);
         } else if (msg.event === "phone.disconnected") {
@@ -1750,6 +1757,7 @@ function connectLiveSync() {
       if (state.activeView === "system") loadGoogleAndReminders();
     };
     ws.onclose = () => {
+      if (pingTimer) clearInterval(pingTimer);
       setTimeout(connectLiveSync, 5000);
     };
   } catch (_) {}
