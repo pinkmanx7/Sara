@@ -1,0 +1,28 @@
+{
+  "name": "sara-agent",
+  "version": "2.0.0",
+  "description": "SARA // MK-IV — Local-First Tactical Voice & Agentic HUD App with FastAPI Backend, Boss Brain DB, and Multi-Platform Deployment",
+  "private": true,
+  "scripts": {
+    "build:css": "tailwindcss -i ./static/tailwind.input.css -o ./static/tailwind.min.css --minify",
+    "build:schema": "python scripts/export_schema.py",
+    "build": "npm run build:css && npm run build:schema",
+    "start": "python -m uvicorn app.main:app --host 0.0.0.0 --port 8000",
+    "dev": "python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload",
+    "app": "powershell -ExecutionPolicy Bypass -Command \"Start-Process msedge '--app=http://127.0.0.1:8000'\"",
+    "test": "python -m unittest discover -s tests -v"
+  },
+  "keywords": [
+    "ai-assistant",
+    "sara-agent",
+    "fastapi",
+    "voice-hud",
+    "ollama",
+    "pwa"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@tailwindcss/forms": "^0.5.9",
+    "tailwindcss": "^3.4.17"
+  }
+}

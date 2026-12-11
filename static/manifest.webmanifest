@@ -1,0 +1,17 @@
+{
+  "name": "SARA // MK-IV — Voice & Agentic HUD",
+  "short_name": "SARA AGENT",
+  "description": "Local-First AI Command Center for Voice Interaction, Autonomous Background Tasks, Phone Sync & Memory.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#051425",
+  "theme_color": "#0055FF",
+  "icons": [
+    {
+      "src": "/static/sara-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: sara-agent
+    runtime: python
+    plan: starter
+    buildCommand: pip install -r requirements.txt && python scripts/export_schema.py
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: JARVIS_PREWARM
+        value: "0"
+    disk:
+      name: sara-data
+      mountPath: /opt/render/project/src/data
+      sizeGB: 1

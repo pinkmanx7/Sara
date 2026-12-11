@@ -42,6 +42,10 @@ data/google_*.json
 # Large local voice model weights
 models/voice/*.onnx
 
+# Node / Frontend
+node_modules/
+npm-debug.log*
+
 # Environment variables
 .env
 

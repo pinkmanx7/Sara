@@ -4,6 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>SARA AGENT — Voice &amp; Agentic HUD</title>
+  <meta name="theme-color" content="#0055FF">
+  <link rel="manifest" href="/static/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="/static/sara-icon.svg">
+  <link rel="stylesheet" href="/static/tailwind.min.css">
   <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
   <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
 globalThis.tailwind = globalThis.tailwind || {};
@@ -72,6 +76,7 @@ globalThis.tailwind.config = {
 </script>
   <link href="https://fonts.googleapis.com/css2?family=Titillium+Web:wght@600;700;900&amp;family=PT+Sans:wght@400;700&amp;family=Red+Hat+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <link rel="stylesheet" href="/static/styles.css">
   <style>
     .material-symbols-outlined {
       display: inline-block;
@@ -212,7 +217,7 @@ globalThis.tailwind.config = {
       <button id="voiceLoopBtn" type="button" class="px-3 py-1.5 rounded bg-dark-surface-container-low border border-dark-outline-variant font-headline text-label-sm text-dark-on-surface hover:border-dark-primary">∞ Hands-Free</button>
       <button id="autoSpeakBtn" type="button" class="px-3 py-1.5 rounded bg-dark-surface-container-low border border-dark-outline-variant font-headline text-label-sm text-dark-on-surface">🔇 Manual Read</button>
       <button id="stopAudioBtn" type="button" class="hidden px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant font-headline text-label-sm text-dark-tertiary">⏹ Stop Voice</button>
-      <button id="pendingBadgeBtn" type="button" class="hidden px-3 py-1.5 rounded-full bg-dark-tertiary-container text-dark-on-tertiary-container font-label text-label-sm">Approvals: <span id="pendingCount">0</span></button>
+      <button id="pendingBadgeBtn" type="button" class="hidden px-3 py-1.5 rounded-full bg-dark-tertiary text-dark-background font-label text-label-sm">Approvals: <span id="pendingCount">0</span></button>
     </div>
 
     <!-- VIEW 1: Stitch 12-Column Voice HUD & Chatspace -->

@@ -1,0 +1,14 @@
+.git
+.venv
+.venv-train
+node_modules
+__pycache__
+*.pyc
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/*.log
+data/google_*.json
+training/outputs
+unsloth_compiled_cache
+.env

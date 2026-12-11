@@ -344,6 +344,31 @@ OLLAMA_TOOLS_SCHEMA: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_boss_profile",
+            "description": "Read SARA's dedicated Boss database (profile, learned facts about Boss, and Boss-assigned todos).",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "assign_boss_todo",
+            "description": "Assign a work/todo item to SARA's Boss execution queue and optionally run it immediately.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string"},
+                    "instruction": {"type": "string"},
+                    "priority": {"type": "string", "enum": ["low", "medium", "high", "urgent"]},
+                    "run_now": {"type": "boolean"},
+                },
+                "required": ["title"],
+            },
+        },
+    },
 ]
 
 CONFIRM_REQUIRED_TOOLS = {"delete_task", "archive_project", "send_email", "send_sms_message"}
@@ -352,9 +377,10 @@ CONFIRM_REQUIRED_TOOLS = {"delete_task", "archive_project", "send_email", "send_
 class ToolExecutor:
     """Executes safe read/write tools immediately and queues sensitive tools for approval."""
 
-    def __init__(self, db: Database, memory_service: MemoryService) -> None:
+    def __init__(self, db: Database, memory_service: MemoryService, boss_brain: Any = None) -> None:
         self.db = db
         self.memory_service = memory_service
+        self.boss_brain = boss_brain
 
     def invoke(
         self,
@@ -420,12 +446,44 @@ class ToolExecutor:
         now = utc_now()
         if not approve:
             with self.db.connect() as conn:
-                conn.execute(
-                    "UPDATE action_proposals SET status = 'rejected', resolved_at = ? WHERE id = ?",
+                cur = conn.execute(
+                    "UPDATE action_proposals SET status = 'rejected', resolved_at = ? WHERE id = ? AND status = 'pending'",
                     (now, proposal_id),
                 )
+                if cur.rowcount == 0:
+                    current = conn.execute(
+                        "SELECT status, tool_name, summary, result_json FROM action_proposals WHERE id = ?",
+                        (proposal_id,),
+                    ).fetchone()
+                    return {
+                        "id": proposal_id,
+                        "status": current["status"],
+                        "tool_name": current["tool_name"],
+                        "summary": current["summary"],
+                        "result": json.loads(current["result_json"] or "{}"),
+                    }
             self.db.log_activity("approval.rejected", f"Rejected proposal #{proposal_id}: {row['summary']}")
             return {"id": proposal_id, "status": "rejected", "tool_name": row["tool_name"], "summary": row["summary"], "result": {}}
+
+        # Atomically claim the proposal so two concurrent approvals cannot both
+        # execute a destructive action (email/SMS/task deletion).
+        with self.db.connect() as conn:
+            cur = conn.execute(
+                "UPDATE action_proposals SET status = 'approved' WHERE id = ? AND status = 'pending'",
+                (proposal_id,),
+            )
+            if cur.rowcount == 0:
+                current = conn.execute(
+                    "SELECT status, tool_name, summary, result_json FROM action_proposals WHERE id = ?",
+                    (proposal_id,),
+                ).fetchone()
+                return {
+                    "id": proposal_id,
+                    "status": current["status"],
+                    "tool_name": current["tool_name"],
+                    "summary": current["summary"],
+                    "result": json.loads(current["result_json"] or "{}"),
+                }
 
         args = json.loads(row["arguments_json"] or "{}")
         exec_res = self.invoke(row["tool_name"], args, bypass_approval=True)
@@ -570,7 +628,7 @@ class ToolExecutor:
 
         if tool_name == "get_system_status":
             mem = psutil.virtual_memory()
-            disk = psutil.disk_usage(str(settings.db_path.anchor or "/"))
+            disk = psutil.disk_usage(str(self.db.db_path.anchor or "/"))
             return {
                 "cpu_percent": psutil.cpu_percent(interval=0.1),
                 "memory_used_gb": round(mem.used / (1024**3), 2),
@@ -590,7 +648,12 @@ class ToolExecutor:
             if not repo_path:
                 return {"project": proj["name"], "error": "No repo_path configured for this project."}
             root = Path(repo_path).resolve()
-            if not is_safe_workspace_path(root):
+            configured = (self.db.get_settings_map().get("workspace_root") or "").strip()
+            strict_root = settings.workspace_sandbox_enabled or (
+                bool(configured) and configured != str(settings.workspace_root)
+            )
+            sandbox = Path(configured or settings.workspace_root) if strict_root else None
+            if not is_safe_workspace_path(root, sandbox):
                 return {"project": proj["name"], "error": f"Blocked or invalid workspace path: {root}"}
             files: list[str] = []
             todos: list[str] = []
@@ -646,12 +709,13 @@ class ToolExecutor:
                 cur = conn.execute(
                     """
                     INSERT INTO custom_sections (name, slug, icon, color, section_type, description, created_at, updated_at)
-                    VALUES (?, ?, ?, '#38bdf8', ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         name,
                         slug,
                         args.get("icon", "★"),
+                        args.get("color") or "#38bdf8",
                         args.get("section_type", "checklist"),
                         args.get("description", ""),
                         now,
@@ -668,8 +732,8 @@ class ToolExecutor:
             now = utc_now()
             with self.db.connect() as conn:
                 sec = conn.execute(
-                    "SELECT id, name FROM custom_sections WHERE LOWER(name) LIKE ? LIMIT 1",
-                    (f"%{sec_name.lower()}%",),
+                    "SELECT id, name FROM custom_sections WHERE LOWER(name) = ? LIMIT 1",
+                    (sec_name.lower(),),
                 ).fetchone()
                 if not sec:
                     raise KeyError(f"Custom section '{sec_name}' not found")
@@ -771,6 +835,27 @@ class ToolExecutor:
                 jid = cur.lastrowid
             self.db.log_activity("job.scheduled", f"Scheduled background job '{name}' for {run_at}")
             return {"id": jid, "name": name, "run_at": run_at, "interval_mins": interval, "status": "pending"}
+
+        if tool_name == "get_boss_profile":
+            if self.boss_brain is None:
+                return {"error": "Boss brain database is not initialized."}
+            return {
+                "profile": self.boss_brain.get_profile(),
+                "todos": self.boss_brain.list_todos(limit=10),
+            }
+
+        if tool_name == "assign_boss_todo":
+            if self.boss_brain is None:
+                return {"error": "Boss brain database is not initialized."}
+            todo = self.boss_brain.assign_todo(
+                title=str(args["title"]),
+                instruction=str(args.get("instruction", "")),
+                priority=str(args.get("priority", "medium")),
+                auto_execute=True,
+            )
+            if args.get("run_now"):
+                todo = self.boss_brain.execute_todo(int(todo["id"]))
+            return todo
 
         raise ValueError(f"Unknown tool: {tool_name}")
 

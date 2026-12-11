@@ -17,8 +17,9 @@ from app.config import BASE_DIR, settings
 from app.db import Database
 from app.llm import DEFAULT_PERSONA, JarvisAgent, OllamaClient
 from app.net import close_client
-from app.routers import assistant, google, phone, projects, sections
+from app.routers import assistant, boss, google, phone, projects, sections
 from app.security import ALLOWED_LOCAL_ORIGINS, SecurityShieldMiddleware
+from app.services.boss_brain import BossBrainService
 from app.services.memory import MemoryService
 from app.services.scheduler import BackgroundScheduler
 from app.tools import ToolExecutor
@@ -26,7 +27,12 @@ from app.tools import ToolExecutor
 
 def _prewarm(ollama_url: str, model: str, embed_model: str) -> None:
     """Load the chat + embedding models into Ollama ahead of the first prompt."""
-    client = OllamaClient(ollama_url, keep_alive=settings.ollama_keep_alive, num_ctx=settings.ollama_num_ctx)
+    client = OllamaClient(
+        ollama_url,
+        timeout_seconds=settings.ollama_timeout_seconds,
+        keep_alive=settings.ollama_keep_alive,
+        num_ctx=settings.ollama_num_ctx,
+    )
     try:
         client.chat(model=model, messages=[{"role": "user", "content": "ping"}], tools=None)
     except Exception:
@@ -54,6 +60,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
             "ollama_embed_model": settings.ollama_embed_model,
             "ollama_keep_alive": settings.ollama_keep_alive,
             "ollama_num_ctx": str(settings.ollama_num_ctx),
+            "ollama_timeout_seconds": str(settings.ollama_timeout_seconds),
             "workspace_root": str(settings.workspace_root),
             "persona_prompt": DEFAULT_PERSONA,
             "voice_enabled": "true",
@@ -66,9 +73,18 @@ def create_app(db_path: Path | None = None) -> FastAPI:
     )
 
     memory_service = MemoryService(db)
-    tool_executor = ToolExecutor(db, memory_service)
-    agent = JarvisAgent(db, memory_service, tool_executor)
-    scheduler = BackgroundScheduler(db, agent, poll_seconds=10.0)
+    boss_db_path = (
+        resolved_db.parent / f"{resolved_db.stem}_boss.db"
+        if db_path is not None
+        else settings.boss_db_path
+    )
+    boss_brain = BossBrainService(boss_db_path, main_db=db)
+    tool_executor = ToolExecutor(db, memory_service, boss_brain=boss_brain)
+    agent = JarvisAgent(db, memory_service, tool_executor, boss_brain=boss_brain)
+    boss_brain.tool_executor = tool_executor
+    boss_brain.agent = agent
+    boss_brain.analyze_existing_databases()
+    scheduler = BackgroundScheduler(db, agent, poll_seconds=10.0, boss_brain=boss_brain)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> Iterator[None]:
@@ -97,6 +113,10 @@ def create_app(db_path: Path | None = None) -> FastAPI:
     application = FastAPI(
         title="SARA AGENT Local Assistant", version="1.2.0", lifespan=lifespan
     )
+    application.add_middleware(SecurityShieldMiddleware)
+    # Compress the SPA bundle + JSON payloads (no-op for tiny responses).
+    application.add_middleware(GZipMiddleware, minimum_size=800)
+    # CORS must be outermost so preflights and shield rejections still get CORS headers.
     application.add_middleware(
         CORSMiddleware,
         allow_origins=ALLOWED_LOCAL_ORIGINS,
@@ -104,18 +124,17 @@ def create_app(db_path: Path | None = None) -> FastAPI:
         allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Content-Type", "Authorization"],
     )
-    application.add_middleware(SecurityShieldMiddleware)
-    # Compress the SPA bundle + JSON payloads (no-op for tiny responses).
-    application.add_middleware(GZipMiddleware, minimum_size=800)
 
     application.state.db = db
     application.state.memory_service = memory_service
     application.state.tool_executor = tool_executor
     application.state.agent = agent
+    application.state.boss_brain = boss_brain
     application.state.scheduler = scheduler
 
     application.include_router(projects.router)
     application.include_router(assistant.router)
+    application.include_router(boss.router)
     application.include_router(sections.router)
     application.include_router(google.router)
     application.include_router(phone.router)
@@ -127,6 +146,11 @@ def create_app(db_path: Path | None = None) -> FastAPI:
         @application.get("/", include_in_schema=False)
         def serve_index() -> FileResponse:
             return FileResponse(static_dir / "index.html")
+
+    @application.get("/health", include_in_schema=False)
+    def health_probe() -> dict[str, str]:
+        """Simple liveness alias for local monitors that probe /health."""
+        return {"status": "ok"}
 
     return application
 

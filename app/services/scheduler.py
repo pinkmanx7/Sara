@@ -30,10 +30,11 @@ def send_windows_notification(title: str, message: str) -> None:
 class BackgroundScheduler:
     """Runs continuously in the backend to fire reminders and scheduled tasks independent of browser tabs."""
 
-    def __init__(self, db: Database, agent: Any, poll_seconds: float = 10.0) -> None:
+    def __init__(self, db: Database, agent: Any, poll_seconds: float = 10.0, boss_brain: Any = None) -> None:
         self.db = db
         self.agent = agent
         self.poll_seconds = poll_seconds
+        self.boss_brain = boss_brain
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -41,6 +42,9 @@ class BackgroundScheduler:
         if self._thread is not None and self._thread.is_alive():
             return
         self._stop_event.clear()
+        # A job left in 'running' by a previous crash must be retried, not stuck forever.
+        with self.db.connect() as conn:
+            conn.execute("UPDATE scheduled_jobs SET status = 'pending' WHERE status = 'running'")
         self._thread = threading.Thread(target=self._loop, daemon=True, name="sara-bg-scheduler")
         self._thread.start()
 
@@ -58,11 +62,18 @@ class BackgroundScheduler:
             self._stop_event.wait(self.poll_seconds)
 
     def tick_once(self) -> dict[str, int]:
-        """Process any due reminders and scheduled background jobs right now."""
+        """Process any due reminders, scheduled background jobs, and Boss todos right now."""
         now_ist = datetime.now(IST)
         triggered_reminders = self._process_due_reminders(now_ist)
         executed_jobs = self._process_due_jobs(now_ist)
-        return {"reminders_triggered": triggered_reminders, "jobs_executed": executed_jobs}
+        boss_todos_run = 0
+        if self.boss_brain is not None:
+            boss_todos_run = len(self.boss_brain.run_pending_todos(limit=2))
+        return {
+            "reminders_triggered": triggered_reminders,
+            "jobs_executed": executed_jobs,
+            "boss_todos_run": boss_todos_run,
+        }
 
     def _process_due_reminders(self, now_ist: datetime) -> int:
         with self.db.connect() as conn:
@@ -121,7 +132,12 @@ class BackgroundScheduler:
                 continue
 
             with self.db.connect() as conn:
-                conn.execute("UPDATE scheduled_jobs SET status = 'running' WHERE id = ?", (job["id"],))
+                cur = conn.execute(
+                    "UPDATE scheduled_jobs SET status = 'running' WHERE id = ? AND status = 'pending'",
+                    (job["id"],),
+                )
+                if cur.rowcount == 0:
+                    continue
 
             try:
                 res = self.agent.handle_chat(user_message=job["command_text"])

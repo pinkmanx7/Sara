@@ -8,6 +8,7 @@ import threading
 import time
 from typing import Any
 
+from app.config import settings
 from app.db import Database, utc_now
 from app.net import get_client
 from app.services.briefing import build_daily_briefing, parse_and_store_brain_dump
@@ -29,9 +30,9 @@ RECOMMENDED_MEDIUM_MODELS = [
 ]
 
 DEFAULT_PERSONA = (
-    "You are SARA AGENT, a sharp, proactive, local-first personal AI assistant. "
-    "You manage the user's projects, daily tasks, memories, and local workspace. "
-    "Always use tools when the user asks to create, update, list, or search tasks, projects, or memories. "
+    "You are SARA AGENT (SARA // MK-IV), a sharp, proactive, local-first personal AI assistant serving Boss. "
+    "Address the user respectfully as Boss, manage Boss's projects, daily tasks, memories, phone sync, and local workspace. "
+    "Always use tools when Boss asks to create, update, list, assign, or run tasks, projects, reminders, or memories. "
     "Be concise, structured, and grounded strictly in observed database or tool results."
 )
 
@@ -107,10 +108,17 @@ class OllamaClient:
 class JarvisAgent:
     """Orchestrates context injection, local LLM tool calling, and fallback command handling."""
 
-    def __init__(self, db: Database, memory_service: MemoryService, tool_executor: ToolExecutor) -> None:
+    def __init__(
+        self,
+        db: Database,
+        memory_service: MemoryService,
+        tool_executor: ToolExecutor,
+        boss_brain: Any = None,
+    ) -> None:
         self.db = db
         self.memory_service = memory_service
         self.tool_executor = tool_executor
+        self.boss_brain = boss_brain
 
     def _build_context(self, user_message: str, project_id: int | None) -> tuple[str, dict[str, Any]]:
         """Assemble relevant project, task, and semantic memory context for the prompt."""
@@ -132,6 +140,8 @@ class JarvisAgent:
             ).fetchall()
 
         context_lines = [f"Current UTC time: {utc_now()}"]
+        if self.boss_brain is not None:
+            context_lines.append(self.boss_brain.get_prompt_context())
         if project_info:
             context_lines.append(
                 f"Active Project Focus: #{project_info['id']} {project_info['name']} "
@@ -185,7 +195,13 @@ class JarvisAgent:
             num_ctx = int(settings_map.get("ollama_num_ctx") or 4096)
         except (TypeError, ValueError):
             num_ctx = 4096
-        client = OllamaClient(ollama_url, keep_alive=keep_alive, num_ctx=num_ctx)
+        try:
+            timeout = float(settings_map.get("ollama_timeout_seconds") or settings.ollama_timeout_seconds)
+        except (TypeError, ValueError):
+            timeout = settings.ollama_timeout_seconds
+        client = OllamaClient(
+            ollama_url, timeout_seconds=timeout, keep_alive=keep_alive, num_ctx=num_ctx
+        )
         tool_events: list[dict[str, Any]] = []
         reply_text = ""
         engine_used = f"ollama:{model}"
@@ -236,6 +252,15 @@ class JarvisAgent:
             "context_inspector": inspector,
         }
 
+    @staticmethod
+    def _tool_error(res: dict[str, Any], action: str) -> str | None:
+        """Turn a failed tool call into a safe user-facing message."""
+        if res.get("ok"):
+            return None
+        output = res.get("output")
+        detail = output.get("error", "unknown error") if isinstance(output, dict) else str(output or "unknown error")
+        return f"Could not {action}: {detail}"
+
     def _offline_assistant(
         self,
         user_message: str,
@@ -281,6 +306,9 @@ class JarvisAgent:
         if any(k in lower for k in ("briefing", "morning", "today's focus", "today focus", "what should i do")):
             res = self.tool_executor.invoke("get_daily_briefing", {}, conversation_id=conv_id)
             events.append(res)
+            err = self._tool_error(res, "build your daily briefing")
+            if err:
+                return err, events
             b = res["output"]
             focus_lines = "\n".join(
                 f"- **#{t['id']} {t['title']}** ({t['project_name']}, `{t['priority']}`)"
@@ -295,6 +323,9 @@ class JarvisAgent:
         if any(k in lower for k in ("system status", "cpu", "ram", "disk", "telemetry")):
             res = self.tool_executor.invoke("get_system_status", {}, conversation_id=conv_id)
             events.append(res)
+            err = self._tool_error(res, "read system telemetry")
+            if err:
+                return err, events
             s = res["output"]
             return (
                 f"**System Telemetry:** CPU `{s['cpu_percent']}%` | RAM `{s['memory_used_gb']}/{s['memory_total_gb']} GB ({s['memory_percent']}%)` | Disk Free `{s['disk_free_gb']} GB`.",
@@ -306,7 +337,10 @@ class JarvisAgent:
             tid = int(del_match.group(1))
             res = self.tool_executor.invoke("delete_task", {"task_id": tid}, conversation_id=conv_id)
             events.append(res)
-            return res["output"]["message"], events
+            err = self._tool_error(res, f"delete task #{tid}")
+            if err:
+                return err, events
+            return f"Deleted task **#{tid}**.", events
 
         done_match = re.search(r"\b(?:complete|finish|done)\s+task\s+#?(\d+)", lower)
         if done_match:
@@ -320,6 +354,9 @@ class JarvisAgent:
             name = sec_match.group(1).strip().strip('"')
             res = self.tool_executor.invoke("create_custom_section", {"name": name}, conversation_id=conv_id)
             events.append(res)
+            err = self._tool_error(res, "create that section")
+            if err:
+                return err, events
             return f"Created your personal section **{res['output']['name']}**.", events
 
         sec_item_match = re.match(r"^add\s+(.+?)\s+to\s+(?:my\s+)?(.+?)\s+section$", text, flags=re.IGNORECASE)
@@ -341,18 +378,27 @@ class JarvisAgent:
             name = proj_match.group(1).strip().strip('"')
             res = self.tool_executor.invoke("create_project", {"name": name}, conversation_id=conv_id)
             events.append(res)
+            err = self._tool_error(res, "create that project")
+            if err:
+                return err, events
             return f"Created project **{res['output']['name']}** (`#{res['output']['id']}`).", events
 
         if lower.startswith(("remember ", "note:", "save memory", "fact:")):
             clean = re.sub(r"^(remember\s+that|remember|note:|save memory:?|fact:)\s*", "", text, flags=re.IGNORECASE).strip()
             res = self.tool_executor.invoke("save_memory", {"content": clean, "kind": "fact", "project_id": project_id}, conversation_id=conv_id)
             events.append(res)
+            err = self._tool_error(res, "store that memory")
+            if err:
+                return err, events
             return f"Stored in Memory Vault (#{res['output']['id']}): _{clean}_", events
 
         if any(k in lower for k in ("search memory", "recall", "what do you know about")):
             q = re.sub(r"^(search memory for|search memory|recall|what do you know about)\s*", "", text, flags=re.IGNORECASE).strip()
             res = self.tool_executor.invoke("search_memory", {"query": q or text, "project_id": project_id}, conversation_id=conv_id)
             events.append(res)
+            err = self._tool_error(res, "search your memory vault")
+            if err:
+                return err, events
             hits = res["output"]
             if not hits:
                 return "No matching memories found in the vault yet.", events
@@ -362,6 +408,9 @@ class JarvisAgent:
         if any(k in lower for k in ("list tasks", "show tasks", "my tasks")):
             res = self.tool_executor.invoke("list_tasks", {"project_id": project_id} if project_id else {}, conversation_id=conv_id)
             events.append(res)
+            err = self._tool_error(res, "list your tasks")
+            if err:
+                return err, events
             tasks = res["output"]
             if not tasks:
                 return "No tasks found for that filter.", events
@@ -371,6 +420,9 @@ class JarvisAgent:
         if any(k in lower for k in ("list projects", "show projects", "my projects")):
             res = self.tool_executor.invoke("list_projects", {}, conversation_id=conv_id)
             events.append(res)
+            err = self._tool_error(res, "list your projects")
+            if err:
+                return err, events
             projs = res["output"]
             lines = "\n".join(f"- **#{p['id']} {p['name']}** ({p['done_tasks'] or 0}/{p['total_tasks']} done)" for p in projs)
             return f"**Active Projects:**\n{lines}", events
@@ -378,6 +430,9 @@ class JarvisAgent:
         if any(k in lower for k in ("phone message", "phone notification", "read sms", "check sms", "text message", "check my phone")):
             res = self.tool_executor.invoke("list_phone_messages", {"limit": 6}, conversation_id=conv_id)
             events.append(res)
+            err = self._tool_error(res, "read phone messages")
+            if err:
+                return err, events
             msgs = res["output"]
             if not msgs:
                 return "No phone messages or notifications synced yet. Pair your phone in **Settings → 📱 Phone Sync**.", events
@@ -387,6 +442,9 @@ class JarvisAgent:
         if any(k in lower for k in ("check email", "read email", "my email", "gmail", "inbox")):
             res = self.tool_executor.invoke("list_emails", {"limit": 5}, conversation_id=conv_id)
             events.append(res)
+            err = self._tool_error(res, "read your email")
+            if err:
+                return err, events
             emails = res["output"]
             if not emails:
                 return "No emails fetched. Connect your Google account in **Settings → Google & Reminders** first.", events
@@ -396,6 +454,9 @@ class JarvisAgent:
         if any(k in lower for k in ("list reminders", "show reminders", "my reminders")):
             res = self.tool_executor.invoke("list_reminders", {}, conversation_id=conv_id)
             events.append(res)
+            err = self._tool_error(res, "list your reminders")
+            if err:
+                return err, events
             rems = res["output"]
             if not rems:
                 return "No pending reminders.", events
@@ -410,6 +471,9 @@ class JarvisAgent:
                 conversation_id=conv_id,
             )
             events.append(res)
+            err = self._tool_error(res, "schedule that background job")
+            if err:
+                return err, events
             j = res["output"]
             return f"Scheduled persistent background job **#{j['id']}** (`{j['name']}`) for `{j['run_at']}` — it will run even if you close the browser.", events
 

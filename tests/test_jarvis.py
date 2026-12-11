@@ -357,6 +357,29 @@ class JarvisTestSuite(unittest.TestCase):
         self.assertEqual(done_job["status"], "completed")
         self.assertIn("Active Projects", done_job["last_result"])
 
+    def test_boss_brain_database_and_todo_execution(self) -> None:
+        profile_res = self.client.get("/api/boss/profile")
+        self.assertEqual(profile_res.status_code, 200)
+        profile_data = profile_res.json()
+        self.assertEqual(profile_data["profile"]["preferred_address"], "Boss")
+        self.assertGreaterEqual(len(profile_data["facts"]), 1)
+
+        with patch("app.llm.OllamaClient.chat", side_effect=RuntimeError("offline")):
+            todo_res = self.client.post(
+                "/api/boss/todos",
+                json={
+                    "title": "Check system status",
+                    "instruction": "system status",
+                    "priority": "high",
+                    "auto_execute": True,
+                    "run_now": True,
+                },
+            )
+        self.assertEqual(todo_res.status_code, 201)
+        todo = todo_res.json()["todo"]
+        self.assertEqual(todo["status"], "completed")
+        self.assertIn("System Telemetry", todo["result_summary"])
+
 
 if __name__ == "__main__":
     unittest.main()
