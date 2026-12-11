@@ -46,14 +46,17 @@ if (typeof window !== "undefined") {
       serverUrl: localStorage.getItem("sara_server_url") || defaultOrigin,
       phoneToken: localStorage.getItem("sara_phone_token") || "",
       proxyAuth: localStorage.getItem("sara_proxy_auth") || "",
+      conversationId: localStorage.getItem("sara_conv_id") ? Number(localStorage.getItem("sara_conv_id")) : null,
       kind: "todo",
+      handsFree: false,
+      autoSpeak: true,
+      listening: false,
       ws: null,
+      cachedSnapshot: JSON.parse(localStorage.getItem("sara_cached_snapshot") || "{}"),
     };
 
-    // Hide motion splash smoothly after intro
     setTimeout(() => {
-      const sp = $("#splash");
-      if (sp) sp.classList.add("hide");
+      $("#splash")?.classList.add("hide");
     }, 1500);
 
     function toast(msg) {
@@ -73,7 +76,7 @@ if (typeof window !== "undefined") {
         $("#brandTitle").textContent = ok ? "SARA AGENT ON PHONE" : "SARA AGENT";
       }
       if (ok && !wasConnected) {
-        toast("Connected to PC! SARA AGENT ON PHONE is Live.");
+        toast("Connected! SARA AGENT ON PHONE is Live.");
       }
       wasConnected = ok;
     }
@@ -95,6 +98,30 @@ if (typeof window !== "undefined") {
       return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     }
 
+    function speakText(text) {
+      if (!state.autoSpeak || !("speechSynthesis" in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(String(text || "").replace(/[*_`#]/g, "").slice(0, 500));
+        u.rate = 1.0;
+        u.pitch = 0.92;
+        window.speechSynthesis.speak(u);
+      } catch (_) {}
+    }
+
+    function updateStorageStats() {
+      const snap = state.cachedSnapshot || {};
+      const box = $("#storageStats");
+      if (!box) return;
+      box.textContent =
+        `Cached Offline Data:\n` +
+        `• Boss Tasks: ${(snap.boss_todos || []).length}\n` +
+        `• PC Tasks: ${(snap.tasks || []).length}\n` +
+        `• Reminders: ${(snap.reminders || []).length}\n` +
+        `• Guild Messages: ${(snap.guild_messages || []).length}\n` +
+        `• Chat Sessions: ${(snap.conversations || []).length}`;
+    }
+
     async function syncSnapshot() {
       const check = validateSecureEndpoint(baseUrl());
       if (!check.ok) {
@@ -104,6 +131,7 @@ if (typeof window !== "undefined") {
       if (!state.phoneToken) {
         setLive(false, "PAIR NEEDED");
         if ($("#hostLabel")) $("#hostLabel").textContent = baseUrl().replace(/^https?:\/\//, "");
+        renderSnapshot(state.cachedSnapshot);
         return;
       }
       try {
@@ -115,14 +143,23 @@ if (typeof window !== "undefined") {
         }
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-        renderTodos(data.boss_todos || [], data.tasks || []);
-        renderReminders(data.reminders || []);
-        renderGuild(data.guild_messages || []);
+        state.cachedSnapshot = data;
+        localStorage.setItem("sara_cached_snapshot", JSON.stringify(data));
+        renderSnapshot(data);
         if ($("#hostLabel")) $("#hostLabel").textContent = baseUrl().replace(/^https?:\/\//, "");
         if (!state.ws || state.ws.readyState !== 1) setLive(true, "SYNCED");
       } catch (_) {
         setLive(false, "OFFLINE");
+        renderSnapshot(state.cachedSnapshot);
       }
+    }
+
+    function renderSnapshot(data) {
+      renderTodos(data.boss_todos || [], data.tasks || []);
+      renderReminders(data.reminders || []);
+      renderGuild(data.guild_messages || []);
+      renderSessions(data.conversations || []);
+      updateStorageStats();
     }
 
     function connectWebSocket() {
@@ -153,6 +190,79 @@ if (typeof window !== "undefined") {
       }
     }
 
+    function renderSessions(convs) {
+      const sel = $("#sessionSelect");
+      if (!sel) return;
+      const current = state.conversationId ? String(state.conversationId) : "";
+      sel.innerHTML = `<option value="">New Session</option>` +
+        convs.map((c) => `<option value="${c.id}">${escapeHtml(c.title)}</option>`).join("");
+      sel.value = current;
+    }
+
+    async function loadSessionMessages(convId) {
+      const stream = $("#phoneChatStream");
+      if (!stream) return;
+      if (!convId) {
+        stream.innerHTML = `<div class="bubble assistant"><div class="bubble-meta">SARA // PRO</div>New session ready, Boss.</div>`;
+        return;
+      }
+      try {
+        const res = await fetch(`${baseUrl()}/api/phone/conversations/${convId}/messages`, { headers: headers() });
+        if (!res.ok) return;
+        const msgs = await res.json();
+        stream.innerHTML = msgs.map((m) => `
+          <div class="bubble ${m.role === "user" ? "user" : "assistant"}">
+            <div class="bubble-meta">${m.role === "user" ? "BOSS" : `SARA (${escapeHtml(m.model_used || "local")})`}</div>
+            ${escapeHtml(m.content)}
+          </div>
+        `).join("") || `<div class="bubble assistant">Empty session.</div>`;
+        stream.scrollTop = stream.scrollHeight;
+      } catch (_) {}
+    }
+
+    function appendChatBubble(role, text, meta) {
+      const stream = $("#phoneChatStream");
+      if (!stream) return;
+      const div = document.createElement("div");
+      div.className = `bubble ${role}`;
+      div.innerHTML = `<div class="bubble-meta">${escapeHtml(meta)}</div>${escapeHtml(text)}`;
+      stream.appendChild(div);
+      stream.scrollTop = stream.scrollHeight;
+    }
+
+    async function sendChatMessage(rawText, fromVoice = false) {
+      const text = String(rawText || "").trim();
+      if (!text) return toast("Enter a message first");
+      if (!state.phoneToken) return toast("Pair token in Pro tab first");
+      const check = validateSecureEndpoint(baseUrl());
+      if (!check.ok) return toast(check.reason);
+
+      appendChatBubble("user", text, "BOSS");
+      if ($("#phoneChatInput")) $("#phoneChatInput").value = "";
+      if (fromVoice && $("#voiceTranscriptBox")) {
+        $("#voiceTranscriptBox").textContent = `You: "${text}"\nThinking...`;
+      }
+      try {
+        const res = await fetch(`${baseUrl()}/api/phone/chat`, {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify({ message: text, conversation_id: state.conversationId }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        state.conversationId = data.conversation_id;
+        localStorage.setItem("sara_conv_id", String(data.conversation_id));
+        appendChatBubble("assistant", data.reply || "Done.", `SARA (${data.model_used || "local"})`);
+        if (fromVoice && $("#voiceTranscriptBox")) {
+          $("#voiceTranscriptBox").textContent = `SARA: ${data.reply}`;
+        }
+        speakText(data.reply);
+        syncSnapshot();
+      } catch (err) {
+        appendChatBubble("assistant", `Error: ${err.message}`, "SYSTEM");
+      }
+    }
+
     function renderTodos(todos, tasks = []) {
       const root = $("#todosList");
       if (!root) return;
@@ -164,7 +274,7 @@ if (typeof window !== "undefined") {
               <strong>#${t.id} ${escapeHtml(t.title)}</strong>
               <span class="badge ${t.status}">${t.status}</span>
             </div>
-            <div class="brand-host">Priority: ${t.priority} · ${t.category}</div>
+            <div class="brand-host">Boss Task · ${t.priority}</div>
             ${t.result_summary ? `<div class="reply-box">${escapeHtml(t.result_summary)}</div>` : ""}
             ${t.status === "queued" ? `<button class="chip" data-run-id="${t.id}">▶ Run on PC</button>` : ""}
           </div>
@@ -178,13 +288,31 @@ if (typeof window !== "undefined") {
               <span class="badge ${tk.status}">${tk.status}</span>
             </div>
             <div class="brand-host">Priority: ${tk.priority}</div>
+            ${tk.status !== "done" ? `<button class="chip" data-done-task="${tk.id}">✓ Mark Done</button>` : ""}
           </div>
         `);
       }
       root.innerHTML = cards.length ? cards.join("") : `<div class="brand-host">No tasks assigned yet.</div>`;
-      $$("[data-run-id]").forEach((btn) => {
-        btn.addEventListener("click", () => runTodo(Number(btn.dataset.runId)));
-      });
+      $$("[data-run-id]").forEach((btn) => btn.addEventListener("click", () => runTodo(Number(btn.dataset.runId))));
+      $$("[data-done-task]").forEach((btn) => btn.addEventListener("click", () => markTaskDone(Number(btn.dataset.doneTask))));
+    }
+
+    function renderReminders(rems) {
+      const root = $("#remindersList");
+      if (!root) return;
+      if (!rems.length) {
+        root.innerHTML = `<div class="brand-host">No reminders synced.</div>`;
+        return;
+      }
+      root.innerHTML = rems.map((r) => `
+        <div class="item">
+          <div class="item-top">
+            <strong>${escapeHtml(r.title)}</strong>
+            <span class="badge ${r.status}">${r.status}</span>
+          </div>
+          <div class="brand-host">${escapeHtml(r.remind_at)}</div>
+        </div>
+      `).join("");
     }
 
     function renderGuild(msgs) {
@@ -208,11 +336,33 @@ if (typeof window !== "undefined") {
       root.scrollTop = root.scrollHeight;
     }
 
+    async function runTodo(id) {
+      try {
+        const res = await fetch(`${baseUrl()}/api/phone/todos/${id}/run`, { method: "POST", headers: headers() });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        toast(`Executed #${id}`);
+        syncSnapshot();
+      } catch (err) {
+        toast(`Run failed: ${err.message}`);
+      }
+    }
+
+    async function markTaskDone(id) {
+      try {
+        const res = await fetch(`${baseUrl()}/api/phone/tasks/${id}/done`, { method: "POST", headers: headers() });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        toast(`Task #${id} marked done`);
+        syncSnapshot();
+      } catch (err) {
+        toast(`Failed: ${err.message}`);
+      }
+    }
+
     async function sendGuildMessage() {
       const input = $("#guildInput");
       const body = (input?.value || "").trim();
       if (!body) return;
-      if (!state.phoneToken) return toast("Pair token in Link tab first");
+      if (!state.phoneToken) return toast("Pair token in Pro tab first");
       const check = validateSecureEndpoint(baseUrl());
       if (!check.ok) return toast(check.reason);
       input.value = "";
@@ -229,59 +379,31 @@ if (typeof window !== "undefined") {
       }
     }
 
-    function renderReminders(rems) {
-      const root = $("#remindersList");
-      if (!root) return;
-      if (!rems.length) {
-        root.innerHTML = `<div class="brand-host">No reminders synced.</div>`;
-        return;
+    function startVoiceRecognition(fromChat = false) {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        return toast("Speech recognition unavailable in this WebView; use Chat input.");
       }
-      root.innerHTML = rems.map((r) => `
-        <div class="item">
-          <div class="item-top">
-            <strong>${escapeHtml(r.title)}</strong>
-            <span class="badge ${r.status}">${r.status}</span>
-          </div>
-          <div class="brand-host">${escapeHtml(r.remind_at)}</div>
-        </div>
-      `).join("");
-    }
-
-    async function runTodo(id) {
-      try {
-        const res = await fetch(`${baseUrl()}/api/phone/todos/${id}/run`, { method: "POST", headers: headers() });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        toast(`Executed #${id} on PC`);
-        syncSnapshot();
-      } catch (err) {
-        toast(`Run failed: ${err.message}`);
-      }
-    }
-
-    async function runCommand(cmdText) {
-      const command = String(cmdText || "").trim();
-      if (!command) return toast("Enter a command first");
-      if (!state.phoneToken) return toast("Pair token in Link tab first");
-      const check = validateSecureEndpoint(baseUrl());
-      if (!check.ok) return toast(check.reason);
-
-      const box = $("#cmdReply");
-      box.style.display = "block";
-      box.textContent = "Running on PC SARA AGENT...";
-      try {
-        const res = await fetch(`${baseUrl()}/api/phone/command`, {
-          method: "POST",
-          headers: headers(),
-          body: JSON.stringify({ command }),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        box.textContent = data.reply || "Done.";
-        $("#cmdInput").value = "";
-        syncSnapshot();
-      } catch (err) {
-        box.textContent = `Error: ${err.message}`;
-      }
+      const rec = new SR();
+      rec.lang = "en-US";
+      rec.interimResults = false;
+      state.listening = true;
+      $("#voiceOrbBtn")?.classList.add("listening");
+      if ($("#voiceStatusText")) $("#voiceStatusText").textContent = "Listening...";
+      rec.onresult = (ev) => {
+        const transcript = ev.results?.[0]?.[0]?.transcript || "";
+        if (transcript) {
+          sendChatMessage(transcript, !fromChat);
+        }
+      };
+      rec.onerror = () => toast("Voice input stopped");
+      rec.onend = () => {
+        state.listening = false;
+        $("#voiceOrbBtn")?.classList.remove("listening");
+        if ($("#voiceStatusText")) $("#voiceStatusText").textContent = "Tap Orb to Command SARA";
+        if (state.handsFree) setTimeout(() => startVoiceRecognition(false), 700);
+      };
+      rec.start();
     }
 
     async function autoFindPc() {
@@ -293,7 +415,7 @@ if (typeof window !== "undefined") {
         "http://172.20.10.1:8000",
         "http://127.0.0.1:8000",
       ];
-      toast("Scanning Wi-Fi & Hotspot...");
+      toast("Scanning Wi-Fi, Hotspot & Termux...");
       for (const url of [...new Set(candidates)]) {
         try {
           const ctrl = new AbortController();
@@ -304,16 +426,31 @@ if (typeof window !== "undefined") {
             $("#serverUrl").value = url;
             state.serverUrl = url;
             localStorage.setItem("sara_server_url", url);
-            toast(`Found PC at ${url}`);
+            toast(`Found SARA at ${url}`);
             syncSnapshot();
             connectWebSocket();
             return;
           }
         } catch (_) {}
       }
-      toast("No PC found on common IPs. Enter PC IPv4 manually.");
+      toast("No SARA server found. Enter PC IPv4 or start Termux server.");
     }
 
+    async function updateTelemetry() {
+      const el = $("#phoneTelemetry");
+      if (!el) return;
+      let batStr = "Battery: N/A";
+      if (navigator.getBattery) {
+        try {
+          const b = await navigator.getBattery();
+          batStr = `Battery: ${Math.round(b.level * 100)}%${b.charging ? " (Charging)" : ""}`;
+        } catch (_) {}
+      }
+      const net = navigator.connection ? `${navigator.connection.effectiveType || "wifi"}` : (navigator.onLine ? "online" : "offline");
+      el.textContent = `${batStr} · Network: ${net}`;
+    }
+
+    // Event Bindings
     $$("nav button").forEach((btn) => {
       btn.addEventListener("click", () => {
         $$("nav button").forEach((b) => b.classList.remove("active"));
@@ -333,29 +470,48 @@ if (typeof window !== "undefined") {
       });
     });
 
-    $$("[data-rtime]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        $("#remindWhen").value = btn.dataset.rtime;
-      });
+    $$("[data-rtime]").forEach((btn) => btn.addEventListener("click", () => { $("#remindWhen").value = btn.dataset.rtime; }));
+    $$("[data-chat-chip]").forEach((btn) => btn.addEventListener("click", () => sendChatMessage(btn.dataset.chatChip)));
+    $$("[data-voice-cmd]").forEach((btn) => btn.addEventListener("click", () => sendChatMessage(btn.dataset.voiceCmd, true)));
+
+    $("#phoneChatSendBtn")?.addEventListener("click", () => sendChatMessage($("#phoneChatInput").value));
+    $("#phoneChatInput")?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") sendChatMessage($("#phoneChatInput").value);
+    });
+    $("#chatMicBtn")?.addEventListener("click", () => startVoiceRecognition(true));
+    $("#voiceOrbBtn")?.addEventListener("click", () => startVoiceRecognition(false));
+
+    $("#handsFreeBtn")?.addEventListener("click", () => {
+      state.handsFree = !state.handsFree;
+      $("#handsFreeBtn").textContent = `∞ Hands-Free: ${state.handsFree ? "ON" : "OFF"}`;
+      $("#handsFreeBtn").classList.toggle("active", state.handsFree);
+    });
+    $("#autoSpeakVoiceBtn")?.addEventListener("click", () => {
+      state.autoSpeak = !state.autoSpeak;
+      $("#autoSpeakVoiceBtn").textContent = `🔊 Voice Reply: ${state.autoSpeak ? "ON" : "OFF"}`;
+      $("#autoSpeakVoiceBtn").classList.toggle("active", state.autoSpeak);
     });
 
-    $$("[data-cmd]").forEach((btn) => {
-      btn.addEventListener("click", () => runCommand(btn.dataset.cmd));
+    $("#sessionSelect")?.addEventListener("change", (e) => {
+      state.conversationId = e.target.value ? Number(e.target.value) : null;
+      if (state.conversationId) localStorage.setItem("sara_conv_id", String(state.conversationId));
+      else localStorage.removeItem("sara_conv_id");
+      loadSessionMessages(state.conversationId);
+    });
+    $("#newChatPhoneBtn")?.addEventListener("click", () => {
+      state.conversationId = null;
+      localStorage.removeItem("sara_conv_id");
+      if ($("#sessionSelect")) $("#sessionSelect").value = "";
+      loadSessionMessages(null);
     });
 
-    $("#cmdRunBtn")?.addEventListener("click", () => runCommand($("#cmdInput").value));
-    $("#cmdInput")?.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") runCommand($("#cmdInput").value);
-    });
     $("#guildSendBtn")?.addEventListener("click", sendGuildMessage);
-    $("#guildInput")?.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") sendGuildMessage();
-    });
+    $("#guildInput")?.addEventListener("keydown", (e) => { if (e.key === "Enter") sendGuildMessage(); });
 
     $("#assignBtn")?.addEventListener("click", async () => {
       const title = $("#assignTitle").value.trim();
       if (!title) return toast("Enter a title first");
-      if (!state.phoneToken) return toast("Pair token in Link tab first");
+      if (!state.phoneToken) return toast("Pair token in Pro tab first");
       const check = validateSecureEndpoint(baseUrl());
       if (!check.ok) return toast(check.reason);
       try {
@@ -364,7 +520,7 @@ if (typeof window !== "undefined") {
           : {
               kind: "todo",
               title,
-              instruction: title,
+              instruction: $("#assignInstruction").value.trim() || title,
               priority: $("#assignPriority").value,
               run_now: $("#assignRunNow").checked,
             };
@@ -375,11 +531,23 @@ if (typeof window !== "undefined") {
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         $("#assignTitle").value = "";
-        toast(state.kind === "reminder" ? "Reminder synced to PC!" : "Task assigned & synced!");
+        if ($("#assignInstruction")) $("#assignInstruction").value = "";
+        toast(state.kind === "reminder" ? "Reminder synced!" : "Heavy task assigned & running!");
         syncSnapshot();
       } catch (err) {
         toast(`Failed: ${err.message}`);
       }
+    });
+
+    $("#modePcBtn")?.addEventListener("click", () => {
+      $("#modePcBtn").classList.add("active");
+      $("#modeTermuxBtn").classList.remove("active");
+      $("#serverUrl").value = "http://10.136.133.69:8000";
+    });
+    $("#modeTermuxBtn")?.addEventListener("click", () => {
+      $("#modeTermuxBtn").classList.add("active");
+      $("#modePcBtn").classList.remove("active");
+      $("#serverUrl").value = "http://127.0.0.1:8000";
     });
 
     $("#savePairBtn")?.addEventListener("click", () => {
@@ -400,6 +568,22 @@ if (typeof window !== "undefined") {
       connectWebSocket();
     });
 
+    $("#exportBackupBtn")?.addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(state.cachedSnapshot, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "sara-phone-backup.json";
+      a.click();
+      toast("Exported local backup JSON");
+    });
+
+    $("#clearCacheBtn")?.addEventListener("click", () => {
+      localStorage.removeItem("sara_cached_snapshot");
+      state.cachedSnapshot = {};
+      renderSnapshot({});
+      toast("Local cache cleared");
+    });
+
     $("#autoFindBtn")?.addEventListener("click", autoFindPc);
     $("#refreshBtn")?.addEventListener("click", syncSnapshot);
 
@@ -407,6 +591,7 @@ if (typeof window !== "undefined") {
     if ($("#phoneToken")) $("#phoneToken").value = state.phoneToken;
     if ($("#proxyAuth")) $("#proxyAuth").value = state.proxyAuth;
 
+    updateTelemetry();
     syncSnapshot();
     connectWebSocket();
     setInterval(syncSnapshot, 10000);

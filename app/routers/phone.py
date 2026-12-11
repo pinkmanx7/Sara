@@ -187,13 +187,35 @@ def phone_live_snapshot(
                 "SELECT id, sender, body, created_at FROM guild_messages ORDER BY id DESC LIMIT 50"
             ).fetchall()
         ]
+        projects = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT id, name, status, priority, description FROM projects ORDER BY id DESC LIMIT 20"
+            ).fetchall()
+        ]
+        conversations = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT id, title, project_id, updated_at FROM conversations ORDER BY updated_at DESC LIMIT 20"
+            ).fetchall()
+        ]
+        activity_logs = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT id, event_type, summary, created_at FROM activity_logs ORDER BY id DESC LIMIT 15"
+            ).fetchall()
+        ]
     guild_messages.reverse()
     return {
         "boss_todos": brain.list_todos(limit=25),
+        "boss_profile": brain.get_profile().get("profile", {}),
         "tasks": tasks,
+        "projects": projects,
         "reminders": reminders,
         "messages": messages,
         "guild_messages": guild_messages,
+        "conversations": conversations,
+        "activity_logs": activity_logs,
         "phone_connected": True,
         "server_time_utc": utc_now(),
     }
@@ -253,6 +275,70 @@ def phone_run_todo(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     live_sync.broadcast("boss_todo.updated", todo)
     return {"todo": todo}
+
+
+class PhoneChatPayload(BaseModel):
+    message: str = Field(..., min_length=1, max_length=4000)
+    conversation_id: int | None = None
+    project_id: int | None = None
+
+
+@router.post("/chat")
+def phone_chatspace(
+    payload: PhoneChatPayload,
+    request: Request,
+    x_sara_phone_token: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Full SARA Chatspace endpoint for the Android Pro app (supports sessions & tools)."""
+    db = request.app.state.db
+    if not verify_phone_token(db, x_sara_phone_token):
+        raise HTTPException(status_code=401, detail="Invalid or missing X-Sara-Phone-Token")
+    res = request.app.state.agent.handle_chat(
+        user_message=payload.message.strip(),
+        conversation_id=payload.conversation_id,
+        project_id=payload.project_id,
+    )
+    live_sync.broadcast("chat.updated", {"conversation_id": res.get("conversation_id")})
+    return res
+
+
+@router.get("/conversations/{conv_id}/messages")
+def phone_conversation_messages(
+    conv_id: int,
+    request: Request,
+    x_sara_phone_token: str | None = Header(default=None),
+) -> list[dict[str, Any]]:
+    db = request.app.state.db
+    if not verify_phone_token(db, x_sara_phone_token):
+        raise HTTPException(status_code=401, detail="Invalid or missing X-Sara-Phone-Token")
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT id, role, content, model_used, created_at FROM messages WHERE conversation_id = ? ORDER BY id ASC LIMIT 60",
+            (conv_id,),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+@router.post("/tasks/{task_id}/done")
+def phone_complete_task(
+    task_id: int,
+    request: Request,
+    x_sara_phone_token: str | None = Header(default=None),
+) -> dict[str, Any]:
+    db = request.app.state.db
+    if not verify_phone_token(db, x_sara_phone_token):
+        raise HTTPException(status_code=401, detail="Invalid or missing X-Sara-Phone-Token")
+    now = utc_now()
+    with db.connect() as conn:
+        cur = conn.execute(
+            "UPDATE tasks SET status = 'done', completed_at = ?, updated_at = ? WHERE id = ?",
+            (now, now, task_id),
+        )
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail=f"Task #{task_id} not found")
+    db.log_activity("phone.task.done", f"Phone marked task #{task_id} done")
+    live_sync.broadcast("task.updated", {"id": task_id, "status": "done"})
+    return {"id": task_id, "status": "done"}
 
 
 class PhoneCommandPayload(BaseModel):

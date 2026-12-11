@@ -429,6 +429,19 @@ class JarvisTestSuite(unittest.TestCase):
         sync_after = self.client.get("/api/phone/sync", headers={"X-Sara-Phone-Token": token}).json()
         self.assertEqual(len(sync_after["guild_messages"]), 2)
 
+        # Full Chatspace from Android Pro
+        with patch("app.llm.OllamaClient.chat", side_effect=RuntimeError("offline")):
+            chat_res = self.client.post(
+                "/api/phone/chat",
+                headers={"X-Sara-Phone-Token": token},
+                json={"message": "system status"},
+            )
+        self.assertEqual(chat_res.status_code, 200)
+        conv_id = chat_res.json()["conversation_id"]
+        msgs_res = self.client.get(f"/api/phone/conversations/{conv_id}/messages", headers={"X-Sara-Phone-Token": token})
+        self.assertEqual(msgs_res.status_code, 200)
+        self.assertGreaterEqual(len(msgs_res.json()), 2)
+
         # Verify live sync snapshot returns both
         sync_res = self.client.get("/api/phone/sync", headers={"X-Sara-Phone-Token": token})
         self.assertEqual(sync_res.status_code, 200)
