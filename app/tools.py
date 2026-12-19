@@ -1244,6 +1244,7 @@ class ToolExecutor:
                 or args.get("file")
                 or args.get("routine")
                 or args.get("query")
+                or (args.get("content") if action not in ("type_text", "write_file") else "")
                 or ""
             ).strip()
             query = str(args.get("query", "")).strip()

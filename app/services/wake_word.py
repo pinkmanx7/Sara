@@ -162,7 +162,8 @@ def should_suppress_for_system_audio(mic_rms: float, speaker_peak: float | None 
     if is_tts_wake_suppressed():
         return True
     peak = get_system_audio_peak() if speaker_peak is None else float(speaker_peak)
-    if peak > 0.06 and mic_rms < (peak * 1.15):
+    # Only suppress when speakers are genuinely loud (>0.30) and mic pickup looks like quiet bleed
+    if peak > 0.30 and mic_rms < (peak * 0.25):
         return True
     return False
 

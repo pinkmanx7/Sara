@@ -827,7 +827,8 @@ class JarvisTestSuite(unittest.TestCase):
         self.assertFalse(res_tts_sup["matched"])
         self.assertEqual(res_tts_sup["reason"], "system_audio_or_tts_suppressed")
         with patch("app.services.wake_word.is_tts_wake_suppressed", return_value=False):
-            self.assertTrue(should_suppress_for_system_audio(mic_rms=0.04, speaker_peak=0.12))
+            self.assertTrue(should_suppress_for_system_audio(mic_rms=0.04, speaker_peak=0.50))
+            self.assertFalse(should_suppress_for_system_audio(mic_rms=0.03, speaker_peak=0.16))
             self.assertFalse(should_suppress_for_system_audio(mic_rms=0.18, speaker_peak=0.08))
 
         # 2. Universal local Start Menu app discovery + launch + protected close_app + window control + safe system cmd

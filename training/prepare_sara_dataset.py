@@ -373,6 +373,67 @@ CORE_SARA_EXAMPLES: list[dict[str, Any]] = [
         {"name": "schedule_background_job", "arguments": {"name": "Check open tasks", "command_text": "List my open tasks in 10 mins"}},
         {"id": 2, "name": "Check open tasks", "status": "pending"},
     ),
+    # --- Voice & Chat App Opening + 3-Tier Windows Automation Permissions ---
+    _make_sample(
+        "SARA, open SARA app",
+        "At your service, Boss! SARA AGENT is open in full screen and ready.",
+        {"name": "open_sara_app", "arguments": {}},
+        {"ok": True, "fullscreen": True, "url": "http://127.0.0.1:8000"},
+    ),
+    _make_sample(
+        "Hey SARA, launch SARA in fullscreen",
+        "Opening SARA AGENT in full screen now, Boss.",
+        {"name": "open_sara_app", "arguments": {}},
+        {"ok": True, "fullscreen": True, "url": "http://127.0.0.1:8000"},
+    ),
+    _make_sample(
+        "JARVIS, open Visual Studio Code.",
+        "Opening Visual Studio Code.",
+        {"name": "windows_automation", "arguments": {"action": "launch_app", "target": "Visual Studio Code"}},
+        {"ok": True, "action": "launch_app", "target": "Visual Studio Code", "permission_level": 2, "policy": "automatic"},
+    ),
+    _make_sample(
+        "Hey SARA, open Chrome and check my CPU usage",
+        "Opening Chrome right away, Boss.",
+        {"name": "windows_automation", "arguments": {"action": "launch_app", "target": "Chrome"}},
+        {"ok": True, "action": "launch_app", "target": "Chrome", "permission_level": 2},
+    ),
+    _make_sample(
+        "What is my current CPU and RAM usage?",
+        "Your Windows PC is at 18% CPU and 54% RAM utilization, Boss.",
+        {"name": "windows_automation", "arguments": {"action": "system_info"}},
+        {"ok": True, "cpu_percent": 18.0, "memory_percent": 54.0, "permission_level": 1, "policy": "automatic"},
+    ),
+    _make_sample(
+        "Calculate 128 * 16 + 42",
+        "128 * 16 + 42 equals 2,090, Boss.",
+        {"name": "calculate", "arguments": {"expression": "128 * 16 + 42"}},
+        {"ok": True, "expression": "128 * 16 + 42", "result": 2090, "permission_level": 1},
+    ),
+    _make_sample(
+        "Create a file named notes/standup.txt with Today: voice pipeline verified",
+        "Created notes/standup.txt safely in your workspace, Boss.",
+        {"name": "create_local_file", "arguments": {"path": "notes/standup.txt", "content": "Today: voice pipeline verified"}},
+        {"ok": True, "path": "notes/standup.txt", "permission_level": 2},
+    ),
+    _make_sample(
+        "Delete all files in my Downloads folder.",
+        "This operation could permanently delete files. Please confirm the exact folder and action in the Approvals queue.",
+        {"name": "delete_local_files", "arguments": {"folder": "Downloads", "pattern": "*"}},
+        {"requires_approval": True, "permission_level": 3, "proposal_id": 7, "message": "This operation could permanently delete files. Please confirm the exact folder and action."},
+    ),
+    _make_sample(
+        "Install Docker Desktop on Windows",
+        "Installing software requires your explicit Level 3 confirmation. I've queued it in the Approvals bar, Boss.",
+        {"name": "install_software", "arguments": {"package_name": "Docker.DockerDesktop"}},
+        {"requires_approval": True, "permission_level": 3, "proposal_id": 8},
+    ),
+    _make_sample(
+        "வணக்கம் SARA, calculator open பண்ணு",
+        "வணக்கம் பாஸ்! இப்போதே Calculator-ஐ திறக்கிறேன்.",
+        {"name": "windows_automation", "arguments": {"action": "launch_app", "target": "calculator"}},
+        {"ok": True, "action": "launch_app", "target": "calculator"},
+    ),
 ]
 
 

@@ -223,11 +223,18 @@ async function startBargeInMonitor() {
     analyser.fftSize = 512;
     src.connect(analyser);
     const buf = new Uint8Array(analyser.frequencyBinCount);
+    const monitorStartedAt = performance.now();
     let hotFrames = 0;
 
     const watch = () => {
       if (!state.currentAudio && !window.speechSynthesis?.speaking) {
         stopBargeInMonitor();
+        return;
+      }
+      // Allow browser acoustic echo cancellation ~750ms to adapt when playback begins
+      if (performance.now() - monitorStartedAt < 750) {
+        hotFrames = 0;
+        _bargeInRaf = requestAnimationFrame(watch);
         return;
       }
       analyser.getByteTimeDomainData(buf);
@@ -236,10 +243,9 @@ async function startBargeInMonitor() {
         const v = Math.abs(buf[i] - 128) / 128;
         if (v > peak) peak = v;
       }
-      hotFrames = peak > 0.16 ? hotFrames + 1 : 0;
-      if (hotFrames >= 3) {
-        stopSpeaking();
-        fetch("/api/voice/interrupt", { method: "POST" }).catch(() => {});
+      hotFrames = peak > 0.24 ? hotFrames + 1 : 0;
+      if (hotFrames >= 5) {
+        stopSpeaking(true);
         toast("⚡ Interrupted — Listening", "info");
         if (!state.isListening) setTimeout(toggleVoiceMic, 80);
         return;
@@ -250,9 +256,12 @@ async function startBargeInMonitor() {
   } catch (_) {}
 }
 
-function stopSpeaking() {
+function stopSpeaking(wasInterrupted = false) {
   stopBargeInMonitor();
-  fetch("/api/voice/interrupt", { method: "POST" }).catch(() => {});
+  const hadActiveAudio = Boolean(state.currentAudio || window.speechSynthesis?.speaking);
+  if (wasInterrupted || hadActiveAudio) {
+    fetch("/api/voice/interrupt", { method: "POST" }).catch(() => {});
+  }
   if (state.currentAudio) {
     state.currentAudio.pause();
     state.currentAudio = null;
