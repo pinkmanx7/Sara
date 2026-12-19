@@ -958,6 +958,7 @@ class JarvisTestSuite(unittest.TestCase):
             self.assertEqual(rem_list.status_code, 200)
             self.assertIn("drink water", rem_list.json()["reply"].lower())
 
+    @WINDOWS_ONLY
     def test_three_tier_windows_permissions_and_exact_examples(self) -> None:
         from app.tools import OLLAMA_TOOLS_SCHEMA, get_tool_permission_level
 
