@@ -1,0 +1,38 @@
+# Drop this file into <repo>/.github/workflows/agent.yml
+# Covers: push, PR review, issue triage, slash commands in comments, stale sweep.
+name: Agent
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  issues:
+    types: [opened]
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+  schedule:
+    - cron: '0 3 * * 1'   # Mondays 03:00 UTC
+  workflow_dispatch:
+
+# A called workflow can never exceed this grant. Omitting `actions: read`
+# makes the run die as `startup_failure` with no logs at all.
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+  actions: read
+
+concurrency:
+  group: agent-${{ github.event_name }}-${{ github.event.issue.number || github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  agent:
+    uses: pinkmanx7/ci-workflows/.github/workflows/reusable-agent.yml@v4
+    with:
+      model: openai/gpt-4o-mini
+      strict: false
+      stale_days: '30'
