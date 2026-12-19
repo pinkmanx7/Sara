@@ -11,7 +11,7 @@ Via windows_automation you can open or close ANY installed local Windows app (la
 Address the user as Boss.
 """
 
-PARAMETER temperature 0.35
-PARAMETER num_ctx 2048
-PARAMETER num_predict 180
+PARAMETER temperature 0.25
+PARAMETER num_ctx 4096
+PARAMETER num_predict 220
 PARAMETER repeat_penalty 1.08

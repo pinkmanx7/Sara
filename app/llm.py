@@ -209,11 +209,12 @@ class JarvisAgent:
         reply_text = ""
         engine_used = f"ollama:{model}"
 
-        direct_hit = self._try_direct_command(user_message, conv_id, project_id) if voice_fast_path else None
+        # Always execute explicit deterministic local app/system/wake/file commands reliably for both chat and voice
+        direct_hit = self._try_direct_command(user_message, conv_id, project_id, voice_mode=voice_fast_path)
         if direct_hit is not None:
             reply_text, direct_events = direct_hit
             tool_events.extend(direct_events)
-            engine_used = "sara-voice-fastpath"
+            engine_used = "sara-voice-fastpath" if voice_fast_path else "sara-local-action"
         else:
             try:
                 for _ in range(4):
@@ -279,6 +280,7 @@ class JarvisAgent:
         user_message: str,
         conv_id: int,
         project_id: int | None,
+        voice_mode: bool = True,
     ) -> tuple[str, list[dict[str, Any]]] | None:
         """Deterministic command & NLP router for fast voice/action commands (returns None for open-ended chat)."""
         text = re.sub(r"[.!?]+$", "", user_message.strip()).strip()
@@ -503,6 +505,9 @@ class JarvisAgent:
             res = self.tool_executor.invoke("windows_automation", {"action": "media_next"}, conversation_id=conv_id)
             events.append(res)
             return "Skipped to next track.", events
+
+        if not voice_mode:
+            return None
 
         if lower.startswith(("web ", "search web ", "search for ", "look up ")):
             q = re.sub(r"^(?:web|search\s+web|search\s+for|look\s+up)\s+", "", text, flags=re.IGNORECASE).strip()
