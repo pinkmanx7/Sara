@@ -175,6 +175,7 @@ class JarvisAgent:
         conversation_id: int | None = None,
         project_id: int | None = None,
         model_override: str | None = None,
+        voice_fast_path: bool = False,
     ) -> dict[str, Any]:
         settings_map = self.db.get_settings_map()
         ollama_url = settings_map.get("ollama_base_url", "http://localhost:11434")
@@ -208,35 +209,41 @@ class JarvisAgent:
         reply_text = ""
         engine_used = f"ollama:{model}"
 
-        try:
-            for _ in range(4):
-                response = client.chat(model=model, messages=messages, tools=OLLAMA_TOOLS_SCHEMA)
-                msg = response.get("message") or {}
-                tool_calls = msg.get("tool_calls") or []
-                if not tool_calls:
-                    reply_text = (msg.get("content") or "").strip()
-                    break
+        direct_hit = self._try_direct_command(user_message, conv_id, project_id) if voice_fast_path else None
+        if direct_hit is not None:
+            reply_text, direct_events = direct_hit
+            tool_events.extend(direct_events)
+            engine_used = "sara-voice-fastpath"
+        else:
+            try:
+                for _ in range(4):
+                    response = client.chat(model=model, messages=messages, tools=OLLAMA_TOOLS_SCHEMA)
+                    msg = response.get("message") or {}
+                    tool_calls = msg.get("tool_calls") or []
+                    if not tool_calls:
+                        reply_text = (msg.get("content") or "").strip()
+                        break
 
-                messages.append(msg)
-                for call in tool_calls:
-                    fn = call.get("function") or {}
-                    t_name = fn.get("name", "")
-                    raw_args = fn.get("arguments") or {}
-                    if isinstance(raw_args, str):
-                        try:
-                            raw_args = json.loads(raw_args)
-                        except json.JSONDecodeError:
-                            raw_args = {}
-                    result = self.tool_executor.invoke(t_name, raw_args, conversation_id=conv_id)
-                    tool_events.append(result)
-                    messages.append({"role": "tool", "content": json.dumps(result)})
-            if not reply_text:
-                reply_text = self._summarize_tool_events(tool_events)
-        except Exception as exc:
-            engine_used = "local-fallback-engine"
-            inspector["ollama_error"] = str(exc)
-            reply_text, fallback_tools = self._offline_assistant(user_message, conv_id, project_id)
-            tool_events.extend(fallback_tools)
+                    messages.append(msg)
+                    for call in tool_calls:
+                        fn = call.get("function") or {}
+                        t_name = fn.get("name", "")
+                        raw_args = fn.get("arguments") or {}
+                        if isinstance(raw_args, str):
+                            try:
+                                raw_args = json.loads(raw_args)
+                            except json.JSONDecodeError:
+                                raw_args = {}
+                        result = self.tool_executor.invoke(t_name, raw_args, conversation_id=conv_id)
+                        tool_events.append(result)
+                        messages.append({"role": "tool", "content": json.dumps(result)})
+                if not reply_text:
+                    reply_text = self._summarize_tool_events(tool_events)
+            except Exception as exc:
+                engine_used = "local-fallback-engine"
+                inspector["ollama_error"] = str(exc)
+                reply_text, fallback_tools = self._offline_assistant(user_message, conv_id, project_id)
+                tool_events.extend(fallback_tools)
 
         self._save_message(
             conv_id,
@@ -267,14 +274,18 @@ class JarvisAgent:
         detail = output.get("error", "unknown error") if isinstance(output, dict) else str(output or "unknown error")
         return f"Could not {action}: {detail}"
 
-    def _offline_assistant(
+    def _try_direct_command(
         self,
         user_message: str,
         conv_id: int,
         project_id: int | None,
-    ) -> tuple[str, list[dict[str, Any]]]:
-        """Deterministic command & NLP assistant when Ollama is offline or for spoken fast-path."""
+    ) -> tuple[str, list[dict[str, Any]]] | None:
+        """Deterministic command & NLP router for fast voice/action commands (returns None for open-ended chat)."""
         text = re.sub(r"[.!?]+$", "", user_message.strip()).strip()
+        # Strip polite fillers AND conversational address prefix ("Hey Sara, ...") inside open chat commands
+        if text.lower() not in ("sara", "hey sara", "open sara", "open sara app", "launch sara", "launch sara agent"):
+            text = re.sub(r"^(?:hey|hi|ok|okay|his|he'?s|yo)?\s*(?:sara+h?)\b[\s,]+", "", text, flags=re.IGNORECASE).strip()
+        text = re.sub(r"^(?:please|can you|could you|would you|kindly|just)\s+", "", text, flags=re.IGNORECASE).strip()
         word_nums = {
             "one": "1", "two": "2", "three": "3", "four": "4", "five": "5",
             "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10",
@@ -341,7 +352,7 @@ class JarvisAgent:
                 return f"Opened **{app_key}** locally on Windows, Boss.", events
             return f"Could not open {app_key}: {(res.get('output') or {}).get('error', 'error')}", events
 
-        list_files_m = re.match(r"^(?:list|show)\s+(?:local\s+)?files(?:\s+(?:in|on)\s+(.+))?$", lower)
+        list_files_m = re.match(r"^(?:list|show)\s+(?:the\s+)?(?:local\s+)?files(?:\s+(?:in|on|from|and)\s+(.+))?$", lower)
         if list_files_m:
             folder_target = (list_files_m.group(1) or "workspace").strip()
             res = self.tool_executor.invoke("windows_automation", {"action": "list_files", "target": folder_target}, conversation_id=conv_id)
@@ -657,13 +668,25 @@ class JarvisAgent:
                 t = created[0]
                 return f"Added task **#{t['id']}**: _{t['title']}_ (`{t['priority']}`)", events
 
+        return None
+
+    def _offline_assistant(
+        self,
+        user_message: str,
+        conv_id: int,
+        project_id: int | None,
+    ) -> tuple[str, list[dict[str, Any]]]:
+        """Fallback command handler when Ollama is offline."""
+        direct = self._try_direct_command(user_message, conv_id, project_id)
+        if direct is not None:
+            return direct
         briefing = build_daily_briefing(self.db)
         return (
             f"I'm currently in **Local Fallback Mode** (Ollama is not reachable at the configured URL), "
             f"so I routed your request locally. {briefing['headline']}\n\n"
             "Try commands like: `show daily briefing`, `add task ...`, `create project ...`, "
             "`remember ...`, `search memory ...`, `complete task #1`, `delete task #1`, or `system status`.",
-            events,
+            [],
         )
 
     def _ensure_conversation(

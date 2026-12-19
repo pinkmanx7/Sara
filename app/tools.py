@@ -1048,7 +1048,15 @@ class ToolExecutor:
             from app.services.windows_auto import run_windows_automation
 
             action = str(args.get("action", "")).strip()
-            target = str(args.get("target", "")).strip()
+            target = str(
+                args.get("target")
+                or args.get("app")
+                or args.get("path")
+                or args.get("file")
+                or args.get("routine")
+                or args.get("query")
+                or ""
+            ).strip()
             query = str(args.get("query", "")).strip()
             val = args.get("value")
             res = run_windows_automation(

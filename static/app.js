@@ -312,13 +312,13 @@ async function toggleVoiceMic() {
         }
         holoWaveState.micLevel = Math.min(1, peak * 3.5);
         const now = performance.now();
-        if (peak > 0.045) {
+        if (peak > 0.04) {
           heardSpeech = true;
           lastVoiceAt = now;
-        } else if (heardSpeech && now - lastVoiceAt > 750) {
+        } else if (heardSpeech && now - lastVoiceAt > 1100) {
           if (recorder.state === "recording") recorder.stop();
           return;
-        } else if (!heardSpeech && now - startedAt > 5500) {
+        } else if (!heardSpeech && now - startedAt > 6500) {
           if (recorder.state === "recording") recorder.stop();
           return;
         }
@@ -387,6 +387,12 @@ async function toggleVoiceMic() {
         if (data.detected_language) {
           const badge = $("#hudLangBadge");
           if (badge) badge.textContent = `LANG: ${String(data.detected_language).toUpperCase()}`;
+        }
+        if (data.ui_action) {
+          if (data.ui_action.startsWith("view:")) switchView(data.ui_action.slice(5));
+          else if (data.ui_action === "new_chat") $("#sidebarNewChatBtn")?.click();
+          else if (data.ui_action === "fullscreen") $("#fullscreenBtn")?.click();
+          else if (data.ui_action === "phone_screen") $("#toggle-phone-screen-btn")?.click();
         }
         if (data.conversation_id) state.activeConversationId = data.conversation_id;
         appendMessageBubble("user", transcript);

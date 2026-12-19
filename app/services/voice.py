@@ -148,7 +148,7 @@ def transcribe_audio_with_meta(
     if not audio_bytes:
         return {"text": "", "language": "en"}
     lang_arg = (language or "").strip().lower()
-    use_multi = bool(lang_arg and lang_arg not in ("en", "en-us", "en-gb"))
+    use_multi = bool(lang_arg and lang_arg not in ("en", "en-us", "en-gb", "auto"))
     model = _get_whisper_model(multilingual=use_multi)
     fd, tmp_path = tempfile.mkstemp(suffix=suffix or ".webm")
     os.close(fd)
@@ -157,13 +157,14 @@ def transcribe_audio_with_meta(
         audio_np = _decode_audio_to_16k_mono(tmp_path)
         if audio_np.size == 0:
             return {"text": "", "language": "en"}
-        whisper_lang = None if lang_arg in ("", "auto") else lang_arg.split("-")[0]
+        whisper_lang = None if lang_arg in ("", "auto", "multi", "multilingual") else lang_arg.split("-")[0]
         segments, info = model.transcribe(
             audio_np,
-            beam_size=1,
+            beam_size=2,
             vad_filter=True,
+            vad_parameters={"min_silence_duration_ms": 400},
             language=whisper_lang,
-            initial_prompt="Hey JARVIS, Hey SARA, open SARA, system status",
+            initial_prompt="Hey Sara, Sara, open notepad, calculator, local files, workspace, mute volume, open projects, USD, INR, system status",
         )
         text = " ".join(seg.text.strip() for seg in segments if seg.text.strip()).strip()
         detected = getattr(info, "language", None) or (whisper_lang or "en")

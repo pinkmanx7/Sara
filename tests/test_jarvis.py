@@ -686,6 +686,74 @@ class JarvisTestSuite(unittest.TestCase):
         for handler in ('$("#fullscreenBtn")', '$("#chatCmdMenuBtn")', '$("#chatLocalFileBtn")', '$("#clearChatBtn")', '$("#bar-mic-btn")'):
             self.assertIn(handler, js)
 
+    def test_real_voice_commands_audio_stt_routing_and_ui_actions(self) -> None:
+        from app.services.voice import synthesize_character_speech
+
+        # Verify ToolExecutor maps Ollama alternate arg key ('query' instead of 'target') cleanly
+        with patch("app.services.windows_auto.subprocess.Popen"), patch("app.services.windows_auto.sys.platform", "win32"):
+            te_res = self.app.state.agent.tool_executor.invoke(
+                "windows_automation",
+                {"action": "launch_app", "query": "notepad"},
+            )
+            self.assertTrue(te_res["ok"])
+            self.assertTrue(te_res["output"]["ok"])
+
+        # Real audio roundtrip: synthesize real WAV voice -> real Whisper STT -> fastpath + UI action
+        with (
+            patch("app.services.windows_auto.subprocess.Popen"),
+            patch("app.services.windows_auto.sys.platform", "win32"),
+            patch("app.services.windows_auto.control_volume", return_value={"ok": True, "muted": True}),
+        ):
+            wav_notepad = synthesize_character_speech("SARA, open notepad", voice_name="en_US-kristin-medium", pitch=0, rate=0, engine="piper")
+            self.assertTrue(len(wav_notepad) > 500)
+            res_np = self.client.post(
+                "/api/voice/alexa-turn",
+                files={"audio": ("cmd1.wav", wav_notepad, "audio/wav")},
+                data={"language": "auto", "speak": "true"},
+            )
+            self.assertEqual(res_np.status_code, 200)
+            b_np = res_np.json()
+            self.assertTrue(b_np["wake_word_matched"], f"Expected wake match in {b_np}")
+            self.assertIn("notepad", b_np["reply"].lower())
+            self.assertEqual(b_np["model_used"], "sara-voice-fastpath")
+            self.assertTrue(len(b_np["audio_wav_b64"]) > 100)
+
+            wav_files = synthesize_character_speech("Hey Sara, list local files in workspace", voice_name="en_US-kristin-medium", pitch=0, rate=0, engine="piper")
+            res_lf = self.client.post(
+                "/api/voice/alexa-turn",
+                files={"audio": ("cmd2.wav", wav_files, "audio/wav")},
+                data={"language": "auto", "speak": "false"},
+            )
+            self.assertEqual(res_lf.status_code, 200)
+            b_lf = res_lf.json()
+            self.assertEqual(b_lf["model_used"], "sara-voice-fastpath")
+            self.assertEqual(b_lf["tool_events"][0]["tool_name"], "windows_automation")
+            self.assertIn("Local Files in", b_lf["reply"])
+            self.assertIn("Dockerfile", b_lf["reply"])
+
+            wav_mute = synthesize_character_speech("Hey Sara, mute volume", voice_name="en_US-kristin-medium", pitch=0, rate=0, engine="piper")
+            res_m = self.client.post(
+                "/api/voice/alexa-turn",
+                files={"audio": ("cmd3.wav", wav_mute, "audio/wav")},
+                data={"language": "auto", "speak": "false"},
+            )
+            self.assertEqual(res_m.status_code, 200)
+            self.assertIn("muted", res_m.json()["reply"].lower())
+
+        # UI Navigation voice commands via alexa-turn
+        for phrase, expected_action in (
+            ("Hey SARA open projects", "view:projects"),
+            ("open settings", "view:system"),
+            ("full screen", "fullscreen"),
+            ("new chat", "new_chat"),
+        ):
+            r_ui = self.client.post(
+                "/api/voice/alexa-turn",
+                data={"text": phrase, "language": "en", "speak": "false"},
+            )
+            self.assertEqual(r_ui.status_code, 200)
+            self.assertEqual(r_ui.json()["ui_action"], expected_action)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -288,6 +288,7 @@ def interact_voice(
     res = request.app.state.agent.handle_chat(
         user_message=transcript,
         conversation_id=conversation_id,
+        voice_fast_path=True,
     )
     reply = (res.get("reply") or "").strip()
 
@@ -438,11 +439,33 @@ def alexa_unified_turn(
     wl = getattr(request.app.state, "wake_listener", None)
     matched, trailing = match_wake_phrase(transcript, wl.get_custom_words() if wl else None)
     command_text = trailing if (matched and trailing) else transcript
+    cmd_low = command_text.lower().strip(" .!?")
 
-    res = request.app.state.agent.handle_chat(
-        user_message=command_text,
-        conversation_id=conversation_id,
-    )
+    ui_action = ""
+    if cmd_low in ("open projects", "show projects", "go to projects"):
+        ui_action = "view:projects"
+        res = {"reply": "Opened Projects and Tasks, Boss.", "conversation_id": conversation_id, "model_used": "sara-voice-ui", "tool_events": []}
+    elif cmd_low in ("open settings", "voice settings", "go to settings"):
+        ui_action = "view:system"
+        res = {"reply": "Opened Settings, Boss.", "conversation_id": conversation_id, "model_used": "sara-voice-ui", "tool_events": []}
+    elif cmd_low in ("open sessions", "show sessions", "show history"):
+        ui_action = "view:sessions"
+        res = {"reply": "Opened Sessions history, Boss.", "conversation_id": conversation_id, "model_used": "sara-voice-ui", "tool_events": []}
+    elif cmd_low in ("new chat", "new session", "start new chat"):
+        ui_action = "new_chat"
+        res = {"reply": "Started a fresh chat session, Boss.", "conversation_id": None, "model_used": "sara-voice-ui", "tool_events": []}
+    elif cmd_low in ("fullscreen", "full screen", "toggle fullscreen", "exit fullscreen"):
+        ui_action = "fullscreen"
+        res = {"reply": "Toggled full screen mode, Boss.", "conversation_id": conversation_id, "model_used": "sara-voice-ui", "tool_events": []}
+    elif cmd_low in ("open phone screen", "show phone screen"):
+        ui_action = "phone_screen"
+        res = {"reply": "Opened the Phone Screen Guild window, Boss.", "conversation_id": conversation_id, "model_used": "sara-voice-ui", "tool_events": []}
+    else:
+        res = request.app.state.agent.handle_chat(
+            user_message=command_text,
+            conversation_id=conversation_id,
+            voice_fast_path=True,
+        )
     reply = (res.get("reply") or "").strip()
     audio_b64 = ""
     if speak and reply:
@@ -466,6 +489,7 @@ def alexa_unified_turn(
         "transcript": transcript,
         "command_executed": command_text,
         "wake_word_matched": matched,
+        "ui_action": ui_action,
         "detected_language": detected_lang,
         "reply": reply,
         "conversation_id": res.get("conversation_id"),

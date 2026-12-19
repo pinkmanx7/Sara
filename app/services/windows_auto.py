@@ -373,25 +373,26 @@ def run_windows_automation(
 ) -> dict[str, Any]:
     """Unified strictly local-only Alexa automation dispatcher for local apps, files, routines & hardware."""
     act = action.strip().lower()
+    resolved_target = (target or query or "").strip()
     if act in ("launch", "launch_app", "open", "open_app"):
-        return launch_windows_app(target)
+        return launch_windows_app(resolved_target)
     if act in ("volume", "volume_up", "volume_down", "volume_mute", "volume_unmute", "volume_set"):
-        sub = target.strip().lower() if act == "volume" and target else act.replace("volume_", "")
+        sub = resolved_target.lower() if act == "volume" and resolved_target else act.replace("volume_", "")
         return control_volume(sub or "mute", level=value)
     if act in ("play_pause", "media_play_pause", "next", "media_next", "prev", "media_prev"):
         return media_control(act.replace("media_", ""))
     if act in ("screenshot", "capture_screen"):
         return capture_desktop_screenshot()
     if act in ("clipboard_get", "clipboard_set"):
-        return clipboard_action(act.replace("clipboard_", ""), text=target)
+        return clipboard_action(act.replace("clipboard_", ""), text=resolved_target)
     if act in ("list_files", "list_local_files"):
-        return list_local_files(target or "workspace", limit=value or 30)
+        return list_local_files(resolved_target or "workspace", limit=value or 30)
     if act in ("search_files", "search_local_files"):
-        return search_local_files(query or target, target="workspace" if not query else target, limit=value or 20)
+        return search_local_files(query or resolved_target, target="workspace" if not query else target, limit=value or 20)
     if act in ("read_file", "read_local_file"):
-        return read_local_file(target)
+        return read_local_file(resolved_target)
     if act in ("open_file", "open_local_file"):
-        return open_local_file(target)
+        return open_local_file(resolved_target)
     if act in ("routine", "alexa_routine", "run_routine"):
-        return run_alexa_routine(target)
+        return run_alexa_routine(resolved_target)
     return {"ok": False, "error": f"Unsupported local automation action: {action}"}

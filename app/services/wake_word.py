@@ -55,7 +55,12 @@ def match_wake_phrase(transcript: str, custom_words: list[str] | None = None) ->
         return False, ""
 
     trailing = (m.group("trailing") or "").strip()
-    trailing = re.sub(r"^(?:app|agent|please|now)\b", "", trailing, flags=re.IGNORECASE).strip()
+    trailing = re.sub(
+        r"^(?:app|agent|please|now|can you|could you|would you)\b[\s,]*",
+        "",
+        trailing,
+        flags=re.IGNORECASE,
+    ).strip()
     return True, trailing
 
 
