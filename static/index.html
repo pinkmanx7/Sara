@@ -806,6 +806,22 @@ globalThis.tailwind.config = {
             </div>
           </form>
           <div class="bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-5 flex flex-col gap-3">
+            <h3 class="font-display text-lg font-bold text-dark-primary">Windows Automation &amp; Agent Permissions (3 Tiers)</h3>
+            <label class="flex flex-col gap-1 text-xs text-dark-on-surface-variant">
+              <span>Level 2 Policy (Open Apps, Create Ordinary Files, Reminders)</span>
+              <select id="permissionLevel2Select" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant p-2 text-dark-on-surface">
+                <option value="auto" selected>Automatic (Run immediately · Default)</option>
+                <option value="confirm">Ask Confirmation First</option>
+              </select>
+            </label>
+            <div class="grid grid-cols-1 gap-1.5 text-xs pt-1 text-dark-on-surface-variant">
+              <div><strong class="text-success">Level 1 (Automatic):</strong> Search, math calculations, read-only system info (`psutil`/`pathlib`).</div>
+              <div><strong class="text-dark-primary">Level 2 (Configurable):</strong> Open apps (`subprocess`), create ordinary files (`pathlib`), reminders.</div>
+              <div><strong class="text-dark-tertiary">Level 3 (Explicit Confirmation):</strong> Delete files, install software, send emails, purchases, admin PowerShell.</div>
+            </div>
+          </div>
+
+          <div class="bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-5 flex flex-col gap-3">
             <h3 class="font-display text-lg font-bold text-dark-primary">Live Hardware &amp; Database Specs</h3>
             <div id="systemSpecsBody" class="flex flex-col gap-2 text-sm text-dark-on-surface-variant">Loading specifications...</div>
           </div>

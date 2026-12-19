@@ -424,7 +424,7 @@ OLLAMA_TOOLS_SCHEMA: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "windows_automation",
-            "description": "Local-only Windows & app automation: open or close ANY installed app (launch_app, close_app, list_apps), control windows/typing/shortcuts (window_control, type_text, hotkey), run safe local system commands & diagnostics (run_command, system_info), access local files (list_files, search_files, read_file, open_file), run routines, volume, media, screenshot, clipboard.",
+            "description": "Level 1 & Level 2 Windows desktop controls using subprocess (open apps), psutil (system monitoring), pathlib (local files), and pyautogui (GUI/media). Never runs unrestricted shell.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -432,13 +432,13 @@ OLLAMA_TOOLS_SCHEMA: list[dict[str, Any]] = [
                         "type": "string",
                         "enum": [
                             "launch_app",
-                            "close_app",
                             "list_apps",
                             "window_control",
                             "type_text",
                             "hotkey",
                             "system_info",
-                            "run_command",
+                            "calculate",
+                            "create_file",
                             "list_files",
                             "search_files",
                             "read_file",
@@ -459,9 +459,91 @@ OLLAMA_TOOLS_SCHEMA: list[dict[str, Any]] = [
                     },
                     "target": {"type": "string"},
                     "query": {"type": "string"},
+                    "content": {"type": "string"},
                     "value": {"type": "integer"},
                 },
                 "required": ["action"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "calculate",
+            "description": "Level 1 Automatic: Evaluate an arithmetic calculation safely without invoking shell commands.",
+            "parameters": {
+                "type": "object",
+                "properties": {"expression": {"type": "string"}},
+                "required": ["expression"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "create_local_file",
+            "description": "Level 2 Configurable: Create an ordinary local text/document file using pathlib inside approved folders.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "target": {"type": "string"},
+                    "content": {"type": "string"},
+                },
+                "required": ["target"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "delete_local_files",
+            "description": "Level 3 Explicit Confirmation: Delete files inside an approved local folder via pathlib. Always requires explicit confirmation.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "target": {"type": "string"},
+                    "recursive": {"type": "boolean"},
+                },
+                "required": ["target"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "install_software",
+            "description": "Level 3 Explicit Confirmation: Install a software package via winget after explicit confirmation.",
+            "parameters": {
+                "type": "object",
+                "properties": {"package": {"type": "string"}},
+                "required": ["package"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "purchase_item",
+            "description": "Level 3 Explicit Confirmation: Prepare an online purchase request. Always requires explicit confirmation before execution.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "item": {"type": "string"},
+                    "amount": {"type": "string"},
+                },
+                "required": ["item"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_admin_powershell",
+            "description": "Level 3 Explicit Confirmation ONLY: Run an explicitly approved administrative PowerShell task. Never runs unapproved commands.",
+            "parameters": {
+                "type": "object",
+                "properties": {"command": {"type": "string"}},
+                "required": ["command"],
             },
         },
     },
@@ -500,11 +582,52 @@ OLLAMA_TOOLS_SCHEMA: list[dict[str, Any]] = [
     },
 ]
 
-CONFIRM_REQUIRED_TOOLS = {"delete_task", "archive_project", "send_email", "send_sms_message"}
+CONFIRM_REQUIRED_TOOLS = {
+    "delete_task",
+    "archive_project",
+    "send_email",
+    "send_sms_message",
+    "delete_local_files",
+    "install_software",
+    "purchase_item",
+    "run_admin_powershell",
+}
+
+LEVEL1_WIN_ACTIONS = {
+    "list_files", "search_files", "read_file", "list_apps",
+    "system_info", "diagnostics", "screenshot", "capture_screen",
+    "clipboard_get", "calculate", "calc_math",
+}
+LEVEL2_TOOLS = {
+    "open_sara_app", "create_project", "create_task", "update_task",
+    "create_reminder", "save_memory", "create_custom_section",
+    "add_section_item", "create_local_file",
+}
+LEVEL3_WIN_ACTIONS = {
+    "delete_files", "delete_file", "close_app", "close", "quit_app",
+    "install_software", "run_admin_powershell", "run_command", "powershell",
+}
+
+
+def get_tool_permission_level(tool_name: str, args: dict[str, Any] | None = None) -> tuple[int, str]:
+    """Classify every action into Level 1 (Automatic), Level 2 (Configurable), or Level 3 (Explicit confirmation)."""
+    a = args or {}
+    if tool_name in CONFIRM_REQUIRED_TOOLS:
+        return 3, "explicit_confirmation"
+    if tool_name == "windows_automation":
+        act = str(a.get("action") or "").strip().lower()
+        if act in LEVEL3_WIN_ACTIONS:
+            return 3, "explicit_confirmation"
+        if act in LEVEL1_WIN_ACTIONS:
+            return 1, "automatic"
+        return 2, "configurable"
+    if tool_name in LEVEL2_TOOLS:
+        return 2, "configurable"
+    return 1, "automatic"
 
 
 class ToolExecutor:
-    """Executes safe read/write tools immediately and queues sensitive tools for approval."""
+    """Enforces 3-tier Windows & Agent permissions: Level 1 Automatic, Level 2 Configurable, Level 3 Explicit."""
 
     def __init__(
         self,
@@ -525,7 +648,11 @@ class ToolExecutor:
         conversation_id: int | None = None,
         bypass_approval: bool = False,
     ) -> dict[str, Any]:
-        if tool_name in CONFIRM_REQUIRED_TOOLS and not bypass_approval:
+        level, policy_kind = get_tool_permission_level(tool_name, arguments)
+        l2_mode = self.db.get_settings_map().get("permission_level2_mode", "auto")
+        needs_confirm = (level == 3) or (level == 2 and l2_mode == "confirm")
+
+        if needs_confirm and not bypass_approval:
             summary = self._describe_proposal(tool_name, arguments)
             now = utc_now()
             with self.db.connect() as conn:
@@ -537,22 +664,35 @@ class ToolExecutor:
                     (conversation_id, tool_name, json.dumps(arguments), summary, now),
                 )
                 proposal_id = cur.lastrowid
-            self.db.log_activity("approval.requested", summary, {"proposal_id": proposal_id, "tool": tool_name})
+            self.db.log_activity(
+                "approval.requested",
+                f"[Level {level}] {summary}",
+                {"proposal_id": proposal_id, "tool": tool_name, "permission_level": level},
+            )
+            prompt_msg = (
+                f"This operation could permanently delete files ({summary}). Please confirm the exact folder and action (Approval #{proposal_id})."
+                if tool_name == "delete_local_files"
+                else f"Level {level} explicit confirmation required (#{proposal_id}): {summary}"
+            )
             return {
                 "tool_name": tool_name,
+                "permission_level": level,
+                "policy": policy_kind,
                 "ok": True,
                 "requires_approval": True,
                 "proposal_id": proposal_id,
                 "output": {
-                    "message": f"Action queued for your approval (#{proposal_id}): {summary}",
+                    "message": prompt_msg,
                     "proposal_id": proposal_id,
                 },
             }
 
         try:
-            output = self._dispatch(tool_name, arguments)
+            output = self._dispatch(tool_name, arguments, bypass_approval=bypass_approval)
             return {
                 "tool_name": tool_name,
+                "permission_level": level,
+                "policy": policy_kind,
                 "ok": True,
                 "requires_approval": False,
                 "output": output,
@@ -560,6 +700,8 @@ class ToolExecutor:
         except Exception as exc:
             return {
                 "tool_name": tool_name,
+                "permission_level": level,
+                "policy": policy_kind,
                 "ok": False,
                 "requires_approval": False,
                 "output": {"error": str(exc)},
@@ -642,7 +784,7 @@ class ToolExecutor:
             "result": exec_res["output"],
         }
 
-    def _dispatch(self, tool_name: str, args: dict[str, Any]) -> Any:
+    def _dispatch(self, tool_name: str, args: dict[str, Any], bypass_approval: bool = False) -> Any:
         if tool_name == "list_projects":
             with self.db.connect() as conn:
                 rows = conn.execute(
@@ -1111,8 +1253,52 @@ class ToolExecutor:
                 target=target,
                 value=int(val) if val is not None else None,
                 query=query,
+                content=str(args.get("content") or ""),
             )
-            self.db.log_activity("windows.automation", f"Local Alexa automation: {action} {target or query}".strip())
+            self.db.log_activity("windows.automation", f"Windows control: {action} {target or query}".strip())
+            return res
+
+        if tool_name == "calculate":
+            from app.services.windows_auto import calculate_expression
+
+            return calculate_expression(str(args.get("expression") or ""))
+
+        if tool_name == "create_local_file":
+            from app.services.windows_auto import create_local_file
+
+            res = create_local_file(str(args.get("target") or ""), content=str(args.get("content") or ""))
+            self.db.log_activity("file.created", f"Created local file: {args.get('target')}")
+            return res
+
+        if tool_name == "delete_local_files":
+            from app.services.windows_auto import delete_local_files
+
+            res = delete_local_files(
+                str(args.get("target") or ""),
+                recursive=bool(args.get("recursive", False)),
+                confirm_explicit=bypass_approval,
+            )
+            self.db.log_activity("file.deleted", f"Deleted local files in {args.get('target')}")
+            return res
+
+        if tool_name == "install_software":
+            from app.services.windows_auto import install_software
+
+            return install_software(str(args.get("package") or ""), confirm_explicit=bypass_approval)
+
+        if tool_name == "purchase_item":
+            if not bypass_approval:
+                return {"ok": False, "requires_confirmation": True, "error": "Purchases require Level 3 confirmation."}
+            item = str(args.get("item") or "").strip()
+            amount = str(args.get("amount") or "unspecified").strip()
+            self.db.log_activity("purchase.approved", f"Approved purchase request: {item} ({amount})")
+            return {"ok": True, "item": item, "amount": amount, "status": f"Purchase request confirmed for {item}"}
+
+        if tool_name == "run_admin_powershell":
+            from app.services.windows_auto import run_admin_powershell
+
+            res = run_admin_powershell(str(args.get("command") or ""), confirm_explicit=bypass_approval)
+            self.db.log_activity("powershell.admin", f"Approved admin PowerShell: {str(args.get('command') or '')[:80]}")
             return res
 
         if tool_name == "delegate_to_agent":
@@ -1144,4 +1330,14 @@ class ToolExecutor:
             return f"Permanently delete task #{args.get('task_id')}"
         if tool_name == "archive_project":
             return f"Archive project #{args.get('project_id')}"
+        if tool_name == "delete_local_files":
+            return f"Delete files in local folder '{args.get('target')}'"
+        if tool_name == "install_software":
+            return f"Install software package '{args.get('package')}'"
+        if tool_name == "purchase_item":
+            return f"Authorize purchase of '{args.get('item')}' ({args.get('amount', 'unspecified')})"
+        if tool_name == "run_admin_powershell":
+            return f"Run administrative PowerShell command: {str(args.get('command') or '')[:100]}"
+        if tool_name == "windows_automation":
+            return f"Windows Level {get_tool_permission_level(tool_name, args)[0]} action: {args.get('action')} '{args.get('target', '')}'"
         return f"Execute {tool_name} with {args}"

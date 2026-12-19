@@ -463,8 +463,7 @@ async function toggleVoiceMic() {
         if (data.conversation_id) state.activeConversationId = data.conversation_id;
         appendMessageBubble("user", transcript);
         appendMessageBubble("assistant", data.reply || "Done.", data.tool_events || [], data.model_used || "");
-        refreshHealth();
-        refreshHudCards();
+        await Promise.all([loadApprovals(), refreshHealth(), refreshHudCards()]);
 
         if (data.audio_wav_b64) {
           const bin = atob(data.audio_wav_b64);
@@ -1089,6 +1088,7 @@ async function loadSettings() {
   state.voiceLanguage = s.voice_language || "auto";
   if ($("#voiceLanguageSelect")) $("#voiceLanguageSelect").value = state.voiceLanguage;
   if ($("#hudLangBadge")) $("#hudLangBadge").textContent = `LANG: ${String(state.voiceLanguage).toUpperCase()}`;
+  if ($("#permissionLevel2Select")) $("#permissionLevel2Select").value = s.permission_level2_mode || "auto";
 
   state.voiceSettings = {
     engine: s.voice_engine || "piper",
@@ -1772,6 +1772,15 @@ function bindEvents() {
       body: JSON.stringify({ workspace_root: $("#settingWorkspaceRoot").value.trim() }),
     });
     toast("Workspace path saved");
+  });
+
+  $("#permissionLevel2Select")?.addEventListener("change", async () => {
+    const mode = $("#permissionLevel2Select").value || "auto";
+    await api("/api/settings", {
+      method: "POST",
+      body: JSON.stringify({ permission_level2_mode: mode }),
+    });
+    toast(`Level 2 permission policy: ${mode === "auto" ? "Automatic" : "Explicit Confirmation"}`, "success");
   });
 
   $("#uploadGoogleCredsBtn")?.addEventListener("click", async () => {

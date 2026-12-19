@@ -1639,6 +1639,48 @@
       }
     },
     "/api/memories/consolidate": {
+      "get": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Consolidate Memories",
+        "operationId": "consolidate_memories_api_memories_consolidate_get",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object",
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Consolidate Memories Api Memories Consolidate Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
           "assistant"
@@ -1675,6 +1717,30 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/permissions/policy": {
+      "get": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Get Permissions Policy",
+        "description": "Return active 3-level Windows & Agent permission matrix.",
+        "operationId": "get_permissions_policy_api_permissions_policy_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Get Permissions Policy Api Permissions Policy Get"
                 }
               }
             }
@@ -5479,6 +5545,21 @@
               }
             ],
             "title": "Voice Auto Speak"
+          },
+          "permission_level2_mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "auto",
+                  "confirm"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Permission Level2 Mode"
           }
         },
         "type": "object",

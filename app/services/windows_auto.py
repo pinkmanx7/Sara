@@ -30,6 +30,8 @@ ALLOWED_WIN_APPS: dict[str, list[str]] = {
     "chrome": ["chrome.exe"],
     "brave": ["brave.exe"],
     "vscode": ["code"],
+    "visual studio code": ["code"],
+    "vs code": ["code"],
     "code": ["code"],
     "taskmgr": ["taskmgr.exe"],
     "task manager": ["taskmgr.exe"],
@@ -224,6 +226,122 @@ def read_local_file(target: str) -> dict[str, Any]:
         "truncated": len(text) > 4000,
         "content": text[:4000],
     }
+
+
+def calculate_expression(expression: str) -> dict[str, Any]:
+    """Level 1 Automatic: Pure-Python safe AST arithmetic calculator (zero shell execution)."""
+    import ast
+    import operator
+
+    raw = (expression or "").strip()
+    if not raw:
+        return {"ok": False, "action": "calculate", "error": "Math expression is required."}
+    ops = {
+        ast.Add: operator.add,
+        ast.Sub: operator.sub,
+        ast.Mult: operator.mul,
+        ast.Div: operator.truediv,
+        ast.FloorDiv: operator.floordiv,
+        ast.Mod: operator.mod,
+        ast.Pow: operator.pow,
+        ast.UAdd: operator.pos,
+        ast.USub: operator.neg,
+    }
+
+    def _eval(node: ast.AST) -> float:
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+            return float(node.value)
+        if isinstance(node, ast.UnaryOp) and type(node.op) in ops:
+            return ops[type(node.op)](_eval(node.operand))  # type: ignore[operator]
+        if isinstance(node, ast.BinOp) and type(node.op) in ops:
+            right = _eval(node.right)
+            if isinstance(node.op, ast.Pow) and abs(right) > 100:
+                raise ValueError("Exponent too large")
+            return ops[type(node.op)](_eval(node.left), right)  # type: ignore[operator]
+        raise ValueError("Only basic arithmetic operations (+, -, *, /, //, %, **) are allowed.")
+
+    try:
+        tree = ast.parse(raw, mode="eval")
+        val = _eval(tree.body)
+        clean_val: int | float = int(val) if val.is_integer() else round(val, 6)
+        return {"ok": True, "action": "calculate", "expression": raw, "result": clean_val}
+    except Exception as exc:
+        return {"ok": False, "action": "calculate", "error": str(exc)}
+
+
+def create_local_file(target: str, content: str = "") -> dict[str, Any]:
+    """Level 2 Configurable: Create an ordinary local file via controlled pathlib (blocks scripts/executables)."""
+    fpath, err = resolve_local_safe_path(target)
+    if err or fpath is None:
+        return {"ok": False, "action": "create_file", "error": err or "Invalid file path"}
+    if fpath.suffix.lower() in _BLOCKED_FILE_EXTS:
+        return {"ok": False, "action": "create_file", "error": f"Blocked executable/script extension: {fpath.suffix}"}
+    if fpath.suffix and fpath.suffix.lower() not in _READABLE_TEXT_EXTS:
+        return {"ok": False, "action": "create_file", "error": f"Unsupported file extension: {fpath.suffix}"}
+    fpath.parent.mkdir(parents=True, exist_ok=True)
+    fpath.write_text(content or "", encoding="utf-8")
+    return {"ok": True, "action": "create_file", "path": str(fpath), "bytes": len((content or "").encode("utf-8"))}
+
+
+def delete_local_files(target: str, recursive: bool = False, confirm_explicit: bool = False) -> dict[str, Any]:
+    """Level 3 Explicit Confirmation: Delete local files via controlled pathlib ONLY after explicit confirmation."""
+    if not confirm_explicit:
+        return {
+            "ok": False,
+            "action": "delete_files",
+            "requires_confirmation": True,
+            "error": "Level 3 Explicit confirmation required before deleting local files.",
+        }
+    fpath, err = resolve_local_safe_path(target)
+    if err or fpath is None:
+        return {"ok": False, "action": "delete_files", "error": err or "Invalid file path"}
+    if not fpath.exists():
+        return {"ok": False, "action": "delete_files", "error": f"Local path not found: {fpath}"}
+    # Guard against wiping workspace root or home directory itself
+    if fpath.resolve() in (Path(BASE_DIR).resolve(), Path.home().resolve(), Path(settings.workspace_root).resolve()):
+        return {"ok": False, "action": "delete_files", "error": f"Blocked: Cannot wipe root folder {fpath}."}
+
+    deleted: list[str] = []
+    if fpath.is_file():
+        fpath.unlink()
+        deleted.append(fpath.name)
+    elif fpath.is_dir():
+        for child in list(fpath.iterdir()):
+            if child.name.startswith(".git"):
+                continue
+            if child.is_file():
+                child.unlink()
+                deleted.append(child.name)
+            elif child.is_dir() and recursive:
+                shutil.rmtree(child)
+                deleted.append(f"{child.name}/")
+    return {"ok": True, "action": "delete_files", "path": str(fpath), "deleted_count": len(deleted), "deleted": deleted[:30]}
+
+
+def install_software(package: str, confirm_explicit: bool = False) -> dict[str, Any]:
+    """Level 3 Explicit Confirmation: Install approved software via winget ONLY after explicit confirmation."""
+    if not confirm_explicit:
+        return {
+            "ok": False,
+            "action": "install_software",
+            "requires_confirmation": True,
+            "error": "Level 3 Explicit confirmation required before installing software.",
+        }
+    pkg = (package or "").strip()
+    if not pkg or not re.fullmatch(r"[A-Za-z0-9._\-\s]{2,80}", pkg):
+        return {"ok": False, "action": "install_software", "error": "Invalid software package name."}
+    if sys.platform != "win32":
+        return {"ok": False, "action": "install_software", "error": "Software installation requires Win32 winget."}
+    winget = shutil.which("winget")
+    if not winget:
+        return {"ok": False, "action": "install_software", "error": "winget package manager not found."}
+    proc = subprocess.run(
+        [winget, "install", "--accept-package-agreements", "--accept-source-agreements", pkg],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    return {"ok": proc.returncode == 0, "action": "install_software", "package": pkg, "output": (proc.stdout or proc.stderr)[:1500]}
 
 
 def open_local_file(target: str) -> dict[str, Any]:
@@ -544,19 +662,26 @@ def get_system_info(topic: str = "summary") -> dict[str, Any]:
     }
 
 
-def run_safe_system_command(command: str) -> dict[str, Any]:
-    """Run a local PowerShell/system diagnostic command safely inside workspace (blocks destructive/network payloads)."""
+def run_admin_powershell(command: str, confirm_explicit: bool = False) -> dict[str, Any]:
+    """Level 3 Explicit Confirmation ONLY: Run approved administrative PowerShell (never exposed unrestricted)."""
+    if not confirm_explicit:
+        return {
+            "ok": False,
+            "action": "admin_powershell",
+            "requires_confirmation": True,
+            "error": "Level 3 Explicit confirmation required. Arbitrary unapproved PowerShell is forbidden.",
+        }
     cmd = (command or "").strip()
     if not cmd:
-        return {"ok": False, "action": "run_command", "error": "Command is required."}
+        return {"ok": False, "action": "admin_powershell", "error": "Command is required."}
     if _DESTRUCTIVE_CMD_RE.search(cmd) or _REMOTE_SCHEME_RE.search(cmd):
         return {
             "ok": False,
-            "action": "run_command",
-            "error": "Blocked: Destructive OS/registry/disk/remote-download commands are prohibited by SARA Local Shield.",
+            "action": "admin_powershell",
+            "error": "Blocked: Destructive OS/disk wipe or remote script download payloads are prohibited.",
         }
     if sys.platform != "win32":
-        return {"ok": False, "error": "Local Windows command runner requires Win32."}
+        return {"ok": False, "error": "Administrative PowerShell requires Win32."}
 
     try:
         proc = subprocess.run(
@@ -564,20 +689,20 @@ def run_safe_system_command(command: str) -> dict[str, Any]:
             cwd=str(BASE_DIR),
             capture_output=True,
             text=True,
-            timeout=8,
+            timeout=10,
         )
         out = (proc.stdout or proc.stderr or "").strip()
         return {
             "ok": proc.returncode == 0,
-            "action": "run_command",
+            "action": "admin_powershell",
             "command": cmd,
             "exit_code": proc.returncode,
             "output": out[:2000],
         }
     except subprocess.TimeoutExpired:
-        return {"ok": False, "action": "run_command", "command": cmd, "error": "Command timed out after 8s."}
+        return {"ok": False, "action": "admin_powershell", "command": cmd, "error": "Command timed out after 10s."}
     except Exception as exc:
-        return {"ok": False, "action": "run_command", "command": cmd, "error": str(exc)}
+        return {"ok": False, "action": "admin_powershell", "command": cmd, "error": str(exc)}
 
 
 def control_volume(action: str, level: int | None = None) -> dict[str, Any]:
@@ -690,8 +815,9 @@ def run_windows_automation(
     target: str = "",
     value: int | None = None,
     query: str = "",
+    content: str = "",
 ) -> dict[str, Any]:
-    """Unified strictly local-only Alexa automation dispatcher for all installed apps, windows, files, commands & hardware."""
+    """Dispatcher for Level 1 & Level 2 Windows controls (subprocess apps, psutil, pathlib, pyautogui). Never runs unrestricted shell."""
     act = action.strip().lower()
     resolved_target = (target or query or "").strip()
     if act in ("launch", "launch_app", "open", "open_app"):
@@ -708,8 +834,10 @@ def run_windows_automation(
         return get_system_info("installed_apps")
     if act in ("system_info", "diagnostics"):
         return get_system_info(resolved_target or "summary")
-    if act in ("run_command", "run_ps", "powershell", "exec"):
-        return run_safe_system_command(resolved_target)
+    if act in ("calculate", "calc_math"):
+        return calculate_expression(resolved_target)
+    if act in ("create_file", "write_file"):
+        return create_local_file(resolved_target, content=content)
     if act in ("volume", "volume_up", "volume_down", "volume_mute", "volume_unmute", "volume_set"):
         sub = resolved_target.lower() if act == "volume" and resolved_target else act.replace("volume_", "")
         return control_volume(sub or "mute", level=value)
@@ -729,4 +857,10 @@ def run_windows_automation(
         return open_local_file(resolved_target)
     if act in ("routine", "alexa_routine", "run_routine"):
         return run_alexa_routine(resolved_target)
+    if act in ("run_command", "run_ps", "powershell", "exec", "delete_files", "install_software", "admin_powershell"):
+        return {
+            "ok": False,
+            "requires_confirmation": True,
+            "error": f"Action '{act}' is Level 3 / restricted. Arbitrary shell is forbidden; use explicit confirmation via /api/approvals.",
+        }
     return {"ok": False, "error": f"Unsupported local automation action: {action}"}

@@ -290,7 +290,7 @@ class JarvisAgent:
         text = re.sub(r"[.!?]+$", "", user_message.strip()).strip()
         # Strip polite fillers AND conversational address prefix ("Hey Sara, ...") inside open chat commands
         if text.lower() not in ("sara", "hey sara", "open sara", "open sara app", "launch sara", "launch sara agent"):
-            text = re.sub(r"^(?:hey|hi|ok|okay|his|he'?s|yo)?\s*(?:sara+h?)\b[\s,]+", "", text, flags=re.IGNORECASE).strip()
+            text = re.sub(r"^(?:hey|hi|ok|okay|his|he'?s|yo)?\s*(?:sara+h?|jarvis)\b[\s,]+", "", text, flags=re.IGNORECASE).strip()
         text = re.sub(r"^(?:please|can you|could you|would you|kindly|just)\s+", "", text, flags=re.IGNORECASE).strip()
         word_nums = {
             "one": "1", "two": "2", "three": "3", "four": "4", "five": "5",
@@ -433,10 +433,13 @@ class JarvisAgent:
             app_key = win_open.group(1).strip()
             res = self.tool_executor.invoke("windows_automation", {"action": "launch_app", "target": app_key}, conversation_id=conv_id)
             events.append(res)
+            if res.get("requires_approval"):
+                return (res.get("output") or {}).get("message", "Confirmation required before opening app."), events
             out = res.get("output") or {}
             if res.get("ok") and out.get("ok"):
                 ctx_mem["last_app"] = str(out.get("app", app_key))
-                return f"Opened **{out.get('app', app_key)}** locally on Windows, Boss.", events
+                pretty_name = app_key.title() if app_key.islower() and " " in app_key else str(out.get("app", app_key))
+                return f"Opening {pretty_name}.", events
             return f"Could not open {app_key}: {out.get('error', 'app not found')}", events
 
         close_m = re.match(r"^(?:close|quit|exit)\s+(?:the\s+|app\s+)?([a-z0-9._ -]{2,40})$", lower)
@@ -444,28 +447,23 @@ class JarvisAgent:
             app_key = close_m.group(1).strip()
             res = self.tool_executor.invoke("windows_automation", {"action": "close_app", "target": app_key}, conversation_id=conv_id)
             events.append(res)
+            if res.get("requires_approval"):
+                return (res.get("output") or {}).get("message", "Explicit confirmation required."), events
             out = res.get("output") or {}
             if out.get("ok"):
                 return f"Closed **{out.get('app', app_key)}**, Boss.", events
             return f"Could not close {app_key}: {out.get('error', 'not running')}", events
 
-        win_ctrl_map = {
-            "maximize window": "maximize", "maximize": "maximize",
-            "minimize window": "minimize", "minimize": "minimize",
-            "snap left": "snap_left", "snap right": "snap_right",
-            "switch window": "switch_window", "show desktop": "show_desktop",
-            "close window": "close_window",
-        }
-        if lower in win_ctrl_map:
-            res = self.tool_executor.invoke("windows_automation", {"action": "window_control", "target": win_ctrl_map[lower]}, conversation_id=conv_id)
+        # Level 1 Automatic: Pure AST arithmetic & psutil read-only system monitoring
+        calc_m = re.match(r"^(?:calculate|calc|compute|what\s+is)\s+([0-9+\-*/().%\s]+)$", lower)
+        if calc_m:
+            expr = calc_m.group(1).strip()
+            res = self.tool_executor.invoke("calculate", {"expression": expr}, conversation_id=conv_id)
             events.append(res)
-            return f"Window action **{win_ctrl_map[lower]}** executed, Boss.", events
-
-        type_m = re.match(r"^type\s+(.+)$", text, flags=re.IGNORECASE)
-        if type_m:
-            res = self.tool_executor.invoke("windows_automation", {"action": "type_text", "target": type_m.group(1).strip()}, conversation_id=conv_id)
-            events.append(res)
-            return "Typed your text into the active app, Boss.", events
+            out = res.get("output") or {}
+            if out.get("ok"):
+                return f"`{out['expression']}` = **{out['result']}**", events
+            return out.get("error", "Calculation failed."), events
 
         if any(k in lower for k in ("list installed apps", "show installed apps", "installed apps")):
             res = self.tool_executor.invoke("windows_automation", {"action": "list_apps"}, conversation_id=conv_id)
@@ -480,14 +478,82 @@ class JarvisAgent:
             events.append(res)
             return f"**Local System ({topic}):** `{json.dumps(res.get('output') or {})}`", events
 
-        cmd_m = re.match(r"^(?:run\s+(?:system\s+)?command|run\s+ps|powershell)\s+(.+)$", text, flags=re.IGNORECASE)
-        if cmd_m:
-            res = self.tool_executor.invoke("windows_automation", {"action": "run_command", "target": cmd_m.group(1).strip()}, conversation_id=conv_id)
+        # Level 2 Configurable: Window GUI controls (pyautogui) & text typing
+        win_ctrl_map = {
+            "maximize window": "maximize", "maximize": "maximize",
+            "minimize window": "minimize", "minimize": "minimize",
+            "snap left": "snap_left", "snap right": "snap_right",
+            "switch window": "switch_window", "show desktop": "show_desktop",
+            "close window": "close_window",
+        }
+        if lower in win_ctrl_map:
+            res = self.tool_executor.invoke("windows_automation", {"action": "window_control", "target": win_ctrl_map[lower]}, conversation_id=conv_id)
             events.append(res)
+            if res.get("requires_approval"):
+                return (res.get("output") or {}).get("message", "Confirmation required."), events
+            return f"Window action **{win_ctrl_map[lower]}** executed, Boss.", events
+
+        type_m = re.match(r"^type\s+(.+)$", text, flags=re.IGNORECASE)
+        if type_m:
+            res = self.tool_executor.invoke("windows_automation", {"action": "type_text", "target": type_m.group(1).strip()}, conversation_id=conv_id)
+            events.append(res)
+            if res.get("requires_approval"):
+                return (res.get("output") or {}).get("message", "Confirmation required."), events
+            return "Typed your text into the active app, Boss.", events
+
+        # Level 2 Configurable: Create ordinary local file via controlled pathlib
+        create_file_m = re.match(r"^create\s+(?:local\s+)?file\s+([^\s]+)(?:\s+(?:with|containing)\s+(.+))?$", text, flags=re.IGNORECASE)
+        if create_file_m:
+            target_f = create_file_m.group(1).strip()
+            body_f = (create_file_m.group(2) or "").strip()
+            res = self.tool_executor.invoke("create_local_file", {"target": target_f, "content": body_f}, conversation_id=conv_id)
+            events.append(res)
+            if res.get("requires_approval"):
+                return (res.get("output") or {}).get("message", "Confirmation required before creating file."), events
             out = res.get("output") or {}
             if out.get("ok"):
-                return f"**Local Command Result:**\n```\n{out.get('output', '')}\n```", events
-            return out.get("error", "Command failed."), events
+                ctx_mem["last_file"] = out["path"]
+                return f"Created local file `{out['path']}` ({out['bytes']} bytes).", events
+            return out.get("error", "Could not create file."), events
+
+        # Level 3 Explicit Confirmation: Delete files (controlled pathlib, NEVER executes unapproved)
+        del_files_m = re.match(
+            r"^delete\s+(?:all\s+)?files\s+(?:in|from|inside)\s+(?:my\s+)?(.+?)(?:\s+folder)?$",
+            text,
+            flags=re.IGNORECASE,
+        )
+        if del_files_m:
+            folder_target = del_files_m.group(1).strip()
+            res = self.tool_executor.invoke("delete_local_files", {"target": folder_target}, conversation_id=conv_id)
+            events.append(res)
+            return (
+                "This operation could permanently delete files. Please confirm the exact folder and action "
+                f"(Approval #{res.get('proposal_id')} queued for '{folder_target}')."
+            ), events
+
+        # Level 3 Explicit Confirmation: Install software
+        inst_m = re.match(r"^install\s+(?:software|package|app)?\s*(.+)$", text, flags=re.IGNORECASE)
+        if inst_m:
+            pkg = inst_m.group(1).strip()
+            res = self.tool_executor.invoke("install_software", {"package": pkg}, conversation_id=conv_id)
+            events.append(res)
+            return (res.get("output") or {}).get("message", f"Confirmation required before installing {pkg}."), events
+
+        # Level 3 Explicit Confirmation: Purchases
+        buy_m = re.match(r"^(?:buy|purchase|order)\s+(.+)$", text, flags=re.IGNORECASE)
+        if buy_m:
+            item = buy_m.group(1).strip()
+            res = self.tool_executor.invoke("purchase_item", {"item": item}, conversation_id=conv_id)
+            events.append(res)
+            return (res.get("output") or {}).get("message", f"Explicit confirmation required to purchase {item}."), events
+
+        # Level 3 Explicit Confirmation ONLY: Administrative PowerShell (never runs unapproved)
+        cmd_m = re.match(r"^(?:run\s+(?:admin\s+|system\s+)?(?:powershell|command)|run\s+ps|powershell)\s+(.+)$", text, flags=re.IGNORECASE)
+        if cmd_m:
+            cmd = cmd_m.group(1).strip()
+            res = self.tool_executor.invoke("run_admin_powershell", {"command": cmd}, conversation_id=conv_id)
+            events.append(res)
+            return (res.get("output") or {}).get("message", "Explicit administrative confirmation required."), events
 
         list_files_m = re.match(r"^(?:list|show)\s+(?:the\s+)?(?:local\s+)?files(?:\s+(?:in|on|from|and)\s+(.+))?$", lower)
         if list_files_m:

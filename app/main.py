@@ -80,6 +80,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
             "wake_word_enabled": "true",
             "wake_word_list": "Hey SARA, SARA",
             "voice_language": "auto",
+            "permission_level2_mode": "auto",
         }
     )
 

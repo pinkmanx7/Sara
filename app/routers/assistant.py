@@ -442,6 +442,7 @@ def run_windows_action(payload: dict[str, Any], request: Request) -> dict[str, A
     return res
 
 
+@router.get("/memories/consolidate")
 @router.post("/memories/consolidate")
 def consolidate_memories(request: Request, payload: dict[str, Any] = Body(default_factory=dict)) -> dict[str, Any]:
     text = str((payload or {}).get("text") or "").strip()
@@ -450,3 +451,34 @@ def consolidate_memories(request: Request, payload: dict[str, Any] = Body(defaul
     with request.app.state.db.connect() as conn:
         total = conn.execute("SELECT COUNT(*) FROM memories").fetchone()[0]
     return {"extracted_count": len(saved), "memories": saved, "total": total}
+
+
+@router.get("/permissions/policy")
+def get_permissions_policy(request: Request) -> dict[str, Any]:
+    """Return active 3-level Windows & Agent permission matrix."""
+    s = request.app.state.db.get_settings_map()
+    l2_mode = s.get("permission_level2_mode", "auto")
+    return {
+        "permission_level2_mode": l2_mode,
+        "levels": [
+            {
+                "level": 1,
+                "name": "Search, Calculations & Read-Only System Info",
+                "approval": "Automatic",
+                "tools": ["web_search", "calculate", "convert_currency", "system_info", "list_apps", "list_files", "read_file", "screenshot"],
+            },
+            {
+                "level": 2,
+                "name": "Open Applications, Create Ordinary Files & Reminders",
+                "approval": "Configurable",
+                "current_mode": l2_mode,
+                "tools": ["launch_app", "create_local_file", "create_reminder", "open_file", "window_control", "type_text", "volume", "media"],
+            },
+            {
+                "level": 3,
+                "name": "Delete Files, Install Software, Send Emails, Purchases & Admin PowerShell",
+                "approval": "Explicit confirmation",
+                "tools": ["delete_local_files", "install_software", "send_email", "send_sms_message", "purchase_item", "run_admin_powershell", "delete_task"],
+            },
+        ],
+    }
