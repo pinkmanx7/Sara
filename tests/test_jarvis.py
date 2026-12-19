@@ -839,6 +839,99 @@ class JarvisTestSuite(unittest.TestCase):
         self.assertTrue(si["ok"])
         self.assertIn("cpu_percent", si)
 
+    def test_all_10_capabilities_and_kokoro_tamil_offline(self) -> None:
+        from app.services.voice import (
+            is_tts_wake_suppressed,
+            list_available_voices,
+            mark_tts_active,
+            synthesize_character_speech,
+        )
+        from app.services.wake_word import match_wake_phrase
+
+        # Capability 1 & 2: Wake phrase "Hey SARA" + English (Kokoro HD) & Tamil (Piper ta_IN) synthesis
+        self.assertEqual(match_wake_phrase("Hey SARA")[0], True)
+        voices = list_available_voices()
+        self.assertTrue(any(v["engine"] == "kokoro" and v["name"] == "af_bella" for v in voices))
+        self.assertTrue(any("ta_IN" in v["name"] for v in voices))
+
+        wav_kokoro = synthesize_character_speech("Systems online, Boss.", voice_name="af_bella", pitch=1, rate=1, engine="kokoro")
+        self.assertGreater(len(wav_kokoro), 1000)
+
+        wav_tamil = synthesize_character_speech("வணக்கம் பாஸ்", engine="kokoro")
+        self.assertGreater(len(wav_tamil), 1000)
+
+        with patch("app.llm.OllamaClient.chat", side_effect=RuntimeError("offline")):
+            # Capability 2: Tamil voice/chat response + action
+            ta_greet = self.client.post("/api/chat", json={"message": "வணக்கம்"})
+            self.assertEqual(ta_greet.status_code, 200)
+            self.assertIn("வணக்கம்", ta_greet.json()["reply"])
+
+            # Capability 3 & 7 & 10: Follow-up context without repeating ("open notepad" -> "close it") offline
+            with (
+                patch("app.services.windows_auto.subprocess.Popen"),
+                patch("app.services.windows_auto.sys.platform", "win32"),
+                patch("app.services.windows_auto.close_windows_app", return_value={"ok": True, "action": "close_app", "app": "notepad"}),
+            ):
+                t1 = self.client.post("/api/chat", json={"message": "open notepad"})
+                self.assertEqual(t1.status_code, 200)
+                cid = t1.json()["conversation_id"]
+                t2 = self.client.post("/api/chat", json={"conversation_id": cid, "message": "close it"})
+                self.assertEqual(t2.status_code, 200)
+                self.assertIn("notepad", t2.json()["reply"].lower())
+
+            # Capability 4: Interrupt SARA while speaking (API + UI barge-in handler)
+            mark_tts_active(8.0)
+            self.assertTrue(is_tts_wake_suppressed())
+            int_res = self.client.post("/api/voice/interrupt")
+            self.assertEqual(int_res.status_code, 200)
+            self.assertFalse(is_tts_wake_suppressed())
+            js = self.client.get("/static/app.js").text
+            self.assertIn("startBargeInMonitor", js)
+            self.assertIn("Interrupted — Listening", js)
+
+            # Capability 5: Internet Search routing
+            with patch(
+                "app.tools.ToolExecutor.invoke",
+                wraps=self.app.state.agent.tool_executor.invoke,
+            ) as spy_inv:
+                # Mock web_search output cleanly without external dependency
+                with patch("ddgs.DDGS") as mock_ddgs:
+                    mock_ddgs.return_value.__enter__.return_value.text.return_value = [
+                        {"title": "Python 3.13", "href": "https://python.org", "body": "New free-threaded release"}
+                    ]
+                    ws = self.client.post("/api/chat", json={"message": "search the internet for Python 3.13"})
+                    self.assertEqual(ws.status_code, 200)
+                    self.assertIn("Python 3.13", ws.json()["reply"])
+
+            # Capability 6: Delegate tasks to existing AI agents
+            ag_res = self.client.post("/api/chat", json={"message": "ask boss brain to run system status"})
+            self.assertEqual(ag_res.status_code, 200)
+            self.assertEqual(ag_res.json()["tool_events"][0]["tool_name"], "delegate_to_agent")
+
+            # Capability 8: Remember previous conversations & projects
+            proj = self.client.post("/api/projects", json={"name": "Apollo Rocket", "goals": "Launch booster"}).json()
+            self.client.post("/api/chat", json={"project_id": proj["id"], "message": "Remember Apollo booster telemetry goal"})
+            rec_res = self.client.post("/api/chat", json={"message": "what did we talk about in previous conversations about Apollo"})
+            self.assertEqual(rec_res.status_code, 200)
+            self.assertIn("Apollo", rec_res.json()["reply"])
+
+            # Capability 9: Read notifications and provide reminders
+            tok = self.client.get("/api/phone/status").json()["pairing_token"]
+            self.client.post(
+                "/api/phone/webhook",
+                headers={"X-Sara-Phone-Token": tok},
+                json={"channel": "notification", "sender": "Calendar", "body": "Team standup now"},
+            )
+            notif_res = self.client.post("/api/chat", json={"message": "read my notifications"})
+            self.assertEqual(notif_res.status_code, 200)
+            self.assertIn("Team standup now", notif_res.json()["reply"])
+
+            rem_set = self.client.post("/api/chat", json={"message": "remind me in 5 minutes to drink water"})
+            self.assertEqual(rem_set.status_code, 200)
+            rem_list = self.client.post("/api/chat", json={"message": "read my reminders"})
+            self.assertEqual(rem_list.status_code, 200)
+            self.assertIn("drink water", rem_list.json()["reply"].lower())
+
 
 if __name__ == "__main__":
     unittest.main()

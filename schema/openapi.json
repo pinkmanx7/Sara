@@ -2564,6 +2564,30 @@
         }
       }
     },
+    "/api/voice/interrupt": {
+      "post": {
+        "tags": [
+          "sections-and-voice"
+        ],
+        "summary": "Interrupt Speaking",
+        "description": "Capability #4: Immediately interrupt SARA TTS & release wake suppression when user talks.",
+        "operationId": "interrupt_speaking_api_voice_interrupt_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Interrupt Speaking Api Voice Interrupt Post"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/voice/preset": {
       "post": {
         "tags": [

@@ -191,7 +191,68 @@ function startHoloWaveEngine() {
   });
 }
 
+let _bargeInCtx = null;
+let _bargeInStream = null;
+let _bargeInRaf = null;
+
+function stopBargeInMonitor() {
+  if (_bargeInRaf) cancelAnimationFrame(_bargeInRaf);
+  _bargeInRaf = null;
+  if (_bargeInCtx) _bargeInCtx.close().catch(() => {});
+  _bargeInCtx = null;
+  if (_bargeInStream) _bargeInStream.getTracks().forEach((t) => t.stop());
+  _bargeInStream = null;
+}
+
+async function startBargeInMonitor() {
+  stopBargeInMonitor();
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+    if (!state.currentAudio && !window.speechSynthesis?.speaking) {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    _bargeInStream = stream;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    _bargeInCtx = new AC();
+    const src = _bargeInCtx.createMediaStreamSource(stream);
+    const analyser = _bargeInCtx.createAnalyser();
+    analyser.fftSize = 512;
+    src.connect(analyser);
+    const buf = new Uint8Array(analyser.frequencyBinCount);
+    let hotFrames = 0;
+
+    const watch = () => {
+      if (!state.currentAudio && !window.speechSynthesis?.speaking) {
+        stopBargeInMonitor();
+        return;
+      }
+      analyser.getByteTimeDomainData(buf);
+      let peak = 0;
+      for (let i = 0; i < buf.length; i++) {
+        const v = Math.abs(buf[i] - 128) / 128;
+        if (v > peak) peak = v;
+      }
+      hotFrames = peak > 0.16 ? hotFrames + 1 : 0;
+      if (hotFrames >= 3) {
+        stopSpeaking();
+        fetch("/api/voice/interrupt", { method: "POST" }).catch(() => {});
+        toast("⚡ Interrupted — Listening", "info");
+        if (!state.isListening) setTimeout(toggleVoiceMic, 80);
+        return;
+      }
+      _bargeInRaf = requestAnimationFrame(watch);
+    };
+    _bargeInRaf = requestAnimationFrame(watch);
+  } catch (_) {}
+}
+
 function stopSpeaking() {
+  stopBargeInMonitor();
+  fetch("/api/voice/interrupt", { method: "POST" }).catch(() => {});
   if (state.currentAudio) {
     state.currentAudio.pause();
     state.currentAudio = null;
@@ -199,23 +260,24 @@ function stopSpeaking() {
   if ("speechSynthesis" in window) {
     window.speechSynthesis.cancel();
   }
-  $("#stopAudioBtn").classList.add("hidden");
-  setVoiceHudState("idle", "SARA AGENT Voice Ready", "Male, Middle-Aged Character Voice active.");
+  $("#stopAudioBtn")?.classList.add("hidden");
+  setVoiceHudState("idle", "SARA AGENT Voice Ready", "Say 'Hey SARA' or click Speak to command.");
 }
 
 async function speakCharacterVoice(text, onDone) {
   if (!text) return;
   stopSpeaking();
-  $("#stopAudioBtn").classList.remove("hidden");
-  setVoiceHudState("speaking", "Speaking...", "Male, Middle-Aged Character Voice");
+  $("#stopAudioBtn")?.classList.remove("hidden");
+  setVoiceHudState("speaking", "Speaking...", "Speak anytime to interrupt (Barge-In Active)");
 
   const finish = () => {
-    $("#stopAudioBtn").classList.add("hidden");
-    setVoiceHudState("idle", "SARA AGENT Voice Ready", "Click Speak or enable Hands-Free to continue.");
+    stopBargeInMonitor();
+    $("#stopAudioBtn")?.classList.add("hidden");
+    setVoiceHudState("idle", "SARA AGENT Voice Ready", "Ask a follow-up or say 'Hey SARA'.");
     if (onDone) onDone();
   };
 
-  if (state.voiceSettings.engine === "piper" || state.voiceSettings.engine === "sapi") {
+  if (["kokoro", "piper", "sapi"].includes(state.voiceSettings.engine)) {
     try {
       const res = await fetch("/api/voice/speak", {
         method: "POST",
@@ -243,6 +305,7 @@ async function speakCharacterVoice(text, onDone) {
           finish();
         };
         await audio.play();
+        if (state.voiceLoop || state.handsFreeLoop) startBargeInMonitor();
         return;
       }
     } catch (_) {}
@@ -259,6 +322,7 @@ async function speakCharacterVoice(text, onDone) {
     utter.onend = finish;
     utter.onerror = finish;
     window.speechSynthesis.speak(utter);
+    if (state.voiceLoop || state.handsFreeLoop) startBargeInMonitor();
   } else {
     finish();
   }
@@ -279,7 +343,9 @@ async function toggleVoiceMic() {
   let vadCtx = null;
   let vadRaf = null;
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
     state.mediaStream = stream;
     state.audioChunks = [];
 
@@ -408,16 +474,18 @@ async function toggleVoiceMic() {
           const url = URL.createObjectURL(wavBlob);
           const audio = new Audio(url);
           state.currentAudio = audio;
-          setVoiceHudState("speaking", "Speaking...", `${data.latency_ms || "--"}ms total response`);
+          setVoiceHudState("speaking", "Speaking...", `${data.latency_ms || "--"}ms response (Say anything to interrupt)`);
           $("#stopAudioBtn")?.classList.remove("hidden");
           audio.onended = () => {
+            stopBargeInMonitor();
             URL.revokeObjectURL(url);
             state.currentAudio = null;
             $("#stopAudioBtn")?.classList.add("hidden");
-            setVoiceHudState("idle", "SARA AGENT Voice Ready", "Click Speak or enable Hands-Free.");
+            setVoiceHudState("idle", "SARA AGENT Voice Ready", "Ask a follow-up or say 'Hey SARA'.");
             if (state.voiceLoop) toggleVoiceMic();
           };
           await audio.play();
+          startBargeInMonitor();
         } else if (state.autoSpeak && data.reply) {
           speakCharacterVoice(data.reply, () => {
             if (state.voiceLoop) toggleVoiceMic();
@@ -1620,6 +1688,9 @@ function bindEvents() {
     toast(`${res.label || presetName} activated!`, "success");
   };
 
+  $("#kokoroPresetBtn")?.addEventListener("click", () =>
+    applyVoicePreset("kokoro_hd", "Kokoro H D natural voice activated, Boss. Ready in English and Tamil.")
+  );
   $("#boldVoicePresetBtn")?.addEventListener("click", () =>
     applyVoicePreset("bold_high", "Bold high pitch voice activated, Boss. Systems are fast and ready.")
   );

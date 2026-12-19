@@ -465,6 +465,39 @@ OLLAMA_TOOLS_SCHEMA: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "delegate_to_agent",
+            "description": "Capability #6: Delegate a task to an existing specialist AI agent (boss_brain, code_agent, memory_agent, windows_agent, web_agent, voice_agent, phone_guild).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "agent_id": {
+                        "type": "string",
+                        "enum": ["boss_brain", "code_agent", "memory_agent", "windows_agent", "web_agent", "voice_agent", "phone_guild"],
+                    },
+                    "instruction": {"type": "string"},
+                },
+                "required": ["agent_id", "instruction"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "recall_past_conversations",
+            "description": "Capability #8: Search previous conversations, project notes, and memories to answer questions about earlier discussions.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string"},
+                    "project_id": {"type": "integer"},
+                },
+                "required": ["query"],
+            },
+        },
+    },
 ]
 
 CONFIRM_REQUIRED_TOOLS = {"delete_task", "archive_project", "send_email", "send_sms_message"}
@@ -473,10 +506,17 @@ CONFIRM_REQUIRED_TOOLS = {"delete_task", "archive_project", "send_email", "send_
 class ToolExecutor:
     """Executes safe read/write tools immediately and queues sensitive tools for approval."""
 
-    def __init__(self, db: Database, memory_service: MemoryService, boss_brain: Any = None) -> None:
+    def __init__(
+        self,
+        db: Database,
+        memory_service: MemoryService,
+        boss_brain: Any = None,
+        agents_hub: Any = None,
+    ) -> None:
         self.db = db
         self.memory_service = memory_service
         self.boss_brain = boss_brain
+        self.agents_hub = agents_hub
 
     def invoke(
         self,
@@ -1074,6 +1114,27 @@ class ToolExecutor:
             )
             self.db.log_activity("windows.automation", f"Local Alexa automation: {action} {target or query}".strip())
             return res
+
+        if tool_name == "delegate_to_agent":
+            aid = str(args.get("agent_id") or "boss_brain").strip().lower()
+            inst = str(args.get("instruction") or "").strip()
+            if not inst:
+                return {"ok": False, "error": "instruction is required"}
+            if self.agents_hub is not None:
+                return self.agents_hub.dispatch(aid, inst)
+            if aid == "memory_agent":
+                return {"agent": aid, "memories": self.memory_service.search(inst, limit=5)}
+            if aid == "boss_brain" and self.boss_brain is not None:
+                todo = self.boss_brain.assign_todo(title=inst[:120], instruction=inst, category="delegated", priority="high")
+                return {"agent": aid, "todo": self.boss_brain.execute_todo(int(todo["id"]))}
+            return {"agent": aid, "status": "queued", "instruction": inst}
+
+        if tool_name == "recall_past_conversations":
+            q = str(args.get("query") or "").strip()
+            pid = int(args["project_id"]) if args.get("project_id") is not None else None
+            convs = self.memory_service.search_past_conversations(q, project_id=pid, limit=5)
+            mems = self.memory_service.search(q, project_id=pid, limit=5)
+            return {"query": q, "conversation_matches": convs, "memory_matches": mems}
 
         raise ValueError(f"Unknown tool: {tool_name}")
 

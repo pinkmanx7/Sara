@@ -210,6 +210,36 @@ CORE_SARA_EXAMPLES: list[dict[str, Any]] = [
         {"ok": True, "action": "close_app", "app": "notepad"},
     ),
     _make_sample(
+        "வணக்கம் சாரா, என் பணிகள் என்ன?",
+        "வணக்கம் பாஸ்! உங்கள் நிலுவைப் பணிகளை சரிபார்த்து சொல்கிறேன்.",
+        {"name": "list_tasks", "arguments": {}},
+        [{"id": 1, "title": "Review project status", "status": "todo"}],
+    ),
+    _make_sample(
+        "Ask code agent to check git status and workspace tests",
+        "Delegated to the Workspace Code Agent, Boss.",
+        {"name": "delegate_to_agent", "arguments": {"agent_id": "code_agent", "instruction": "Check git status and workspace tests"}},
+        {"agent": "code_agent", "status": "ok", "output": "Branch clean, all tests passing."},
+    ),
+    _make_sample(
+        "What did we talk about in previous conversations about SARA?",
+        "Here are your matching previous conversations and project notes, Boss.",
+        {"name": "recall_past_conversations", "arguments": {"query": "SARA"}},
+        {"query": "SARA", "conversation_matches": [{"conversation_title": "Session #1", "content": "Upgraded voice and tasks"}]},
+    ),
+    _make_sample(
+        "Read my notifications",
+        "Reading your latest synced phone notifications right now, Boss.",
+        {"name": "list_phone_messages", "arguments": {"limit": 6}},
+        [{"channel": "notification", "sender": "Calendar", "body": "Standup in 10 mins"}],
+    ),
+    _make_sample(
+        "Search the internet for Python 3.13 new features",
+        "Searching the live internet for Python 3.13 features right now, Boss.",
+        {"name": "web_search", "arguments": {"query": "Python 3.13 new features", "max_results": 4}},
+        {"query": "Python 3.13 new features", "results": [{"title": "Python 3.13 Release", "snippet": "Free-threaded mode and JIT"}]},
+    ),
+    _make_sample(
         "Open Notepad on Windows",
         "Opening Notepad on your Windows PC right now, Boss.",
         {"name": "windows_automation", "arguments": {"action": "launch_app", "target": "notepad"}},

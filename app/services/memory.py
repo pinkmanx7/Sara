@@ -334,6 +334,60 @@ class MemoryService:
             self.invalidate_index()
         return deleted
 
+    def search_past_conversations(
+        self,
+        query: str,
+        project_id: int | None = None,
+        limit: int = 6,
+    ) -> list[dict[str, Any]]:
+        """Capability #8: Search previous conversation messages and linked projects."""
+        q = (query or "").strip()
+        tokens = [tok.lower() for tok in re.findall(r"[A-Za-z0-9_\u0B80-\u0BFF]{2,}", q)]
+        with self.db.connect() as conn:
+            sql = """
+                SELECT m.id, m.conversation_id, c.title AS conversation_title,
+                       c.project_id, p.name AS project_name,
+                       m.role, m.content, m.created_at
+                FROM messages m
+                JOIN conversations c ON c.id = m.conversation_id
+                LEFT JOIN projects p ON p.id = c.project_id
+                WHERE 1=1
+            """
+            params: list[Any] = []
+            if project_id is not None:
+                sql += " AND (c.project_id = ? OR c.project_id IS NULL)"
+                params.append(project_id)
+            sql += " ORDER BY m.id DESC LIMIT 200"
+            rows = conn.execute(sql, params).fetchall()
+
+        scored: list[tuple[float, dict[str, Any]]] = []
+        for r in rows:
+            txt = str(r["content"] or "")
+            low = txt.lower()
+            if not tokens:
+                score = 1.0
+            else:
+                hits = sum(1 for tok in tokens if tok in low)
+                if hits == 0:
+                    continue
+                score = float(hits) / float(len(tokens))
+            scored.append(
+                (
+                    score,
+                    {
+                        "conversation_id": r["conversation_id"],
+                        "conversation_title": r["conversation_title"],
+                        "project_name": r["project_name"],
+                        "role": r["role"],
+                        "content": txt[:260],
+                        "created_at": r["created_at"],
+                        "score": round(score, 3),
+                    },
+                )
+            )
+        scored.sort(key=lambda pair: pair[0], reverse=True)
+        return [item for _, item in scored[:limit]]
+
     def auto_extract_from_turn(self, user_text: str, project_id: int | None = None) -> list[dict[str, Any]]:
         """Phase 5: Automatically detect and persist durable personal facts/preferences from conversation turns."""
         raw = (user_text or "").strip()

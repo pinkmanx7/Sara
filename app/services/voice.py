@@ -15,9 +15,13 @@ from typing import Any
 from app.config import BASE_DIR
 
 VOICE_MODELS_DIR = BASE_DIR / "models" / "voice"
+KOKORO_MODELS_DIR = BASE_DIR / "models" / "kokoro"
+_TAMIL_RE = re.compile(r"[\u0B80-\u0BFF]")
 
 _whisper_lock = threading.Lock()
 _whisper_models: dict[str, Any] = {}
+_kokoro_lock = threading.Lock()
+_kokoro_instance: Any = None
 _wake_suppress_until: float = 0.0
 _wake_suppress_lock = threading.Lock()
 
@@ -41,10 +45,18 @@ def is_tts_wake_suppressed() -> bool:
     with _wake_suppress_lock:
         return time.monotonic() < _wake_suppress_until
 
+
+def clear_tts_wake_suppression() -> None:
+    """Immediately release TTS wake suppression when Boss interrupts SARA speaking."""
+    global _wake_suppress_until
+    with _wake_suppress_lock:
+        _wake_suppress_until = 0.0
+
 VOICE_PRESETS: dict[str, dict[str, Any]] = {
     "bold_high": {"label": "SARA Bold High-Pitch", "voice_name": "en_US-kristin-medium", "pitch": 5, "rate": 2, "engine": "piper"},
+    "kokoro_hd": {"label": "Kokoro HD Natural Neural", "voice_name": "af_bella", "pitch": 1, "rate": 1, "engine": "kokoro"},
     "alexa_crisp": {"label": "Alexa-Style Crisp", "voice_name": "en_US-kristin-medium", "pitch": 3, "rate": 1, "engine": "piper"},
-    "jarvis_calm": {"label": "Hey JARVIS Calm Male", "voice_name": "en_US-hfc_male-medium", "pitch": -3, "rate": -1, "engine": "piper"},
+    "jarvis_calm": {"label": "Calm Male Voice", "voice_name": "en_US-hfc_male-medium", "pitch": -3, "rate": -1, "engine": "piper"},
 }
 
 _piper_lock = threading.Lock()
@@ -85,8 +97,18 @@ def list_piper_models() -> list[dict[str, str]]:
 
 
 def list_available_voices() -> list[dict[str, str]]:
-    """List local Piper neural voices and installed Windows SAPI voices."""
-    voices = list_piper_models()
+    """List local Kokoro HD neural, Piper neural, Tamil Piper, and Windows SAPI voices."""
+    voices: list[dict[str, str]] = []
+    if (KOKORO_MODELS_DIR / "kokoro-v1.0.int8.onnx").exists() and (KOKORO_MODELS_DIR / "voices-v1.0.bin").exists():
+        for k_name, k_gender in (
+            ("af_bella", "Female (Kokoro HD)"),
+            ("af_heart", "Female (Kokoro Warm)"),
+            ("af_nova", "Female (Kokoro Crisp)"),
+            ("am_adam", "Male (Kokoro HD)"),
+            ("am_michael", "Male (Kokoro Calm)"),
+        ):
+            voices.append({"name": k_name, "engine": "kokoro", "gender": k_gender, "age": "Neural HD"})
+    voices.extend(list_piper_models())
     try:
         import pythoncom
         import win32com.client
@@ -157,14 +179,19 @@ def transcribe_audio_with_meta(
         audio_np = _decode_audio_to_16k_mono(tmp_path)
         if audio_np.size == 0:
             return {"text": "", "language": "en"}
-        whisper_lang = None if lang_arg in ("", "auto", "multi", "multilingual") else lang_arg.split("-")[0]
+        whisper_lang = None if lang_arg in ("", "auto", "multi", "multilingual", "en-ta") else lang_arg.split("-")[0]
+        prompt = (
+            "வணக்கம் சாரா, தமிழ், Hey Sara, open notepad, calculator, local files"
+            if use_multi
+            else "Hey Sara, Sara, open notepad, calculator, local files, workspace, mute volume, open projects, USD, INR, system status"
+        )
         segments, info = model.transcribe(
             audio_np,
             beam_size=2,
             vad_filter=True,
             vad_parameters={"min_silence_duration_ms": 400},
             language=whisper_lang,
-            initial_prompt="Hey Sara, Sara, open notepad, calculator, local files, workspace, mute volume, open projects, USD, INR, system status",
+            initial_prompt=prompt,
         )
         text = " ".join(seg.text.strip() for seg in segments if seg.text.strip()).strip()
         detected = getattr(info, "language", None) or (whisper_lang or "en")
@@ -313,6 +340,44 @@ def _synthesize_sapi_wav(text: str, voice_name: str, pitch: int, rate: int) -> b
             pass
 
 
+def _get_kokoro() -> Any | None:
+    global _kokoro_instance
+    onnx_p = KOKORO_MODELS_DIR / "kokoro-v1.0.int8.onnx"
+    voices_p = KOKORO_MODELS_DIR / "voices-v1.0.bin"
+    if not onnx_p.exists() or not voices_p.exists():
+        return None
+    if _kokoro_instance is not None:
+        return _kokoro_instance
+    with _kokoro_lock:
+        if _kokoro_instance is None:
+            from kokoro_onnx import Kokoro
+
+            _kokoro_instance = Kokoro(str(onnx_p), str(voices_p))
+    return _kokoro_instance
+
+
+def _synthesize_kokoro_wav(text: str, voice_name: str | None, pitch: int, rate: int) -> bytes | None:
+    kokoro = _get_kokoro()
+    if kokoro is None:
+        return None
+    import numpy as np
+
+    chosen = (voice_name or "af_bella").strip()
+    if chosen.startswith("en_US-") or "medium" in chosen:
+        chosen = "af_bella"
+    speed = max(0.75, min(1.45, 1.0 + (int(rate) * 0.05)))
+    samples, sr = kokoro.create(text, voice=chosen, speed=speed, lang="en-us")
+    pcm = (np.clip(samples, -1.0, 1.0) * 32767.0).astype(np.int16).tobytes()
+    shaped, out_rate = _apply_pitch_and_bold_dsp(pcm, int(sr), pitch=pitch)
+    out_buf = io.BytesIO()
+    with wave.open(out_buf, "wb") as w_out:
+        w_out.setnchannels(1)
+        w_out.setsampwidth(2)
+        w_out.setframerate(out_rate)
+        w_out.writeframes(shaped)
+    return out_buf.getvalue()
+
+
 def synthesize_character_speech(
     text: str,
     voice_name: str = "en_US-kristin-medium",
@@ -320,15 +385,27 @@ def synthesize_character_speech(
     rate: int = 2,
     engine: str = "piper",
 ) -> bytes:
-    """Synthesize a bold, high-pitch, energetic SARA character voice WAV buffer (Piper neural or SAPI)."""
+    """Synthesize a crisp English or Tamil voice WAV locally (Kokoro HD, Piper Neural, Tamil Piper, or SAPI)."""
     spoken = clean_speech_text(text)
     if not spoken:
         return b""
 
-    if engine == "piper":
+    # Capability #2: Auto-route Tamil script cleanly to local native Tamil Piper model
+    if _TAMIL_RE.search(spoken):
+        wav_ta = _synthesize_piper_wav(spoken, "ta_IN-google-medium", pitch=0, rate=rate)
+        if wav_ta:
+            mark_tts_active(max(2.0, len(wav_ta) / 44100.0))
+            return wav_ta
+
+    if engine == "kokoro":
+        wav_k = _synthesize_kokoro_wav(spoken, voice_name=voice_name, pitch=pitch, rate=rate)
+        if wav_k:
+            mark_tts_active(max(2.0, len(wav_k) / 44100.0))
+            return wav_k
+
+    if engine in ("piper", "kokoro"):
         wav_bytes = _synthesize_piper_wav(spoken, voice_name, pitch=pitch, rate=rate)
         if wav_bytes:
-            # Estimate spoken duration from byte length (~44k bytes/sec at 22kHz 16-bit mono)
             mark_tts_active(max(2.0, len(wav_bytes) / 44100.0))
             return wav_bytes
 

@@ -444,11 +444,12 @@ globalThis.tailwind.config = {
             <div id="chatCmdDrawer" class="hidden p-2.5 rounded bg-dark-surface-container-lowest border border-dark-primary/60 flex flex-wrap gap-1.5">
               <span class="w-full font-mono text-[11px] text-dark-primary uppercase tracking-wider mb-0.5">Local Alexa Automation Commands (PC-Only Sandbox)</span>
               <button type="button" class="cmd-drawer-btn px-2.5 py-1 rounded bg-dark-surface-container border border-dark-outline-variant text-xs hover:border-dark-primary" data-prompt="list local files in workspace">📂 Workspace Files</button>
-              <button type="button" class="cmd-drawer-btn px-2.5 py-1 rounded bg-dark-surface-container border border-dark-outline-variant text-xs hover:border-dark-primary" data-prompt="list local files in desktop">🖥 Desktop Files</button>
+              <button type="button" class="cmd-drawer-btn px-2.5 py-1 rounded bg-dark-surface-container border border-dark-outline-variant text-xs hover:border-dark-primary" data-prompt="read my notifications">🔔 Notifications</button>
+              <button type="button" class="cmd-drawer-btn px-2.5 py-1 rounded bg-dark-surface-container border border-dark-outline-variant text-xs hover:border-dark-primary" data-prompt="ask code agent review project status">🤖 Delegate Agent</button>
+              <button type="button" class="cmd-drawer-btn px-2.5 py-1 rounded bg-dark-surface-container border border-dark-outline-variant text-xs hover:border-dark-primary" data-prompt="what did we talk about in previous conversations">🧠 Recall Memory</button>
+              <button type="button" class="cmd-drawer-btn px-2.5 py-1 rounded bg-dark-surface-container border border-dark-outline-variant text-xs hover:border-dark-primary" data-prompt="search internet latest AI news">🌐 Web Search</button>
               <button type="button" class="cmd-drawer-btn px-2.5 py-1 rounded bg-dark-surface-container border border-dark-outline-variant text-xs hover:border-dark-primary" data-win-app="notepad">📝 Open Notepad</button>
-              <button type="button" class="cmd-drawer-btn px-2.5 py-1 rounded bg-dark-surface-container border border-dark-outline-variant text-xs hover:border-dark-primary" data-win-app="calc">🧮 Calculator</button>
               <button type="button" class="cmd-drawer-btn px-2.5 py-1 rounded bg-dark-surface-container border border-dark-outline-variant text-xs hover:border-dark-primary" data-routine="work_mode">⚡ Work Routine</button>
-              <button type="button" class="cmd-drawer-btn px-2.5 py-1 rounded bg-dark-surface-container border border-dark-outline-variant text-xs hover:border-dark-primary" data-routine="focus_mode">🎯 Focus Routine</button>
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
@@ -568,7 +569,8 @@ globalThis.tailwind.config = {
           <label class="flex flex-col gap-1 text-xs text-dark-on-surface-variant">
             <span>Voice Engine</span>
             <select id="settingVoiceEngine" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant p-2 text-dark-on-surface">
-              <option value="piper">Local Neural Voice (Piper AI + High-Pitch DSP)</option>
+              <option value="kokoro">Kokoro HD Neural Voice (Local Instant AI)</option>
+              <option value="piper">Local Neural Voice (Piper AI + Tamil + High-Pitch DSP)</option>
               <option value="sapi">Windows SAPI Character (WAV)</option>
               <option value="browser">Browser SpeechSynthesis</option>
             </select>
@@ -604,10 +606,11 @@ globalThis.tailwind.config = {
               <span>Multilingual Conversation (Phase 7)</span>
               <select id="voiceLanguageSelect" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant p-2 text-dark-on-surface">
                 <option value="auto" selected>Fast English (Default · 0.4s)</option>
+                <option value="en-ta">English + Tamil (தமிழ்) Bilingual</option>
                 <option value="multi">Multilingual Auto-Detect (All Languages)</option>
                 <option value="en">English (en)</option>
+                <option value="ta">Tamil / தமிழ் (ta)</option>
                 <option value="hi">Hindi (hi)</option>
-                <option value="ta">Tamil (ta)</option>
                 <option value="es">Spanish (es)</option>
                 <option value="fr">French (fr)</option>
                 <option value="de">German (de)</option>
@@ -617,9 +620,10 @@ globalThis.tailwind.config = {
           </div>
           <div class="flex flex-wrap gap-2">
             <button type="submit" class="px-4 py-2 rounded bg-dark-primary-container text-dark-on-primary-container font-headline text-label-lg">Save Voice Settings</button>
-            <button type="button" id="boldVoicePresetBtn" class="px-4 py-2 rounded bg-dark-surface-container-high border border-dark-primary text-dark-primary font-headline text-label-lg">🔥 Bold High-Pitch</button>
+            <button type="button" id="kokoroPresetBtn" class="px-4 py-2 rounded bg-dark-surface-container-high border border-dark-primary text-dark-primary font-headline text-label-lg">💎 Kokoro HD Voice</button>
+            <button type="button" id="boldVoicePresetBtn" class="px-4 py-2 rounded bg-dark-surface-container-high border border-dark-outline-variant font-headline text-label-lg">🔥 Bold High-Pitch</button>
             <button type="button" id="alexaPresetBtn" class="px-4 py-2 rounded bg-dark-surface-container-high border border-dark-outline-variant font-headline text-label-lg">✨ Alexa Crisp</button>
-            <button type="button" id="jarvisPresetBtn" class="px-4 py-2 rounded bg-dark-surface-container-high border border-dark-outline-variant font-headline text-label-lg">🤖 JARVIS Calm</button>
+            <button type="button" id="jarvisPresetBtn" class="px-4 py-2 rounded bg-dark-surface-container-high border border-dark-outline-variant font-headline text-label-lg">🤖 Calm Male</button>
             <button type="button" id="testVoiceBtn" class="px-4 py-2 rounded bg-dark-surface-container-high border border-dark-outline-variant font-headline text-label-lg">▶ Test Voice</button>
           </div>
           <div class="pt-3 border-t border-dark-outline-variant flex flex-col gap-3">

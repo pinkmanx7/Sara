@@ -387,6 +387,16 @@ def set_wake_words(payload: dict[str, Any], request: Request) -> dict[str, Any]:
     }
 
 
+@router.post("/voice/interrupt")
+def interrupt_speaking(request: Request) -> dict[str, Any]:
+    """Capability #4: Immediately interrupt SARA TTS & release wake suppression when user talks."""
+    from app.services.voice import clear_tts_wake_suppression
+
+    clear_tts_wake_suppression()
+    request.app.state.db.log_activity("voice.interrupted", "User interrupted SARA speech playback (barge-in)")
+    return {"interrupted": True}
+
+
 @router.post("/voice/preset")
 def apply_voice_preset(payload: dict[str, str], request: Request) -> dict[str, Any]:
     key = (payload.get("preset") or "bold_high").strip()

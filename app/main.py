@@ -105,6 +105,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
         agent=agent,
         wake_listener=wake_listener,
     )
+    tool_executor.agents_hub = agents_hub
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> Iterator[None]:

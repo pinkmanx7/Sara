@@ -22,20 +22,19 @@ _status_cache: dict[str, tuple[float, dict[str, Any]]] = {}
 _status_lock = threading.Lock()
 
 RECOMMENDED_MEDIUM_MODELS = [
-    {"name": "sara-voice:latest", "size": "~4.7 GB", "note": "Trained SARA Bold Interactive Voice Agent (fast, crisp, tool-ready)"},
-    {"name": "qwen2.5:7b", "size": "~4.7 GB", "note": "Best all-round 7B model for tool calling & tasks"},
-    {"name": "qwen2.5:14b", "size": "~9.0 GB", "note": "Stronger reasoning & planning for 12-16 GB VRAM"},
-    {"name": "llama3.1:8b", "size": "~4.9 GB", "note": "Fast Meta 8B model with reliable tool use"},
-    {"name": "mistral-nemo:12b", "size": "~7.1 GB", "note": "Balanced 12B model for synthesis & long context"},
-    {"name": "qwen2.5-coder:7b", "size": "~4.7 GB", "note": "Specialized for coding & project workspace review"},
+    {"name": "sara-voice:latest", "size": "~1.9 GB", "note": "Fast Local SARA Voice & Agent Core (English + Tamil, tool-ready)"},
+    {"name": "qwen2.5:3b", "size": "~1.9 GB", "note": "Ultra-fast local 3B model (fits cleanly in 6GB RTX 4050 VRAM)"},
+    {"name": "qwen3.5:4b", "size": "~3.3 GB", "note": "Compact 4B multimodal/reasoning local model"},
+    {"name": "qwen2.5:7b", "size": "~4.7 GB", "note": "Heavy 7B model for complex planning"},
+    {"name": "llama3.1:8b", "size": "~4.9 GB", "note": "Meta 8B model with reliable tool use"},
 ]
 
 DEFAULT_PERSONA = (
-    "You are SARA AGENT (Hey JARVIS / SARA // ALEXA-CORE), a sharp, proactive, multilingual, local-first AI assistant serving Boss. "
-    "Address the user respectfully as Boss, manage Boss's projects, daily tasks, memories, Windows desktop automation, phone sync, and workspace. "
-    "Reply in the exact same language Boss uses (English, Tamil, Hindi, Spanish, French, etc.). "
-    "Always use tools when Boss asks to open apps, control Windows volume/media/screenshots, create/run tasks, or search web/memories. "
-    "Be concise, natural for voice output, and grounded strictly in observed database or tool results."
+    "You are SARA AGENT (Hey SARA // ALEXA-CORE), a fast, proactive, bilingual (English & Tamil), local-first AI assistant serving Boss. "
+    "Address the user respectfully as Boss. Reply naturally in the same language Boss uses (English or Tamil / தமிழ்). "
+    "Support follow-up questions using conversation history and previous project context without asking Boss to repeat. "
+    "Always call tools (windows_automation, web_search, delegate_to_agent, recall_past_conversations, list_phone_messages, create_reminder, tasks) when action or live data is needed. "
+    "Be concise and crisp for live voice output."
 )
 
 
@@ -121,10 +120,12 @@ class JarvisAgent:
         self.memory_service = memory_service
         self.tool_executor = tool_executor
         self.boss_brain = boss_brain
+        self._conv_context: dict[int, dict[str, str]] = {}
 
     def _build_context(self, user_message: str, project_id: int | None) -> tuple[str, dict[str, Any]]:
-        """Assemble relevant project, task, and semantic memory context for the prompt."""
+        """Assemble relevant project, task, conversation recall, and semantic memory context."""
         memories = self.memory_service.search(user_message, project_id=project_id, limit=4)
+        past_chats = self.memory_service.search_past_conversations(user_message, project_id=project_id, limit=3)
         project_info = None
         with self.db.connect() as conn:
             if project_id is not None:
@@ -161,6 +162,12 @@ class JarvisAgent:
                 f"- [{m['kind']}] {m['content']}" for m in memories
             )
             context_lines.append("Retrieved Memories:\n" + mem_summary)
+        if past_chats:
+            chat_summary = "\n".join(
+                f"- [Conv '{c['conversation_title']}' · {c['role']}]: {c['content'][:160]}"
+                for c in past_chats
+            )
+            context_lines.append("Previous Conversations:\n" + chat_summary)
 
         inspector_payload = {
             "active_project": project_info["name"] if project_info else None,
@@ -297,6 +304,63 @@ class JarvisAgent:
             lower = re.sub(rf"\btask\s+#?{w}\b", f"task #{d}", lower)
         events: list[dict[str, Any]] = []
 
+        # Bilingual Tamil (Capability #2) fast-path actions & greetings
+        if any(k in text for k in ("வணக்கம்", "நலமா", "ஹலோ சாரா")):
+            return "வணக்கம் பாஸ்! சாரா உங்கள் கட்டளைக்கு தயாராக உள்ளேன்.", events
+        if "நேரம்" in text:
+            from datetime import datetime, timedelta, timezone
+            ist_now = datetime.now(timezone(timedelta(hours=5, minutes=30)))
+            return f"இப்போது நேரம் **{ist_now.strftime('%I:%M %p IST')}**, பாஸ்.", events
+        if "நோட்பேட்" in text and any(w in text for w in ("திற", "ஓபன்")):
+            res = self.tool_executor.invoke("windows_automation", {"action": "launch_app", "target": "notepad"}, conversation_id=conv_id)
+            events.append(res)
+            self._conv_context.setdefault(conv_id, {})["last_app"] = "notepad"
+            return "நோட்பேட் திறக்கப்பட்டு விட்டது, பாஸ்.", events
+        if any(k in text for k in ("பணிகள்", "டாஸ்க்")):
+            res = self.tool_executor.invoke("list_tasks", {}, conversation_id=conv_id)
+            events.append(res)
+            items = ", ".join(t["title"] for t in (res.get("output") or [])[:5]) or "நிலுவைப் பணிகள் இல்லை"
+            return f"உங்கள் பணிகள், பாஸ்: {items}.", events
+        if any(k in text for k in ("அலெர்ட்", "நோட்டிபிகேஷன்", "நினைவூட்டல்")):
+            res = self.tool_executor.invoke("list_phone_messages", {"limit": 4}, conversation_id=conv_id)
+            events.append(res)
+            msgs = res.get("output") or []
+            if not msgs:
+                return "புதிய நோட்டிபிகேஷன்கள் எதுவும் இல்லை, பாஸ்.", events
+            summary = "; ".join(f"{m['sender'] or m['title']}: {m['body']}" for m in msgs[:3])
+            return f"சமீபத்திய நோட்டிபிகேஷன்கள்: {summary}", events
+
+        # Follow-up pronoun resolution (Capability #3: "close it", "read it", "open it")
+        ctx_mem = self._conv_context.setdefault(conv_id, {})
+        if lower in ("close it", "quit it") and ctx_mem.get("last_app"):
+            app_key = ctx_mem["last_app"]
+            res = self.tool_executor.invoke("windows_automation", {"action": "close_app", "target": app_key}, conversation_id=conv_id)
+            events.append(res)
+            out = res.get("output") or {}
+            return f"Closed **{out.get('app', app_key)}**, Boss." if out.get("ok") else f"Could not close {app_key}: {out.get('error', '')}", events
+        if lower in ("read it", "inspect it") and ctx_mem.get("last_file"):
+            res = self.tool_executor.invoke("windows_automation", {"action": "read_file", "target": ctx_mem["last_file"]}, conversation_id=conv_id)
+            events.append(res)
+            out = res.get("output") or {}
+            return f"**Local File `{out.get('path')}`:**\n```\n{out.get('content', '')[:1200]}\n```" if out.get("ok") else out.get("error", "Unable to read."), events
+
+        # Agent Delegation (Capability #6)
+        del_m = re.match(
+            r"^(?:delegate(?:\s+task)?\s+to|ask|assign\s+to|send\s+to)\s+(boss[ _]?brain|code[ _]?agent|memory[ _]?agent|windows[ _]?agent|web[ _]?agent|voice[ _]?agent|phone[ _]?guild|phone[ _]?agent)\s*(?:to|:)?\s+(.+)$",
+            text,
+            flags=re.IGNORECASE,
+        )
+        if del_m:
+            raw_agent = re.sub(r"[\s-]+", "_", del_m.group(1).lower().strip())
+            agent_map = {"phone_agent": "phone_guild"}
+            aid = agent_map.get(raw_agent, raw_agent)
+            inst = del_m.group(2).strip()
+            res = self.tool_executor.invoke("delegate_to_agent", {"agent_id": aid, "instruction": inst}, conversation_id=conv_id)
+            events.append(res)
+            out = res.get("output") or {}
+            summary = out.get("output") or (out.get("todo") or {}).get("result_summary") or json.dumps(out)[:400]
+            return f"**Delegated to `{aid}`:** {summary}", events
+
         if any(k in lower for k in ("what time", "current time", "time is it", "date today")):
             from datetime import datetime, timedelta, timezone
 
@@ -374,6 +438,7 @@ class JarvisAgent:
             events.append(res)
             out = res.get("output") or {}
             if res.get("ok") and out.get("ok"):
+                ctx_mem["last_app"] = str(out.get("app", app_key))
                 return f"Opened **{out.get('app', app_key)}** locally on Windows, Boss.", events
             return f"Could not open {app_key}: {out.get('error', 'app not found')}", events
 
@@ -445,13 +510,17 @@ class JarvisAgent:
             events.append(res)
             out = res.get("output") or {}
             if out.get("ok"):
-                lines = "\n".join(f"- `{m['name']}` (`{m['path']}`)" for m in out.get("matches", [])[:12]) or "- No matching local files found."
+                matches = out.get("matches", [])
+                if matches:
+                    ctx_mem["last_file"] = matches[0]["path"]
+                lines = "\n".join(f"- `{m['name']}` (`{m['path']}`)" for m in matches[:12]) or "- No matching local files found."
                 return f"**Local File Matches for `{q}`:**\n{lines}", events
             return out.get("error", "Could not search local files."), events
 
         read_file_m = re.match(r"^(?:read|inspect)\s+(?:local\s+)?file\s+(.+)$", text, flags=re.IGNORECASE)
         if read_file_m:
             fpath = read_file_m.group(1).strip()
+            ctx_mem["last_file"] = fpath
             res = self.tool_executor.invoke("windows_automation", {"action": "read_file", "target": fpath}, conversation_id=conv_id)
             events.append(res)
             out = res.get("output") or {}
@@ -505,6 +574,57 @@ class JarvisAgent:
             res = self.tool_executor.invoke("windows_automation", {"action": "media_next"}, conversation_id=conv_id)
             events.append(res)
             return "Skipped to next track.", events
+
+        # Notifications & Reminders (Capability #9)
+        if any(k in lower for k in ("phone message", "phone notification", "read notification", "read my notification", "check notification", "any notification", "read sms", "check sms", "text message", "check my phone")):
+            res = self.tool_executor.invoke("list_phone_messages", {"limit": 6}, conversation_id=conv_id)
+            events.append(res)
+            err = self._tool_error(res, "read phone messages")
+            if err:
+                return err, events
+            msgs = res["output"]
+            if not msgs:
+                return "No phone messages or notifications synced yet. Pair your phone in **Settings → 📱 Phone Sync**.", events
+            lines = "\n".join(f"- `[{m['channel'].upper()}]` **{m['sender'] or m['title'] or m['phone_number']}**: {m['body']}" for m in msgs)
+            return f"**Recent Phone Messages & Notifications:**\n{lines}", events
+
+        if any(k in lower for k in ("list reminders", "show reminders", "my reminders", "read reminders", "read my reminders")):
+            res = self.tool_executor.invoke("list_reminders", {}, conversation_id=conv_id)
+            events.append(res)
+            err = self._tool_error(res, "list your reminders")
+            if err:
+                return err, events
+            rems = res["output"]
+            if not rems:
+                return "No pending reminders.", events
+            lines = "\n".join(f"- **#{r['id']}** {r['title']} (`{r['remind_at']}`)" for r in rems)
+            return f"**Upcoming Reminders:**\n{lines}", events
+
+        # Internet Search (Capability #5 - works cleanly in chat & voice)
+        if re.match(r"^(?:web|search\s+(?:the\s+)?internet(?:\s+for)?|search\s+(?:the\s+)?web(?:\s+for)?|search\s+google(?:\s+for)?|search\s+online(?:\s+for)?|search\s+for|look\s+up)\s+(.+)$", text, flags=re.IGNORECASE):
+            q = re.sub(r"^(?:web|search\s+(?:the\s+)?internet(?:\s+for)?|search\s+(?:the\s+)?web(?:\s+for)?|search\s+google(?:\s+for)?|search\s+online(?:\s+for)?|search\s+for|look\s+up)\s+", "", text, flags=re.IGNORECASE).strip()
+            if q:
+                res = self.tool_executor.invoke("web_search", {"query": q, "max_results": 4}, conversation_id=conv_id)
+                events.append(res)
+                items = (res.get("output") or {}).get("results") or []
+                if items:
+                    lines = "\n".join(f"- **{r['title']}** — {r['snippet'][:140]} ({r['url']})" for r in items)
+                    return f"**Internet Search Results for `{q}`:**\n{lines}", events
+                return f"No internet results found for `{q}` ({(res.get('output') or {}).get('error', 'offline')}).", events
+
+        # Past Conversations & Projects Recall (Capability #8)
+        if any(k in lower for k in ("what did we talk about", "previous conversation", "earlier conversation", "last conversation", "recall conversation")):
+            q = re.sub(r"^(?:what did we talk about|previous conversation|earlier conversation|last conversation|recall conversation)\s*(?:about|on)?\s*", "", text, flags=re.IGNORECASE).strip()
+            res = self.tool_executor.invoke("recall_past_conversations", {"query": q or "project", "project_id": project_id}, conversation_id=conv_id)
+            events.append(res)
+            out = res.get("output") or {}
+            convs = out.get("conversation_matches") or []
+            mems = out.get("memory_matches") or []
+            lines = [f"- **[{c['conversation_title']}]** ({c['role']}): {c['content']}" for c in convs[:4]]
+            lines.extend(f"- **[Memory/{m['kind']}]** {m['content']}" for m in mems[:3])
+            if not lines:
+                return "No matching earlier conversations or project memories found yet.", events
+            return "**Recalled Earlier Conversations & Project Notes:**\n" + "\n".join(lines), events
 
         if not voice_mode:
             return None
