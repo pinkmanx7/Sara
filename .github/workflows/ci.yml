@@ -1,0 +1,23 @@
+# Drop this file into <repo>/.github/workflows/ci.yml
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    uses: pinkmanx7/ci-workflows/.github/workflows/reusable-ci.yml@v1
+    with:
+      # working_directory: android-app   # for monorepos
+      node_version: '20'
+      python_version: '3.12'
