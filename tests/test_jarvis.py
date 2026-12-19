@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -218,6 +219,7 @@ class JarvisTestSuite(unittest.TestCase):
         del_res = self.client.delete(f"/api/sections/{sec['id']}")
         self.assertEqual(del_res.status_code, 200)
 
+    @unittest.skipUnless(sys.platform == "win32", "TTS synthesis uses Windows SAPI; no engine on Linux CI")
     def test_male_character_voice_tts(self) -> None:
         voices_res = self.client.get("/api/voice/voices")
         self.assertEqual(voices_res.status_code, 200)
