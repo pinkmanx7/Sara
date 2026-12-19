@@ -424,7 +424,7 @@ OLLAMA_TOOLS_SCHEMA: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "windows_automation",
-            "description": "Strictly local-only Alexa automation: open whitelisted local apps (sara, notepad, calc, explorer, terminal, vscode, chrome, edge), access ONLY local files/folders (list_files, search_files, read_file, open_file inside workspace/Desktop/Documents/Downloads), run Alexa routines (work_mode, focus_mode, chill_mode, morning_routine), control volume, media, screenshot, or clipboard.",
+            "description": "Local-only Windows & app automation: open or close ANY installed app (launch_app, close_app, list_apps), control windows/typing/shortcuts (window_control, type_text, hotkey), run safe local system commands & diagnostics (run_command, system_info), access local files (list_files, search_files, read_file, open_file), run routines, volume, media, screenshot, clipboard.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -432,6 +432,13 @@ OLLAMA_TOOLS_SCHEMA: list[dict[str, Any]] = [
                         "type": "string",
                         "enum": [
                             "launch_app",
+                            "close_app",
+                            "list_apps",
+                            "window_control",
+                            "type_text",
+                            "hotkey",
+                            "system_info",
+                            "run_command",
                             "list_files",
                             "search_files",
                             "read_file",

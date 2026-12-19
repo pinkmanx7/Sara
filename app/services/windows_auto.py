@@ -1,7 +1,8 @@
-"""Phase 6 & Local Alexa Environment: Strictly Local-Only App, File, Volume, Media, Screenshot & Routine Automation."""
+"""Phase 6 & Local Alexa Environment: Universal Local App Launcher, System Control, File Sandbox & Routines."""
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -19,6 +20,7 @@ ALLOWED_WIN_APPS: dict[str, list[str]] = {
     "calculator": ["calc.exe"],
     "calc": ["calc.exe"],
     "explorer": ["explorer.exe"],
+    "file explorer": ["explorer.exe"],
     "paint": ["mspaint.exe"],
     "cmd": ["cmd.exe"],
     "powershell": ["powershell.exe"],
@@ -26,14 +28,69 @@ ALLOWED_WIN_APPS: dict[str, list[str]] = {
     "edge": ["msedge.exe"],
     "browser": ["msedge.exe"],
     "chrome": ["chrome.exe"],
+    "brave": ["brave.exe"],
     "vscode": ["code"],
     "code": ["code"],
     "taskmgr": ["taskmgr.exe"],
+    "task manager": ["taskmgr.exe"],
+    "snip": ["snippingtool.exe"],
+    "snipping tool": ["snippingtool.exe"],
+    "control panel": ["control.exe"],
+    "settings": ["ms-settings:"],
+    "windows settings": ["ms-settings:"],
+    "store": ["ms-windows-store:"],
+    "microsoft store": ["ms-windows-store:"],
+    "word": ["winword.exe"],
+    "excel": ["excel.exe"],
+    "powerpoint": ["powerpnt.exe"],
 }
 
 _BLOCKED_FILE_EXTS = {".exe", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".jse", ".wsf", ".msi", ".scr", ".com", ".reg", ".dll"}
 _READABLE_TEXT_EXTS = {".txt", ".md", ".py", ".json", ".yaml", ".yml", ".toml", ".csv", ".log", ".html", ".css", ".js", ".mjs", ".xml", ".ini"}
 _REMOTE_SCHEME_RE = re.compile(r"^(?:https?|ftp|ftps|smb|sftp|ssh|file|ldap|mailto)://|^\\\\", re.IGNORECASE)
+_PROTECTED_PROCESSES = {
+    "csrss", "lsass", "wininit", "winlogon", "services", "smss", "svchost",
+    "explorer", "dwm", "system", "registry", "python", "pythonw", "uvicorn",
+}
+_DESTRUCTIVE_CMD_RE = re.compile(
+    r"(?:(?:^|[;&|\s])format(?:\.com|\.exe)?\s+[a-z]:|\bdiskpart\b|\bbcdedit\b|\bcipher\s+/w|\bshutdown\b|\brestart-computer\b|"
+    r"\bstop-computer\b|\breg\s+delete\b|\bdel\s+/[sqf]|\brmdir\s+/[sq]|\brm\s+-rf|"
+    r"\bremove-item\b.*-recurse|\biex\b|\binvoke-expression\b|-encodedcommand|"
+    r"\binvoke-webrequest\b|\bcurl\b|\bwget\b|\bnet\s+user\b)",
+    re.IGNORECASE,
+)
+
+_START_APPS_CACHE: dict[str, dict[str, str]] = {}
+
+
+def discover_installed_apps(refresh: bool = False) -> dict[str, dict[str, str]]:
+    """Discover installed Start Menu / UWP / Desktop apps locally on Windows via Get-StartApps."""
+    global _START_APPS_CACHE
+    if _START_APPS_CACHE and not refresh:
+        return dict(_START_APPS_CACHE)
+    if sys.platform != "win32":
+        return {}
+
+    discovered: dict[str, dict[str, str]] = {}
+    try:
+        out = subprocess.check_output(
+            ["powershell", "-NoProfile", "-Command", "Get-StartApps | Select-Object Name, AppID | ConvertTo-Json -Compress"],
+            text=True,
+            timeout=6,
+        ).strip()
+        raw = json.loads(out) if out else []
+        if isinstance(raw, dict):
+            raw = [raw]
+        for entry in raw:
+            name = str(entry.get("Name") or "").strip()
+            app_id = str(entry.get("AppID") or "").strip()
+            if name and app_id:
+                discovered[name.lower()] = {"name": name, "app_id": app_id}
+    except Exception:
+        pass
+
+    _START_APPS_CACHE = discovered
+    return dict(_START_APPS_CACHE)
 
 
 def _get_local_safe_roots() -> list[Path]:
@@ -177,7 +234,7 @@ def open_local_file(target: str) -> dict[str, Any]:
     if not fpath.exists():
         return {"ok": False, "action": "open_file", "error": f"Local path not found: {fpath}"}
     if fpath.is_file() and fpath.suffix.lower() in _BLOCKED_FILE_EXTS:
-        return {"ok": False, "action": "open_file", "error": f"Blocked: Executable/script '{fpath.name}' cannot be launched as a file. Use whitelisted launch_app instead."}
+        return {"ok": False, "action": "open_file", "error": f"Blocked: Executable/script '{fpath.name}' cannot be launched as a file. Use launch_app instead."}
     if sys.platform != "win32":
         return {"ok": True, "action": "open_file", "path": str(fpath), "simulated": True}
 
@@ -216,48 +273,311 @@ def run_alexa_routine(routine_name: str) -> dict[str, Any]:
     return {"ok": True, "action": "routine", "routine": name, "steps": steps}
 
 
-def launch_windows_app(app_name: str) -> dict[str, Any]:
-    """Launch a safe whitelisted local Windows application by friendly name."""
-    key = app_name.strip().lower()
-    if key == "sara":
-        from app.services.wake_word import open_sara_app
-
-        res = open_sara_app(f"http://127.0.0.1:{settings.port}", fullscreen=True)
-        return {"ok": bool(res.get("launched", True)), "action": "launch_app", "app": "sara", **res}
-
-    if key not in ALLOWED_WIN_APPS:
-        return {
-            "ok": False,
-            "error": f"App '{app_name}' is not in the local Windows automation allowlist ({', '.join(sorted(ALLOWED_WIN_APPS))}).",
-        }
-    if sys.platform != "win32":
-        return {"ok": False, "error": "Windows automation requires Win32."}
-
-    cmd = list(ALLOWED_WIN_APPS[key])
-    exe = cmd[0]
-    if exe == "msedge":
+def _find_binary(exe_name: str) -> str | None:
+    if exe_name == "msedge" or exe_name == "msedge.exe":
         for cand in (
             shutil.which("msedge"),
             r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
             r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
         ):
             if cand and Path(cand).exists():
-                cmd[0] = cand
-                break
-    elif exe == "chrome.exe":
+                return cand
+    elif exe_name == "chrome.exe":
         for cand in (
             shutil.which("chrome"),
             r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+            r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
         ):
             if cand and Path(cand).exists():
-                cmd[0] = cand
+                return cand
+    elif exe_name == "brave.exe":
+        for cand in (
+            shutil.which("brave"),
+            r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
+        ):
+            if cand and Path(cand).exists():
+                return cand
+    return shutil.which(exe_name) or shutil.which(exe_name.replace(".exe", ""))
+
+
+def launch_windows_app(app_name: str) -> dict[str, Any]:
+    """Launch ANY known local Windows app, Start Menu UWP app, or System utility."""
+    key = re.sub(r"\s+", " ", (app_name or "").strip().lower())
+    if not key:
+        return {"ok": False, "action": "launch_app", "error": "Application name is required."}
+    if key in ("sara", "sara agent", "sara app"):
+        from app.services.wake_word import open_sara_app
+
+        res = open_sara_app(f"http://127.0.0.1:{settings.port}", fullscreen=True)
+        return {"ok": bool(res.get("launched", True)), "action": "launch_app", "app": "sara", **res}
+
+    if sys.platform != "win32":
+        return {"ok": False, "error": "Windows automation requires Win32."}
+
+    if key in ALLOWED_WIN_APPS:
+        cmd = list(ALLOWED_WIN_APPS[key])
+        if cmd[0].startswith("ms-"):
+            os.startfile(cmd[0])  # type: ignore[attr-defined]
+            return {"ok": True, "action": "launch_app", "app": key, "uri": cmd[0]}
+        resolved = _find_binary(cmd[0])
+        if resolved:
+            cmd[0] = resolved
+        try:
+            subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return {"ok": True, "action": "launch_app", "app": key, "command": cmd[0]}
+        except Exception as exc:
+            return {"ok": False, "action": "launch_app", "app": key, "error": str(exc)}
+
+    # Dynamic lookup across all installed Windows Start Menu / Store / Desktop apps
+    installed = discover_installed_apps()
+    match_entry = installed.get(key)
+    if match_entry is None:
+        # Prefix match first, then substring match
+        for cand_k, entry in installed.items():
+            if cand_k.startswith(key):
+                match_entry = entry
                 break
+        if match_entry is None:
+            for cand_k, entry in installed.items():
+                if key in cand_k:
+                    match_entry = entry
+                    break
+
+    if match_entry is not None:
+        app_id = match_entry["app_id"]
+        subprocess.Popen(
+            ["explorer.exe", f"shell:AppsFolder\\{app_id}"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        return {
+            "ok": True,
+            "action": "launch_app",
+            "app": match_entry["name"],
+            "app_id": app_id,
+            "source": "windows_start_apps",
+        }
+
+    # Final safe PATH check for clean single binary names (no shell injection characters)
+    if re.fullmatch(r"[a-z0-9._-]+", key):
+        bin_hit = shutil.which(key) or shutil.which(f"{key}.exe")
+        if bin_hit:
+            subprocess.Popen([bin_hit], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return {"ok": True, "action": "launch_app", "app": key, "command": bin_hit}
+
+    return {
+        "ok": False,
+        "action": "launch_app",
+        "error": f"App '{app_name}' was not found on this PC. Try 'list installed apps' to see available apps.",
+    }
+
+
+def close_windows_app(app_name: str) -> dict[str, Any]:
+    """Safely close a user-space GUI application without touching OS critical processes."""
+    key = re.sub(r"\s+", " ", (app_name or "").strip().lower()).removesuffix(".exe")
+    if not key:
+        return {"ok": False, "action": "close_app", "error": "Application name is required."}
+    alias = {
+        "calculator": "CalculatorApp",
+        "calc": "CalculatorApp",
+        "edge": "msedge",
+        "chrome": "chrome",
+        "brave": "brave",
+        "paint": "mspaint",
+        "vscode": "Code",
+        "code": "Code",
+    }
+    proc = alias.get(key, key)
+    if proc.lower() in _PROTECTED_PROCESSES or key in _PROTECTED_PROCESSES:
+        return {"ok": False, "action": "close_app", "error": f"Blocked: Protected system process '{app_name}' cannot be closed."}
+    if sys.platform != "win32":
+        return {"ok": False, "error": "Requires Win32."}
+
+    res = subprocess.run(
+        ["taskkill", "/IM", f"{proc}.exe", "/T"],
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+    if res.returncode == 0:
+        return {"ok": True, "action": "close_app", "app": proc}
+    return {"ok": False, "action": "close_app", "app": proc, "error": (res.stderr or res.stdout or "Process not running").strip()}
+
+
+def window_control(action: str) -> dict[str, Any]:
+    """Control active desktop window (maximize, minimize, restore, snap_left, snap_right, switch_window, fullscreen, close_window, show_desktop)."""
+    if sys.platform != "win32":
+        return {"ok": False, "error": "Window control requires Win32."}
+    act = re.sub(r"[\s-]+", "_", (action or "").strip().lower())
+    try:
+        import pyautogui
+
+        mapping = {
+            "maximize": ("win", "up"),
+            "minimize": ("win", "down"),
+            "restore": ("win", "down"),
+            "snap_left": ("win", "left"),
+            "snap_right": ("win", "right"),
+            "switch_window": ("alt", "tab"),
+            "close_window": ("alt", "f4"),
+            "show_desktop": ("win", "d"),
+        }
+        if act == "fullscreen":
+            pyautogui.press("f11")
+            return {"ok": True, "action": "window_control", "control": act}
+        combo = mapping.get(act)
+        if not combo:
+            return {"ok": False, "action": "window_control", "error": f"Unknown window control: {action}"}
+        pyautogui.hotkey(*combo)
+        return {"ok": True, "action": "window_control", "control": act}
+    except Exception as exc:
+        return {"ok": False, "action": "window_control", "error": str(exc)}
+
+
+def type_in_app(text: str, press_enter: bool = False) -> dict[str, Any]:
+    """Type text safely into the currently focused desktop application."""
+    if sys.platform != "win32":
+        return {"ok": False, "error": "Typing requires Win32."}
+    if not text:
+        return {"ok": False, "action": "type_text", "error": "Text is required."}
+    try:
+        import pyautogui
+        import pyperclip
+
+        # Clipboard-paste preserves Unicode & punctuation faster/cleaner than key-by-key typing
+        pyperclip.copy(text)
+        pyautogui.hotkey("ctrl", "v")
+        if press_enter:
+            pyautogui.press("enter")
+        return {"ok": True, "action": "type_text", "length": len(text)}
+    except Exception as exc:
+        return {"ok": False, "action": "type_text", "error": str(exc)}
+
+
+def send_hotkey(keys: str) -> dict[str, Any]:
+    """Trigger a safe desktop keyboard shortcut (copy, paste, save, undo, select_all, new_tab)."""
+    if sys.platform != "win32":
+        return {"ok": False, "error": "Hotkey requires Win32."}
+    presets = {
+        "copy": ("ctrl", "c"),
+        "paste": ("ctrl", "v"),
+        "cut": ("ctrl", "x"),
+        "save": ("ctrl", "s"),
+        "undo": ("ctrl", "z"),
+        "select_all": ("ctrl", "a"),
+        "new_tab": ("ctrl", "t"),
+        "close_tab": ("ctrl", "w"),
+        "find": ("ctrl", "f"),
+    }
+    key = re.sub(r"[\s-]+", "_", (keys or "").strip().lower())
+    combo = presets.get(key)
+    if not combo:
+        return {"ok": False, "action": "hotkey", "error": f"Shortcut '{keys}' not in safe presets ({', '.join(sorted(presets))})."}
+    try:
+        import pyautogui
+        pyautogui.hotkey(*combo)
+        return {"ok": True, "action": "hotkey", "shortcut": key}
+    except Exception as exc:
+        return {"ok": False, "action": "hotkey", "error": str(exc)}
+
+
+def get_system_info(topic: str = "summary") -> dict[str, Any]:
+    """Read real local hardware/OS diagnostics (battery, wifi/network, processes, disk, apps)."""
+    import psutil
+
+    t = re.sub(r"[\s-]+", "_", (topic or "summary").strip().lower())
+    if t in ("apps", "installed_apps"):
+        apps = sorted(v["name"] for v in discover_installed_apps().values())
+        return {"ok": True, "action": "system_info", "topic": "installed_apps", "count": len(apps), "apps": apps[:40]}
+
+    if t in ("battery", "power"):
+        bat = psutil.sensors_battery()
+        return {
+            "ok": True,
+            "action": "system_info",
+            "topic": "battery",
+            "percent": round(bat.percent, 1) if bat else None,
+            "plugged_in": bool(bat.power_plugged) if bat else None,
+        }
+
+    if t in ("processes", "running", "top_processes"):
+        procs = []
+        for p in psutil.process_iter(["pid", "name", "memory_percent"]):
+            try:
+                info = p.info
+                procs.append({"name": info["name"], "pid": info["pid"], "mem_pct": round(info.get("memory_percent") or 0.0, 2)})
+            except Exception:
+                pass
+        procs.sort(key=lambda x: x["mem_pct"], reverse=True)
+        return {"ok": True, "action": "system_info", "topic": "processes", "top": procs[:12]}
+
+    if t in ("wifi", "network", "net"):
+        ssid = ""
+        if sys.platform == "win32":
+            try:
+                out = subprocess.check_output(["netsh", "wlan", "show", "interfaces"], text=True, timeout=4)
+                m = re.search(r"^\s*SSID\s*:\s*(.+)$", out, flags=re.MULTILINE)
+                if m:
+                    ssid = m.group(1).strip()
+            except Exception:
+                pass
+        addrs = []
+        for iface, items in psutil.net_if_addrs().items():
+            for it in items:
+                if getattr(it.family, "name", "") == "AF_INET" and not it.address.startswith("127."):
+                    addrs.append({"iface": iface, "ip": it.address})
+        return {"ok": True, "action": "system_info", "topic": "network", "wifi_ssid": ssid, "addresses": addrs[:8]}
+
+    vm = psutil.virtual_memory()
+    disk = psutil.disk_usage(str(BASE_DIR))
+    bat = psutil.sensors_battery()
+    return {
+        "ok": True,
+        "action": "system_info",
+        "topic": "summary",
+        "cpu_percent": psutil.cpu_percent(interval=0.1),
+        "ram_used_gb": round(vm.used / (1024**3), 2),
+        "ram_total_gb": round(vm.total / (1024**3), 2),
+        "disk_free_gb": round(disk.free / (1024**3), 2),
+        "battery_percent": round(bat.percent, 1) if bat else None,
+        "plugged_in": bool(bat.power_plugged) if bat else None,
+    }
+
+
+def run_safe_system_command(command: str) -> dict[str, Any]:
+    """Run a local PowerShell/system diagnostic command safely inside workspace (blocks destructive/network payloads)."""
+    cmd = (command or "").strip()
+    if not cmd:
+        return {"ok": False, "action": "run_command", "error": "Command is required."}
+    if _DESTRUCTIVE_CMD_RE.search(cmd) or _REMOTE_SCHEME_RE.search(cmd):
+        return {
+            "ok": False,
+            "action": "run_command",
+            "error": "Blocked: Destructive OS/registry/disk/remote-download commands are prohibited by SARA Local Shield.",
+        }
+    if sys.platform != "win32":
+        return {"ok": False, "error": "Local Windows command runner requires Win32."}
 
     try:
-        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        return {"ok": True, "action": "launch_app", "app": key, "command": cmd[0]}
+        proc = subprocess.run(
+            ["powershell", "-NoProfile", "-Command", cmd],
+            cwd=str(BASE_DIR),
+            capture_output=True,
+            text=True,
+            timeout=8,
+        )
+        out = (proc.stdout or proc.stderr or "").strip()
+        return {
+            "ok": proc.returncode == 0,
+            "action": "run_command",
+            "command": cmd,
+            "exit_code": proc.returncode,
+            "output": out[:2000],
+        }
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "action": "run_command", "command": cmd, "error": "Command timed out after 8s."}
     except Exception as exc:
-        return {"ok": False, "action": "launch_app", "app": key, "error": str(exc)}
+        return {"ok": False, "action": "run_command", "command": cmd, "error": str(exc)}
 
 
 def control_volume(action: str, level: int | None = None) -> dict[str, Any]:
@@ -371,11 +691,25 @@ def run_windows_automation(
     value: int | None = None,
     query: str = "",
 ) -> dict[str, Any]:
-    """Unified strictly local-only Alexa automation dispatcher for local apps, files, routines & hardware."""
+    """Unified strictly local-only Alexa automation dispatcher for all installed apps, windows, files, commands & hardware."""
     act = action.strip().lower()
     resolved_target = (target or query or "").strip()
     if act in ("launch", "launch_app", "open", "open_app"):
         return launch_windows_app(resolved_target)
+    if act in ("close", "close_app", "quit_app"):
+        return close_windows_app(resolved_target)
+    if act in ("window", "window_control"):
+        return window_control(resolved_target)
+    if act in ("type", "type_text", "type_in_app"):
+        return type_in_app(resolved_target, press_enter=bool(value))
+    if act in ("hotkey", "shortcut"):
+        return send_hotkey(resolved_target)
+    if act in ("list_apps", "installed_apps"):
+        return get_system_info("installed_apps")
+    if act in ("system_info", "diagnostics"):
+        return get_system_info(resolved_target or "summary")
+    if act in ("run_command", "run_ps", "powershell", "exec"):
+        return run_safe_system_command(resolved_target)
     if act in ("volume", "volume_up", "volume_down", "volume_mute", "volume_unmute", "volume_set"):
         sub = resolved_target.lower() if act == "volume" and resolved_target else act.replace("volume_", "")
         return control_volume(sub or "mute", level=value)

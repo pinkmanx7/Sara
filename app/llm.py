@@ -342,15 +342,88 @@ class JarvisAgent:
             events.append(res)
             return "At your service, Boss! SARA AGENT is open in full screen and ready.", events
 
-        # Phase 6: Local-Only Alexa Desktop, File & Routine Automation fast-paths
-        win_open = re.match(r"^(?:open|launch|start)\s+(sara|notepad|calculator|calc|explorer|paint|cmd|powershell|terminal|edge|browser|chrome|vscode|code|taskmgr)\b", lower)
-        if win_open:
-            app_key = win_open.group(1)
+        # Phase 6: Universal Local App Launcher, System Control, File Sandbox & Alexa Routines
+        open_file_m = re.match(r"^open\s+local\s+file\s+(.+)$", text, flags=re.IGNORECASE)
+        if open_file_m:
+            fpath = open_file_m.group(1).strip()
+            res = self.tool_executor.invoke("windows_automation", {"action": "open_file", "target": fpath}, conversation_id=conv_id)
+            events.append(res)
+            out = res.get("output") or {}
+            return out.get("status") or out.get("error") or "Done.", events
+
+        open_and_type = re.match(r"^(?:open|launch|start)\s+([a-z0-9._ -]+?)\s+and\s+type\s+(.+)$", text, flags=re.IGNORECASE)
+        if open_and_type:
+            app_key = open_and_type.group(1).strip()
+            typed_txt = open_and_type.group(2).strip()
+            res1 = self.tool_executor.invoke("windows_automation", {"action": "launch_app", "target": app_key}, conversation_id=conv_id)
+            events.append(res1)
+            time.sleep(0.75)
+            res2 = self.tool_executor.invoke("windows_automation", {"action": "type_text", "target": typed_txt}, conversation_id=conv_id)
+            events.append(res2)
+            out1 = res1.get("output") or {}
+            if out1.get("ok"):
+                return f"Opened **{out1.get('app', app_key)}** and typed your text locally, Boss.", events
+            return f"Could not open {app_key}: {out1.get('error', 'not found')}", events
+
+        win_open = re.match(r"^(?:open|launch|start)\s+(?:the\s+|app\s+)?([a-z0-9._ -]{2,40})$", lower)
+        if win_open and win_open.group(1).strip() not in ("projects", "settings", "sessions", "phone screen"):
+            app_key = win_open.group(1).strip()
             res = self.tool_executor.invoke("windows_automation", {"action": "launch_app", "target": app_key}, conversation_id=conv_id)
             events.append(res)
-            if res.get("ok") and res["output"].get("ok"):
-                return f"Opened **{app_key}** locally on Windows, Boss.", events
-            return f"Could not open {app_key}: {(res.get('output') or {}).get('error', 'error')}", events
+            out = res.get("output") or {}
+            if res.get("ok") and out.get("ok"):
+                return f"Opened **{out.get('app', app_key)}** locally on Windows, Boss.", events
+            return f"Could not open {app_key}: {out.get('error', 'app not found')}", events
+
+        close_m = re.match(r"^(?:close|quit|exit)\s+(?:the\s+|app\s+)?([a-z0-9._ -]{2,40})$", lower)
+        if close_m and close_m.group(1).strip() not in ("window", "tab", "chat"):
+            app_key = close_m.group(1).strip()
+            res = self.tool_executor.invoke("windows_automation", {"action": "close_app", "target": app_key}, conversation_id=conv_id)
+            events.append(res)
+            out = res.get("output") or {}
+            if out.get("ok"):
+                return f"Closed **{out.get('app', app_key)}**, Boss.", events
+            return f"Could not close {app_key}: {out.get('error', 'not running')}", events
+
+        win_ctrl_map = {
+            "maximize window": "maximize", "maximize": "maximize",
+            "minimize window": "minimize", "minimize": "minimize",
+            "snap left": "snap_left", "snap right": "snap_right",
+            "switch window": "switch_window", "show desktop": "show_desktop",
+            "close window": "close_window",
+        }
+        if lower in win_ctrl_map:
+            res = self.tool_executor.invoke("windows_automation", {"action": "window_control", "target": win_ctrl_map[lower]}, conversation_id=conv_id)
+            events.append(res)
+            return f"Window action **{win_ctrl_map[lower]}** executed, Boss.", events
+
+        type_m = re.match(r"^type\s+(.+)$", text, flags=re.IGNORECASE)
+        if type_m:
+            res = self.tool_executor.invoke("windows_automation", {"action": "type_text", "target": type_m.group(1).strip()}, conversation_id=conv_id)
+            events.append(res)
+            return "Typed your text into the active app, Boss.", events
+
+        if any(k in lower for k in ("list installed apps", "show installed apps", "installed apps")):
+            res = self.tool_executor.invoke("windows_automation", {"action": "list_apps"}, conversation_id=conv_id)
+            events.append(res)
+            out = res.get("output") or {}
+            apps_list = ", ".join(out.get("apps", [])[:25])
+            return f"**Installed Windows Apps ({out.get('count', 0)} found):**\n{apps_list}", events
+
+        if any(k in lower for k in ("battery status", "check battery", "wifi status", "check wifi", "running processes")):
+            topic = "battery" if "battery" in lower else ("wifi" if "wifi" in lower else "processes")
+            res = self.tool_executor.invoke("windows_automation", {"action": "system_info", "target": topic}, conversation_id=conv_id)
+            events.append(res)
+            return f"**Local System ({topic}):** `{json.dumps(res.get('output') or {})}`", events
+
+        cmd_m = re.match(r"^(?:run\s+(?:system\s+)?command|run\s+ps|powershell)\s+(.+)$", text, flags=re.IGNORECASE)
+        if cmd_m:
+            res = self.tool_executor.invoke("windows_automation", {"action": "run_command", "target": cmd_m.group(1).strip()}, conversation_id=conv_id)
+            events.append(res)
+            out = res.get("output") or {}
+            if out.get("ok"):
+                return f"**Local Command Result:**\n```\n{out.get('output', '')}\n```", events
+            return out.get("error", "Command failed."), events
 
         list_files_m = re.match(r"^(?:list|show)\s+(?:the\s+)?(?:local\s+)?files(?:\s+(?:in|on|from|and)\s+(.+))?$", lower)
         if list_files_m:
@@ -384,16 +457,7 @@ class JarvisAgent:
                 return f"**Local File `{out.get('path')}`:**\n```\n{out.get('content', '')[:1200]}\n```", events
             return out.get("error", "Could not read local file."), events
 
-        open_file_m = re.match(r"^open\s+local\s+file\s+(.+)$", text, flags=re.IGNORECASE)
-        if open_file_m:
-            fpath = open_file_m.group(1).strip()
-            res = self.tool_executor.invoke("windows_automation", {"action": "open_file", "target": fpath}, conversation_id=conv_id)
-            events.append(res)
-            out = res.get("output") or {}
-            return out.get("status") or out.get("error") or "Done.", events
-
-        routine_m = re.match(r"^(?:run|start|activate)\s+(?:alexa\s+)?routine\s+(.+)$", lower)
-        if routine_m:
+        if routine_m := re.match(r"^(?:run|start|activate)\s+(?:alexa\s+)?routine\s+(.+)$", lower):
             rname = routine_m.group(1).strip()
             res = self.tool_executor.invoke("windows_automation", {"action": "routine", "target": rname}, conversation_id=conv_id)
             events.append(res)

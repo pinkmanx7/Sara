@@ -1,7 +1,8 @@
-"""Strict 'SARA' / 'Hey SARA' wake-word listener, anti-system-audio filter, and fullscreen launcher."""
+"""Strict 'SARA' / 'Hey SARA' continuous ring-buffer wake listener, anti-system-audio filter & fullscreen launcher."""
 
 from __future__ import annotations
 
+from collections import deque
 import os
 import re
 import shutil
@@ -156,6 +157,16 @@ def get_system_audio_peak() -> float:
         return 0.0
 
 
+def should_suppress_for_system_audio(mic_rms: float, speaker_peak: float | None = None) -> bool:
+    """Suppress wake evaluation during SARA TTS or when loud system speakers dominate the mic."""
+    if is_tts_wake_suppressed():
+        return True
+    peak = get_system_audio_peak() if speaker_peak is None else float(speaker_peak)
+    if peak > 0.06 and mic_rms < (peak * 1.15):
+        return True
+    return False
+
+
 def has_human_speech_band(mono_16k: np.ndarray, sample_rate: int = 16000) -> bool:
     """Check whether audio energy predominantly sits in the 250Hz-3600Hz human vocal band."""
     if mono_16k.size < 400:
@@ -180,7 +191,7 @@ def is_confident_wake_segments(segments: list[Any]) -> tuple[bool, str]:
             continue
         no_speech = float(getattr(seg, "no_speech_prob", 0.0) or 0.0)
         avg_logprob = float(getattr(seg, "avg_logprob", -0.2) or -0.2)
-        if no_speech > 0.42 or avg_logprob < -1.15:
+        if no_speech > 0.45 or avg_logprob < -1.15:
             continue
         kept.append(txt)
     joined = " ".join(kept).strip()
@@ -204,9 +215,9 @@ def _select_physical_mic(sd_mod: Any) -> tuple[int | None, dict[str, Any]]:
 
 
 class WakeWordListener:
-    """Background physical-mic thread listening strictly for 'SARA' or 'Hey SARA' while ignoring system audio."""
+    """Continuous ring-buffer physical-mic listener strictly matching 'Hey SARA' / 'SARA'."""
 
-    def __init__(self, db: Any, agent: Any = None, threshold: float = 0.018) -> None:
+    def __init__(self, db: Any, agent: Any = None, threshold: float = 0.012) -> None:
         self.db = db
         self.agent = agent
         self.threshold = threshold
@@ -233,7 +244,7 @@ class WakeWordListener:
         self._stop_event.set()
         self.running = False
         if self._thread is not None:
-            self._thread.join(timeout=2.0)
+            self._thread.join(timeout=2.5)
 
     def get_custom_words(self) -> list[str]:
         raw = self.db.get_settings_map().get("wake_word_list", "")
@@ -245,12 +256,53 @@ class WakeWordListener:
             "wake_word": "Hey SARA / SARA",
             "wake_words": self.get_custom_words(),
             "strict_mode": True,
+            "continuous_ring_buffer": True,
             "system_audio_guard": True,
             "threshold": self.threshold,
             "trigger_count": self.trigger_count,
             "suppressed_count": self.suppressed_count,
             "last_heard": self.last_heard,
             "last_error": self.last_error,
+        }
+
+    def evaluate_audio_window(self, mono_samples: np.ndarray, src_rate: int = 16000) -> dict[str, Any]:
+        """Process a captured PCM audio window through anti-echo, vocal-band, Whisper, and strict wake gates."""
+        if mono_samples.size == 0:
+            return {"matched": False, "reason": "empty"}
+        rms = float(np.sqrt(np.mean(np.square(mono_samples))))
+        if rms < self.threshold:
+            return {"matched": False, "reason": "below_threshold", "rms": rms}
+
+        if should_suppress_for_system_audio(rms):
+            self.suppressed_count += 1
+            return {"matched": False, "reason": "system_audio_or_tts_suppressed", "rms": rms}
+
+        audio_16k = _resample_to_16k(mono_samples, src_rate)
+        if not has_human_speech_band(audio_16k, 16000):
+            return {"matched": False, "reason": "non_vocal_spectrum", "rms": rms}
+
+        # Zero-pad 200ms on both ends so single-word "SARA" never clips at boundary
+        pad = np.zeros(3200, dtype=np.float32)
+        padded = np.concatenate([pad, audio_16k, pad])
+
+        model = _get_whisper_model(multilingual=False)
+        segments, _ = model.transcribe(
+            padded,
+            beam_size=2,
+            vad_filter=False,
+            initial_prompt="Sara, Hey Sara.",
+        )
+        ok_conf, transcript = is_confident_wake_segments(list(segments))
+        if not ok_conf or not transcript:
+            return {"matched": False, "reason": "low_confidence", "rms": rms}
+
+        self.last_heard = transcript
+        matched, trailing = match_wake_phrase(transcript, self.get_custom_words())
+        return {
+            "matched": matched,
+            "transcript": transcript,
+            "trailing": trailing,
+            "rms": round(rms, 5),
         }
 
     def calibrate_once(self, seconds: float = 2.5) -> dict[str, Any]:
@@ -263,17 +315,13 @@ class WakeWordListener:
         sd.wait()
         mono = rec.reshape(-1)
         rms = float(np.sqrt(np.mean(np.square(mono)))) if mono.size else 0.0
-        audio_16k = _resample_to_16k(mono, sr)
-        model = _get_whisper_model()
-        segments, _ = model.transcribe(audio_16k, beam_size=1, vad_filter=True)
-        _, transcript = is_confident_wake_segments(list(segments))
-        matched, _ = match_wake_phrase(transcript, self.get_custom_words())
-        new_threshold = max(0.012, min(0.08, round(rms * 0.5, 4))) if rms > 0.005 else self.threshold
+        new_threshold = max(0.008, min(0.06, round(rms * 0.42, 4))) if rms > 0.004 else self.threshold
         self.threshold = new_threshold
         self.db.set_setting("wake_word_threshold", str(new_threshold))
+        res = self.evaluate_audio_window(mono, src_rate=sr)
         return {
-            "transcript": transcript,
-            "matched": matched,
+            "transcript": res.get("transcript", ""),
+            "matched": bool(res.get("matched", False)),
             "rms": round(rms, 5),
             "threshold": new_threshold,
             "mic": dev_info.get("name", "Default Mic"),
@@ -293,64 +341,69 @@ class WakeWordListener:
         saved = self.db.get_settings_map().get("wake_word_threshold")
         if saved:
             try:
-                self.threshold = max(0.012, float(saved))
+                self.threshold = max(0.008, float(saved))
             except ValueError:
                 pass
 
+        # Continuous overlapping 2.4s ring buffer so wake phrases are never sliced across chunk edges
+        window_samples = int(sr * 2.4)
+        ring: deque[np.ndarray] = deque()
+        ring_samples = 0
+        ring_lock = threading.Lock()
+
+        def _audio_cb(indata: np.ndarray, _frames: int, _time_info: Any, _status: Any) -> None:
+            nonlocal ring_samples
+            chunk = indata[:, 0].copy()
+            with ring_lock:
+                ring.append(chunk)
+                ring_samples += chunk.size
+                while ring_samples > window_samples and len(ring) > 1:
+                    oldest = ring.popleft()
+                    ring_samples -= oldest.size
+
         self.running = True
         self.last_error = ""
-        chunk_sec = 1.6
 
-        while not self._stop_event.is_set():
-            try:
-                # 1. Suppress capture completely while SARA TTS is playing over speakers
-                if is_tts_wake_suppressed():
-                    self.suppressed_count += 1
-                    self._stop_event.wait(0.35)
-                    continue
-
-                # 2. Sample system speaker meter before & after chunk to prevent system audio loopback triggers
-                sys_peak_pre = get_system_audio_peak()
-                rec = sd.rec(int(chunk_sec * sr), samplerate=sr, channels=1, dtype="float32", device=dev_idx)
-                sd.wait()
-                if self._stop_event.is_set():
-                    break
-                sys_peak_post = get_system_audio_peak()
-
-                if is_tts_wake_suppressed() or max(sys_peak_pre, sys_peak_post) > 0.035:
-                    self.suppressed_count += 1
-                    continue
-
-                mono = rec.reshape(-1)
-                rms = float(np.sqrt(np.mean(np.square(mono)))) if mono.size else 0.0
-                if rms < self.threshold:
-                    continue
-
-                # 3. Ensure frame sits inside human speech vocal band (filters hum/noise/clicks)
-                audio_16k = _resample_to_16k(mono, sr)
-                if not has_human_speech_band(audio_16k, 16000):
-                    continue
-
-                # 4. Run unbiased Whisper without wake-word prompt priming & verify segment confidence
-                model = _get_whisper_model()
-                segments, _ = model.transcribe(audio_16k, beam_size=1, vad_filter=True)
-                ok_conf, transcript = is_confident_wake_segments(list(segments))
-                if not ok_conf or not transcript:
-                    continue
-
-                self.last_heard = transcript
-                matched, trailing = match_wake_phrase(transcript, self.get_custom_words())
-                now = time.monotonic()
-                if matched and (now - self.last_triggered_at) > 8.0:
-                    self.last_triggered_at = now
-                    self.trigger_count += 1
-                    open_sara_app(f"http://127.0.0.1:{settings.port}", fullscreen=True)
-                    self.db.log_activity("wake.triggered", f"Strict Wake Word detected ('{transcript}') -> Opened SARA Fullscreen")
-                    live_sync.broadcast("wake.triggered", {"transcript": transcript, "trailing": trailing, "fullscreen": True})
-                    if trailing and self.agent is not None:
-                        self.agent.handle_chat(user_message=trailing)
-            except Exception as exc:
-                self.last_error = str(exc)
-                self._stop_event.wait(2.0)
+        try:
+            with sd.InputStream(
+                samplerate=sr,
+                channels=1,
+                dtype="float32",
+                blocksize=int(sr * 0.15),
+                device=dev_idx,
+                callback=_audio_cb,
+            ):
+                while not self._stop_event.wait(0.55):
+                    try:
+                        with ring_lock:
+                            if ring_samples < int(sr * 0.9):
+                                continue
+                            snap = np.concatenate(list(ring))
+                        res = self.evaluate_audio_window(snap, src_rate=sr)
+                        now = time.monotonic()
+                        if res.get("matched") and (now - self.last_triggered_at) > 6.5:
+                            self.last_triggered_at = now
+                            self.trigger_count += 1
+                            with ring_lock:
+                                ring.clear()
+                                ring_samples = 0
+                            transcript = res.get("transcript", "Hey SARA")
+                            trailing = res.get("trailing", "")
+                            open_sara_app(f"http://127.0.0.1:{settings.port}", fullscreen=True)
+                            self.db.log_activity(
+                                "wake.triggered",
+                                f"Strict Wake Word ('{transcript}') -> Opened SARA Fullscreen",
+                            )
+                            live_sync.broadcast(
+                                "wake.triggered",
+                                {"transcript": transcript, "trailing": trailing, "fullscreen": True},
+                            )
+                            if trailing and self.agent is not None:
+                                self.agent.handle_chat(user_message=trailing, voice_fast_path=True)
+                    except Exception as exc:
+                        self.last_error = str(exc)
+                        self._stop_event.wait(1.5)
+        except Exception as exc:
+            self.last_error = f"InputStream failed: {exc}"
 
         self.running = False
