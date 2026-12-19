@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -16,7 +17,7 @@ concurrency:
 
 jobs:
   ci:
-    uses: pinkmanx7/ci-workflows/.github/workflows/reusable-ci.yml@v2
+    uses: pinkmanx7/ci-workflows/.github/workflows/reusable-ci.yml@v3
     with:
       # working_directory: android-app   # for monorepos
       node_version: '20'

@@ -11,7 +11,18 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from app.main import create_app
+
 from app.services.memory import fallback_embed
+
+
+# These exercise Windows-only surfaces: SAPI speech, pywin32 COM, Win32
+# subprocess semantics, Start Menu discovery. Simulating them by patching
+# sys.platform does not work on Linux -- the stdlib itself branches on it, so
+# subprocess reaches for _winapi.NeedCurrentDirectoryForExePath and the COM
+# modules are simply absent. Skip the platform, do not fake it.
+WINDOWS_ONLY = unittest.skipUnless(
+    sys.platform == "win32", "requires Windows SAPI / pywin32 / Win32 subprocess semantics"
+)
 
 
 class JarvisTestSuite(unittest.TestCase):
@@ -219,7 +230,7 @@ class JarvisTestSuite(unittest.TestCase):
         del_res = self.client.delete(f"/api/sections/{sec['id']}")
         self.assertEqual(del_res.status_code, 200)
 
-    @unittest.skipUnless(sys.platform == "win32", "TTS synthesis uses Windows SAPI; no engine on Linux CI")
+    @WINDOWS_ONLY
     def test_male_character_voice_tts(self) -> None:
         voices_res = self.client.get("/api/voice/voices")
         self.assertEqual(voices_res.status_code, 200)
@@ -603,6 +614,7 @@ class JarvisTestSuite(unittest.TestCase):
         self.assertTrue(body["follow_up_listen"])
         self.assertTrue(len(body["audio_wav_b64"]) > 0)
 
+    @WINDOWS_ONLY
     def test_fullscreen_strict_anti_echo_local_alexa_and_chatbox_ui(self) -> None:
         import numpy as np
         from types import SimpleNamespace
@@ -686,6 +698,7 @@ class JarvisTestSuite(unittest.TestCase):
         for handler in ('$("#fullscreenBtn")', '$("#chatCmdMenuBtn")', '$("#chatLocalFileBtn")', '$("#clearChatBtn")', '$("#bar-mic-btn")'):
             self.assertIn(handler, js)
 
+    @WINDOWS_ONLY
     def test_real_voice_commands_audio_stt_routing_and_ui_actions(self) -> None:
         from app.services.voice import synthesize_character_speech
 
@@ -754,6 +767,7 @@ class JarvisTestSuite(unittest.TestCase):
             self.assertEqual(r_ui.status_code, 200)
             self.assertEqual(r_ui.json()["ui_action"], expected_action)
 
+    @WINDOWS_ONLY
     def test_continuous_wake_ring_buffer_and_universal_app_system_control(self) -> None:
         import numpy as np
         from app.services.voice import _decode_audio_to_16k_mono, mark_tts_active, synthesize_character_speech
