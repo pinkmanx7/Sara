@@ -1,28 +1,145 @@
-# Drop this file into <repo>/.github/workflows/ci.yml
 name: CI
+
+# Vendored CI: no reference to another repository, so it works in private,
+# public and forked repos alike.
+# version: v4
 
 on:
   push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
-  actions: read
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  ci:
-    uses: pinkmanx7/ci-workflows/.github/workflows/reusable-ci.yml@v3
-    with:
-      # working_directory: android-app   # for monorepos
-      node_version: '20'
-      python_version: '3.12'
-      # 'build' runs build:schema (imports app.main -> numpy) and 'test' is
-      # `python -m unittest`; both are the python job's business. The node job
-      # only proves the npm-side tooling works.
-      node_scripts: 'typecheck,lint'
+  detect:
+    name: Detect stack
+    runs-on: ubuntu-latest
+    outputs:
+      node: ${{ steps.d.outputs.node }}
+      python: ${{ steps.d.outputs.python }}
+      node_cache: ${{ steps.d.outputs.node_cache }}
+      node_cache_path: ${{ steps.d.outputs.node_cache_path }}
+      python_cache_path: ${{ steps.d.outputs.python_cache_path }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: d
+        run: |
+          set -euo pipefail
+          node=false
+          python=false
+          node_cache=""
+          if [ -f package.json ]; then
+            node=true
+            [ -f package-lock.json ] && node_cache="npm"
+            [ -f yarn.lock ] && node_cache="yarn"
+            [ -f pnpm-lock.yaml ] && node_cache="pnpm"
+          fi
+          if [ -f requirements.txt ] || [ -f pyproject.toml ] || [ -f setup.py ]; then
+            python=true
+          fi
+          {
+            echo "node=$node"
+            echo "python=$python"
+            echo "node_cache=$node_cache"
+            echo "node_cache_path=package-lock.json"
+            echo "python_cache_path=requirements.txt"
+          } >> "$GITHUB_OUTPUT"
+
+  node:
+    name: Node
+    needs: detect
+    if: needs.detect.outputs.node == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: ${{ needs.detect.outputs.node_cache }}
+          cache-dependency-path: ${{ needs.detect.outputs.node_cache_path }}
+      - name: Install
+        run: |
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+      - name: Scripts
+        run: |
+          set -euo pipefail
+          has() { node -e "const p=require('./package.json');process.exit(p.scripts&&p.scripts['$1']?0:1)" 2>/dev/null; }
+          for step in ${NPM_STEPS}; do
+            if has "$step"; then npm run "$step" --if-present; else echo "skip: no '$step' script"; fi
+          done
+        env:
+          # 'build' and 'test' frequently shell out to Python; run them in the
+          # python job when that is the case (see README).
+          NPM_STEPS: 'typecheck lint build test'
+
+  python:
+    name: Python
+    needs: detect
+    if: needs.detect.outputs.python == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: ${{ needs.detect.outputs.python_cache_path }}
+      - name: Install
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+      - name: Syntax check
+        run: python -m compileall -q .
+      - name: Tests
+        run: |
+          set -euo pipefail
+          if [ -d tests ] || compgen -G "test_*.py" >/dev/null; then
+            pip install pytest
+            python -m pytest -q --maxfail=5
+          else
+            echo "skip: no tests"
+          fi
+
+  gate:
+    name: CI gate
+    needs: [detect, node, python]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Summary
+        env:
+          DETECT: ${{ needs.detect.result }}
+          NODE: ${{ needs.node.result }}
+          PYTHON: ${{ needs.python.result }}
+        run: |
+          {
+            echo "## CI — ${{ github.repository }} @ \`${{ github.sha }}\`"
+            echo
+            echo "| job | result |"
+            echo "|---|:---:|"
+            printf '| Detect stack | %s |\n' "$DETECT"
+            printf '| Node | %s |\n' "$NODE"
+            printf '| Python | %s |\n' "$PYTHON"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Fail if any job was unsuccessful
+        env:
+          DETECT: ${{ needs.detect.result }}
+          NODE: ${{ needs.node.result }}
+          PYTHON: ${{ needs.python.result }}
+        run: |
+          set -euo pipefail
+          for result in "$DETECT" "$NODE" "$PYTHON"; do
+            case "$result" in
+              success|skipped) ;;
+              *) echo "::error title=CI failed::a job ended as '$result'"; exit 1 ;;
+            esac
+          done

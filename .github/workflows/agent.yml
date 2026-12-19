@@ -1,10 +1,14 @@
-# Drop this file into <repo>/.github/workflows/agent.yml
-# Covers: push, PR review, issue triage, slash commands in comments, stale sweep.
 name: Agent
 
+# Vendored copy: everything this workflow needs is inside this repository.
+# No `uses: owner/repo@tag`, so it works for private repos, public repos, forks,
+# and every branch -- and it keeps working if the source repo goes private.
+#
+# Installed by ci-workflows/scripts/install.sh. Re-run it to update.
+# version: v4
+
 on:
-  push:
-    branches: [main]
+  push:                     # every branch, not just main
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   issues:
@@ -14,25 +18,140 @@ on:
   pull_request_review_comment:
     types: [created]
   schedule:
-    - cron: '0 3 * * 1'   # Mondays 03:00 UTC
+    - cron: '0 3 * * 1'
   workflow_dispatch:
 
-# A called workflow can never exceed this grant. Omitting `actions: read`
-# makes the run die as `startup_failure` with no logs at all.
 permissions:
   contents: read
   pull-requests: write
   issues: write
-  actions: read
 
 concurrency:
   group: agent-${{ github.event_name }}-${{ github.event.issue.number || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  agent:
-    uses: pinkmanx7/ci-workflows/.github/workflows/reusable-agent.yml@v4
-    with:
-      model: openai/gpt-4o-mini
-      strict: false
-      stale_days: '30'
+  push-guard:
+    name: Push guard
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Commit message + secret scan
+        run: |
+          set -euo pipefail
+          subject=$(git log -1 --pretty=%s)
+          if ! printf '%s' "$subject" | grep -qE '^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([^)]+\))?!?: .+'; then
+            echo "::warning::'$subject' does not follow conventional commits"
+          fi
+          if git rev-parse HEAD^ >/dev/null 2>&1; then
+            leaks=$(git diff HEAD^ HEAD | grep -E '^\+' \
+              | grep -oE '(ghp_|gho_|ghs_|github_pat_)[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{12,}' \
+              | sed -E 's/^(.{6}).*(.{4})$/\1…\2/' | sort -u || true)
+            if [ -n "$leaks" ]; then
+              echo "::error::possible secret pushed (masked): $(echo "$leaks" | tr '\n' ' ')"
+              exit 1
+            fi
+          fi
+          echo "push guard clean"
+
+  pull-request:
+    name: Pull request
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch diff (never runs the PR's code)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh pr diff "$PR" --repo "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/pr.diff"
+      - name: Scan added lines for secrets
+        id: scan
+        run: |
+          set -euo pipefail
+          grep -E '^\+' "$RUNNER_TEMP/pr.diff" \
+            | grep -oE '(ghp_|gho_|ghs_|github_pat_)[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{12,}' \
+            | sed -E 's/^(.{6}).*(.{4})$/\1…\2/' | sort -u > "$RUNNER_TEMP/leaks.txt" || true
+          if [ -s "$RUNNER_TEMP/leaks.txt" ]; then
+            echo "leaks=$(tr '\n' ' ' < "$RUNNER_TEMP/leaks.txt")" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Review
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPROVE_TOKEN: ${{ secrets.REVIEWER_PAT }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_NAME: pull_request
+          DIFF_PATH: ${{ runner.temp }}/pr.diff
+          MODEL: ${{ vars.AGENT_MODEL || 'openai/gpt-4o-mini' }}
+          GATE_STRICT: ${{ vars.AGENT_STRICT || '0' }}
+        run: python3 .github/ci/agent.py
+      - name: Fail on leaked credentials
+        if: steps.scan.outputs.leaks != ''
+        run: |
+          echo "::error::possible secret committed (masked): ${{ steps.scan.outputs.leaks }}"
+          exit 1
+
+  issue:
+    name: Issue triage
+    if: github.event_name == 'issues' && github.event.action == 'opened'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Triage
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NUMBER: ${{ github.event.issue.number }}
+          EVENT_NAME: issues
+        run: python3 .github/ci/agent.py
+
+  commands:
+    name: Comment commands
+    if: >-
+      github.event_name == 'issue_comment' ||
+      github.event_name == 'pull_request_review_comment'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch diff for /review
+        if: >-
+          contains(github.event.comment.body, '/review') ||
+          contains(github.event.comment.body, '/check')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.issue.number }}
+        run: gh pr diff "$PR" --repo "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/pr.diff" || true
+      - name: Run command
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPROVE_TOKEN: ${{ secrets.REVIEWER_PAT }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_ACTION: ${{ github.event.action }}
+          NUMBER: ${{ github.event.issue.number }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          COMMENT_ASSOCIATION: ${{ github.event.comment.author_association }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+          DIFF_PATH: ${{ runner.temp }}/pr.diff
+          IS_PULL_REQUEST: ${{ github.event.issue.pull_request != null || github.event_name == 'pull_request_review_comment' }}
+          IS_REVIEW_THREAD: ${{ github.event_name == 'pull_request_review_comment' && '1' || '0' }}
+        run: python3 .github/ci/agent.py
+
+  stale:
+    name: Stale sweep
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Mark stale
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: schedule
+          STALE_DAYS: '30'
+        run: python3 .github/ci/agent.py
