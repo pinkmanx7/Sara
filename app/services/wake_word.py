@@ -18,8 +18,13 @@ from app.config import BASE_DIR, settings
 from app.services.live_sync import live_sync
 from app.services.voice import _get_whisper_model
 
-# Common Faster-Whisper phonetic spellings for spoken "SARA"
+# Common Faster-Whisper phonetic spellings for spoken "Hey JARVIS" and "SARA"
+DEFAULT_WAKE_WORDS = ["Hey JARVIS", "JARVIS", "SARA", "Hey SARA"]
 WAKE_WORD_PATTERNS = (
+    r"\bhey\s+jarvis\b",
+    r"\bopen\s+jarvis\b",
+    r"\bwake\s+up\s+jarvis\b",
+    r"\bjarvis\b",
     r"\bhey\s+sara+h?\b",
     r"\bopen\s+sara+h?\b",
     r"\bwake\s+up\s+sara+h?\b",
@@ -29,13 +34,18 @@ WAKE_WORD_PATTERNS = (
 _WAKE_RE = re.compile("|".join(WAKE_WORD_PATTERNS), re.IGNORECASE)
 
 
-def match_wake_phrase(transcript: str) -> tuple[bool, str]:
-    """Return (matched, trailing_command) when 'SARA' wake word is detected."""
+def match_wake_phrase(transcript: str, custom_words: list[str] | None = None) -> tuple[bool, str]:
+    """Return (matched, trailing_command) when 'Hey JARVIS', 'SARA', or custom wake word is detected."""
     clean = re.sub(r"[^\w\s]", " ", (transcript or "").strip())
     clean = re.sub(r"\s+", " ", clean).strip()
     if not clean:
         return False, ""
-    m = _WAKE_RE.search(clean)
+    pattern = _WAKE_RE
+    if custom_words:
+        extras = [re.escape(w.strip()) for w in custom_words if w.strip()]
+        if extras:
+            pattern = re.compile("|".join([*WAKE_WORD_PATTERNS, *(rf"\b{e}\b" for e in extras)]), re.IGNORECASE)
+    m = pattern.search(clean)
     if not m:
         return False, ""
     trailing = (clean[m.end():]).strip()
@@ -107,10 +117,17 @@ class WakeWordListener:
         if self._thread is not None:
             self._thread.join(timeout=2.0)
 
+    def get_custom_words(self) -> list[str]:
+        raw = self.db.get_settings_map().get("wake_word_list", "")
+        if not raw:
+            return list(DEFAULT_WAKE_WORDS)
+        return [w.strip() for w in raw.split(",") if w.strip()]
+
     def status(self) -> dict[str, Any]:
         return {
             "running": self.running and (self._thread is not None and self._thread.is_alive()),
-            "wake_word": "SARA",
+            "wake_word": "Hey JARVIS / SARA",
+            "wake_words": self.get_custom_words(),
             "threshold": self.threshold,
             "trigger_count": self.trigger_count,
             "last_heard": self.last_heard,
@@ -133,10 +150,10 @@ class WakeWordListener:
             audio_16k,
             beam_size=1,
             vad_filter=True,
-            initial_prompt="SARA, Hey SARA, Open SARA",
+            initial_prompt="Hey JARVIS, JARVIS, SARA, Hey SARA, Open SARA",
         )
         transcript = " ".join(s.text.strip() for s in segments if s.text.strip()).strip()
-        matched, _ = match_wake_phrase(transcript)
+        matched, _ = match_wake_phrase(transcript, self.get_custom_words())
         new_threshold = max(0.008, min(0.08, round(rms * 0.45, 4))) if rms > 0.005 else self.threshold
         self.threshold = new_threshold
         self.db.set_setting("wake_word_threshold", str(new_threshold))
@@ -186,12 +203,12 @@ class WakeWordListener:
                     audio_16k,
                     beam_size=1,
                     vad_filter=True,
-                    initial_prompt="SARA, Hey SARA, Open SARA",
+                    initial_prompt="Hey JARVIS, JARVIS, SARA, Hey SARA, Open SARA",
                 )
                 transcript = " ".join(s.text.strip() for s in segments if s.text.strip()).strip()
                 if transcript:
                     self.last_heard = transcript
-                matched, trailing = match_wake_phrase(transcript)
+                matched, trailing = match_wake_phrase(transcript, self.get_custom_words())
                 now = time.monotonic()
                 if matched and (now - self.last_triggered_at) > 6.0:
                     self.last_triggered_at = now

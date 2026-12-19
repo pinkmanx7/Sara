@@ -265,7 +265,8 @@ class JarvisTestSuite(unittest.TestCase):
         self.assertEqual(match_wake_phrase("hello world"), (False, ""))
         ws_res = self.client.get("/api/voice/wake-status")
         self.assertEqual(ws_res.status_code, 200)
-        self.assertEqual(ws_res.json()["wake_word"], "SARA")
+        self.assertIn("SARA", ws_res.json()["wake_word"])
+        self.assertIn("Hey JARVIS", ws_res.json()["wake_word"])
 
         with patch("app.routers.sections.transcribe_audio", return_value="list my open tasks"):
             stt_res = self.client.post(
@@ -520,6 +521,84 @@ class JarvisTestSuite(unittest.TestCase):
         data = sync_res.json()
         self.assertTrue(any(t["title"] == "Phone check status" for t in data["boss_todos"]))
         self.assertTrue(any(r["title"] == "Call Alex" for r in data["reminders"]))
+
+    def test_alexa_8_phases_end_to_end(self) -> None:
+        from app.services.wake_word import match_wake_phrase
+        from app.services.windows_auto import ALLOWED_WIN_APPS, run_windows_automation
+
+        # Phase 3: Custom wake words ("Hey JARVIS", "SARA")
+        matched, trailing = match_wake_phrase("Hey JARVIS mute volume")
+        self.assertTrue(matched)
+        self.assertEqual(trailing.lower(), "mute volume")
+
+        ww_get = self.client.get("/api/voice/wake-words")
+        self.assertEqual(ww_get.status_code, 200)
+        self.assertIn("Hey JARVIS", ww_get.json()["wake_words"])
+
+        ww_set = self.client.post("/api/voice/wake-words", json={"wake_words": "Hey JARVIS, SARA, Computer"})
+        self.assertEqual(ww_set.status_code, 200)
+        self.assertIn("Computer", ww_set.json()["wake_words"])
+        m2, t2 = match_wake_phrase("Computer open notepad", ww_set.json()["wake_words"])
+        self.assertTrue(m2)
+        self.assertEqual(t2.lower(), "open notepad")
+
+        # Phase 2: Natural voice presets
+        for preset in ("bold_high", "alexa_crisp", "jarvis_calm"):
+            pr = self.client.post("/api/voice/preset", json={"preset": preset})
+            self.assertEqual(pr.status_code, 200)
+            self.assertEqual(pr.json()["preset"], preset)
+
+        # Phase 4: Connected AI Agents Hub
+        ag = self.client.get("/api/agents/status")
+        self.assertEqual(ag.status_code, 200)
+        agent_ids = {a["id"] for a in ag.json()["agents"]}
+        self.assertTrue({"voice_agent", "boss_brain", "memory_agent", "windows_agent"}.issubset(agent_ids))
+
+        with patch("app.llm.OllamaClient.chat", side_effect=RuntimeError("offline")):
+            disp = self.client.post("/api/agents/dispatch", json={"agent_id": "boss_brain", "instruction": "system status"})
+        self.assertEqual(disp.status_code, 200)
+        self.assertIn("output", disp.json())
+
+        # Phase 5: Long-term Memory auto-extraction + consolidation
+        with patch("app.llm.OllamaClient.chat", side_effect=RuntimeError("offline")):
+            mem_turn = self.client.post(
+                "/api/chat",
+                json={"message": "Remember that my favorite IDE is VS Code and I live in Bangalore"},
+            )
+        self.assertEqual(mem_turn.status_code, 200)
+        cons = self.client.post("/api/memories/consolidate")
+        self.assertEqual(cons.status_code, 200)
+        self.assertGreaterEqual(cons.json()["total"], 1)
+
+        # Phase 6: Windows automation allowlist + API endpoint
+        self.assertIn("notepad", ALLOWED_WIN_APPS)
+        bad = run_windows_automation("launch_app", "malicious_unknown_bin")
+        self.assertFalse(bad["ok"])
+        with patch("app.services.windows_auto.run_windows_automation", return_value={"ok": True, "status": "Launched notepad"}):
+            win_res = self.client.post("/api/windows/run", json={"action": "launch_app", "target": "notepad"})
+        self.assertEqual(win_res.status_code, 200)
+        self.assertTrue(win_res.json()["ok"])
+
+        # Phase 1, 7 & 8: Complete Alexa-like unified turn (multilingual audio STT + wake word + TTS + follow-up)
+        with (
+            patch(
+                "app.routers.sections.transcribe_audio_with_meta",
+                return_value={"text": "Hey JARVIS hola SARA", "language": "es"},
+            ),
+            patch("app.routers.sections.synthesize_character_speech", return_value=b"RIFF....WAVEfmt "),
+            patch("app.llm.OllamaClient.chat", side_effect=RuntimeError("offline")),
+        ):
+            at_res = self.client.post(
+                "/api/voice/alexa-turn",
+                files={"audio": ("cmd.webm", b"\x00\x01\x02\x03", "audio/webm")},
+                data={"language": "auto", "speak": "true"},
+            )
+        self.assertEqual(at_res.status_code, 200)
+        body = at_res.json()
+        self.assertTrue(body["wake_word_matched"])
+        self.assertEqual(body["detected_language"], "es")
+        self.assertTrue(body["follow_up_listen"])
+        self.assertTrue(len(body["audio_wav_b64"]) > 0)
 
 
 if __name__ == "__main__":

@@ -334,6 +334,28 @@ class MemoryService:
             self.invalidate_index()
         return deleted
 
+    def auto_extract_from_turn(self, user_text: str, project_id: int | None = None) -> list[dict[str, Any]]:
+        """Phase 5: Automatically detect and persist durable personal facts/preferences from conversation turns."""
+        raw = (user_text or "").strip()
+        if len(raw) < 10:
+            return []
+        patterns = (
+            r"\bmy name is\s+[^.!?\n]{2,60}",
+            r"\bi live in\s+[^.!?\n]{2,60}",
+            r"\bi prefer\s+[^.!?\n]{3,100}",
+            r"\bmy favorite\s+[^.!?\n]{3,80}",
+            r"\bi work (?:as|at|on)\s+[^.!?\n]{3,80}",
+        )
+        saved: list[dict[str, Any]] = []
+        existing = {m["content"].lower() for m in self.list_recent(project_id=project_id, limit=40)}
+        for pat in patterns:
+            for m in re.finditer(pat, raw, flags=re.IGNORECASE):
+                fact = m.group(0).strip().rstrip(".") + "."
+                if fact.lower() not in existing:
+                    saved.append(self.add_memory(content=fact, kind="fact", project_id=project_id, tags=["auto_learned"]))
+                    existing.add(fact.lower())
+        return saved
+
     @staticmethod
     def _format_row(row: Any) -> dict[str, Any]:
         return {

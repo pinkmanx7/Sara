@@ -1523,6 +1523,166 @@
         }
       }
     },
+    "/api/agents/status": {
+      "get": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Get Agents Status",
+        "operationId": "get_agents_status_api_agents_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Get Agents Status Api Agents Status Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/dispatch": {
+      "post": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Dispatch Agent Task",
+        "operationId": "dispatch_agent_task_api_agents_dispatch_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object",
+                "title": "Payload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Dispatch Agent Task Api Agents Dispatch Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/windows/run": {
+      "post": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Run Windows Action",
+        "operationId": "run_windows_action_api_windows_run_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object",
+                "title": "Payload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Run Windows Action Api Windows Run Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/memories/consolidate": {
+      "post": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Consolidate Memories",
+        "operationId": "consolidate_memories_api_memories_consolidate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object",
+                "title": "Payload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Consolidate Memories Api Memories Consolidate Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/boss/profile": {
       "get": {
         "tags": [
@@ -2332,6 +2492,162 @@
                   "additionalProperties": true,
                   "type": "object",
                   "title": "Response Voice Open App Api Voice Open App Post"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/voice/wake-words": {
+      "get": {
+        "tags": [
+          "sections-and-voice"
+        ],
+        "summary": "Get Wake Words",
+        "operationId": "get_wake_words_api_voice_wake_words_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Get Wake Words Api Voice Wake Words Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "sections-and-voice"
+        ],
+        "summary": "Set Wake Words",
+        "operationId": "set_wake_words_api_voice_wake_words_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object",
+                "title": "Payload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Set Wake Words Api Voice Wake Words Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/voice/preset": {
+      "post": {
+        "tags": [
+          "sections-and-voice"
+        ],
+        "summary": "Apply Voice Preset",
+        "operationId": "apply_voice_preset_api_voice_preset_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object",
+                "title": "Payload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Apply Voice Preset Api Voice Preset Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/voice/alexa-turn": {
+      "post": {
+        "tags": [
+          "sections-and-voice"
+        ],
+        "summary": "Alexa Unified Turn",
+        "description": "Phase 8 complete Alexa-like turn: multilingual STT -> wake-word parse -> Multi-Agent + Memory + Windows -> Voice WAV.",
+        "operationId": "alexa_unified_turn_api_voice_alexa_turn_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_alexa_unified_turn_api_voice_alexa_turn_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Alexa Unified Turn Api Voice Alexa Turn Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -3874,6 +4190,63 @@
         },
         "type": "object",
         "title": "ApprovalDecision"
+      },
+      "Body_alexa_unified_turn_api_voice_alexa_turn_post": {
+        "properties": {
+          "audio": {
+            "anyOf": [
+              {
+                "type": "string",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language",
+            "default": "auto"
+          },
+          "conversation_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id"
+          },
+          "speak": {
+            "type": "boolean",
+            "title": "Speak",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "Body_alexa_unified_turn_api_voice_alexa_turn_post"
       },
       "Body_interact_voice_api_voice_interact_post": {
         "properties": {

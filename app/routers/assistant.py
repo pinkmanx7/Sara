@@ -9,7 +9,7 @@ IST = timezone(timedelta(hours=5, minutes=30))
 from typing import Any, Iterator
 
 import psutil
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from app.config import settings
@@ -411,3 +411,41 @@ def delete_scheduled_job(job_id: int, request: Request) -> dict[str, Any]:
         if cur.rowcount == 0:
             raise HTTPException(status_code=404, detail="Job not found")
     return {"deleted": True, "id": job_id}
+
+
+@router.get("/agents/status")
+def get_agents_status(request: Request) -> dict[str, Any]:
+    return request.app.state.agents_hub.get_agents_status()
+
+
+@router.post("/agents/dispatch")
+def dispatch_agent_task(payload: dict[str, str], request: Request) -> dict[str, Any]:
+    agent_id = (payload.get("agent_id") or "boss_brain").strip()
+    instruction = (payload.get("instruction") or "").strip()
+    if not instruction:
+        raise HTTPException(status_code=400, detail="instruction is required")
+    return request.app.state.agents_hub.dispatch(agent_id, instruction)
+
+
+@router.post("/windows/run")
+def run_windows_action(payload: dict[str, Any], request: Request) -> dict[str, Any]:
+    from app.services.windows_auto import run_windows_automation
+
+    action = str(payload.get("action") or "").strip()
+    target = str(payload.get("target") or "").strip()
+    val = payload.get("value")
+    if not action:
+        raise HTTPException(status_code=400, detail="action is required")
+    res = run_windows_automation(action=action, target=target, value=int(val) if val is not None else None)
+    request.app.state.db.log_activity("windows.automation", f"Windows automation: {action} {target}".strip())
+    return res
+
+
+@router.post("/memories/consolidate")
+def consolidate_memories(request: Request, payload: dict[str, Any] = Body(default_factory=dict)) -> dict[str, Any]:
+    text = str((payload or {}).get("text") or "").strip()
+    pid = (payload or {}).get("project_id")
+    saved = request.app.state.memory_service.auto_extract_from_turn(text, project_id=pid) if text else []
+    with request.app.state.db.connect() as conn:
+        total = conn.execute("SELECT COUNT(*) FROM memories").fetchone()[0]
+    return {"extracted_count": len(saved), "memories": saved, "total": total}

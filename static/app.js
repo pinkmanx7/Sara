@@ -11,6 +11,8 @@ const state = {
   sections: [],
   autoSpeak: false,
   handsFreeLoop: false,
+  voiceLoop: false,
+  voiceLanguage: "auto",
   isListening: false,
   voiceSettings: {
     engine: "piper",
@@ -355,13 +357,14 @@ async function toggleVoiceMic() {
         return;
       }
 
-      setVoiceHudState("thinking", "Fast Voice Pipeline...", "Transcribing & responding...");
+      setVoiceHudState("thinking", "Alexa-Core Pipeline...", "Transcribing & routing across agents...");
       try {
         const fd = new FormData();
         fd.append("audio", blob, "voice.webm");
         if (state.activeConversationId) fd.append("conversation_id", String(state.activeConversationId));
         fd.append("speak", state.autoSpeak ? "true" : "false");
-        const res = await fetch("/api/voice/interact", { method: "POST", body: fd });
+        fd.append("language", state.voiceLanguage || $("#voiceLanguageSelect")?.value || "auto");
+        const res = await fetch("/api/voice/alexa-turn", { method: "POST", body: fd });
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
           throw new Error(err.detail || "Voice interaction failed");
@@ -372,6 +375,10 @@ async function toggleVoiceMic() {
           toast("Didn't catch any speech. Try again.");
           setVoiceHudState("idle", "SARA AGENT Voice Ready", "Click Speak to talk.");
           return;
+        }
+        if (data.detected_language) {
+          const badge = $("#hudLangBadge");
+          if (badge) badge.textContent = `LANG: ${String(data.detected_language).toUpperCase()}`;
         }
         if (data.conversation_id) state.activeConversationId = data.conversation_id;
         appendMessageBubble("user", transcript);
@@ -967,6 +974,10 @@ async function loadSettings() {
   $("#autoSpeakBtn").classList.toggle("active", state.autoSpeak);
   $("#autoSpeakBtn").textContent = state.autoSpeak ? "🔊 Auto-Read ON" : "🔇 Manual Read";
 
+  state.voiceLanguage = s.voice_language || "auto";
+  if ($("#voiceLanguageSelect")) $("#voiceLanguageSelect").value = state.voiceLanguage;
+  if ($("#hudLangBadge")) $("#hudLangBadge").textContent = `LANG: ${String(state.voiceLanguage).toUpperCase()}`;
+
   state.voiceSettings = {
     engine: s.voice_engine || "piper",
     voice_name: s.voice_name || "en_US-kristin-medium",
@@ -1015,13 +1026,25 @@ async function loadSettings() {
 
 async function loadWakeStatus() {
   try {
-    const w = await api("/api/voice/wake-status");
+    const [w, agentsData] = await Promise.all([
+      api("/api/voice/wake-status"),
+      api("/api/agents/status").catch(() => null),
+    ]);
     const el = $("#wakeStatusText");
     const btn = $("#wakeToggleBtn");
-    if (el) el.textContent = w.running ? `ACTIVE (Threshold ${w.threshold})` : `PAUSED (${w.last_error || "Standby"})`;
+    const wordsInput = $("#wakeWordsInput");
+    if (el) el.textContent = w.running ? `ACTIVE (${w.wake_word || "Hey JARVIS / SARA"} · Thr ${w.threshold})` : `PAUSED (${w.last_error || "Standby"})`;
     if (btn) {
       btn.dataset.enabled = String(Boolean(w.running));
-      btn.textContent = w.running ? '🎙 "SARA" Wake: ON' : '🎙 "SARA" Wake: OFF';
+      btn.textContent = w.running ? '🎙 Wake: ON' : '🎙 Wake: OFF';
+    }
+    if (wordsInput && Array.isArray(w.wake_words) && w.wake_words.length) {
+      wordsInput.value = w.wake_words.join(", ");
+    }
+    const agentsBtn = $("#hudAgentsBtn");
+    if (agentsBtn && agentsData && Array.isArray(agentsData.agents)) {
+      const activeCount = agentsData.agents.filter((a) => a.status === "online" || a.status === "armed").length;
+      agentsBtn.textContent = `${activeCount}/${agentsData.agents.length} ONLINE ↻`;
     }
   } catch (_) {}
 }
@@ -1222,8 +1245,9 @@ function bindEvents() {
 
   $("#voiceLoopBtn").addEventListener("click", () => {
     state.handsFreeLoop = !state.handsFreeLoop;
+    state.voiceLoop = state.handsFreeLoop;
     $("#voiceLoopBtn").classList.toggle("active", state.handsFreeLoop);
-    toast(state.handsFreeLoop ? "Hands-Free Voice Mode ON" : "Hands-Free Voice Mode OFF");
+    toast(state.handsFreeLoop ? "Hands-Free Alexa Follow-Up Mode ON" : "Hands-Free Voice Mode OFF");
     if (state.handsFreeLoop && !state.isListening) toggleVoiceMic();
   });
 
@@ -1252,6 +1276,41 @@ function bindEvents() {
   $("#bar-mic-btn")?.addEventListener("click", toggleVoiceMic);
   $("#hud-open-tasks-btn")?.addEventListener("click", () => switchView("projects"));
   $("#hud-manage-tasks-btn")?.addEventListener("click", () => switchView("projects"));
+
+  $("#winScreenshotBtn")?.addEventListener("click", async () => {
+    try {
+      const res = await api("/api/windows/run", {
+        method: "POST",
+        body: JSON.stringify({ action: "screenshot" }),
+      });
+      toast(`Desktop captured: ${res.path || "saved"}`, "success");
+    } catch (err) {
+      toast(`Screenshot error: ${err.message}`, "error");
+    }
+  });
+
+  $("#winMuteBtn")?.addEventListener("click", async () => {
+    try {
+      const res = await api("/api/windows/run", {
+        method: "POST",
+        body: JSON.stringify({ action: "volume", target: "mute" }),
+      });
+      toast(res.status || "System audio muted", "info");
+    } catch (err) {
+      toast(`Audio error: ${err.message}`, "error");
+    }
+  });
+
+  $("#hudAgentsBtn")?.addEventListener("click", async () => {
+    try {
+      const data = await api("/api/agents/status");
+      const summary = (data.agents || []).map((a) => `${a.name}: ${a.status.toUpperCase()}`).join(" · ");
+      toast(summary || "All agents online", "info");
+      loadWakeStatus();
+    } catch (err) {
+      toast(`Agents status error: ${err.message}`, "error");
+    }
+  });
 
   $("#add-reminder-quick")?.addEventListener("click", () => {
     switchView("system");
@@ -1419,12 +1478,18 @@ function bindEvents() {
     state.autoSpeak = $("#settingAutoSpeak").checked;
     $("#autoSpeakBtn").classList.toggle("active", state.autoSpeak);
     $("#autoSpeakBtn").textContent = state.autoSpeak ? "🔊 Voice ON" : "🔇 Muted";
-    state.voiceSettings = {
+    state.voiceLanguage = s.voice_language || "auto";
+  if ($("#voiceLanguageSelect")) $("#voiceLanguageSelect").value = state.voiceLanguage;
+  if ($("#hudLangBadge")) $("#hudLangBadge").textContent = `LANG: ${String(state.voiceLanguage).toUpperCase()}`;
+
+  state.voiceSettings = {
       engine: $("#settingVoiceEngine").value,
       voice_name: $("#settingVoiceName").value,
       pitch: Number($("#settingVoicePitch").value),
       rate: Number($("#settingVoiceRate").value),
     };
+    state.voiceLanguage = $("#voiceLanguageSelect")?.value || "auto";
+    if ($("#hudLangBadge")) $("#hudLangBadge").textContent = `LANG: ${String(state.voiceLanguage).toUpperCase()}`;
     await api("/api/settings", {
       method: "POST",
       body: JSON.stringify({
@@ -1433,34 +1498,50 @@ function bindEvents() {
         voice_pitch: String(state.voiceSettings.pitch),
         voice_rate: String(state.voiceSettings.rate),
         voice_auto_speak: String(state.autoSpeak),
+        voice_language: state.voiceLanguage,
       }),
     });
     toast("Voice settings saved");
   });
 
-  $("#boldVoicePresetBtn")?.addEventListener("click", async () => {
-    $("#settingVoiceEngine").value = "piper";
-    if ([...$("#settingVoiceName").options].some((o) => o.value === "en_US-kristin-medium")) {
-      $("#settingVoiceName").value = "en_US-kristin-medium";
-    }
-    $("#settingVoicePitch").value = "5";
-    $("#settingVoiceRate").value = "2";
-    $("#pitchValLabel").textContent = "5";
-    $("#rateValLabel").textContent = "2";
-    $("#settingAutoSpeak").checked = true;
+  $("#voiceLanguageSelect")?.addEventListener("change", async () => {
+    state.voiceLanguage = $("#voiceLanguageSelect").value || "auto";
+    if ($("#hudLangBadge")) $("#hudLangBadge").textContent = `LANG: ${String(state.voiceLanguage).toUpperCase()}`;
     await api("/api/settings", {
       method: "POST",
-      body: JSON.stringify({
-        voice_engine: "piper",
-        voice_name: $("#settingVoiceName").value,
-        voice_pitch: 5,
-        voice_rate: 2,
-        voice_auto_speak: true,
-      }),
+      body: JSON.stringify({ voice_language: state.voiceLanguage }),
+    }).catch(() => {});
+    toast(`Language set to ${state.voiceLanguage.toUpperCase()}`, "info");
+  });
+
+  const applyVoicePreset = async (presetName, testLine) => {
+    const res = await api("/api/voice/preset", {
+      method: "POST",
+      body: JSON.stringify({ preset: presetName }),
     });
     await loadSettings();
-    speakCharacterVoice("Bold high pitch voice activated, Boss. Systems are fast and ready.");
-    toast("Bold High-Pitch voice saved & active!", "success");
+    speakCharacterVoice(testLine);
+    toast(`${res.label || presetName} activated!`, "success");
+  };
+
+  $("#boldVoicePresetBtn")?.addEventListener("click", () =>
+    applyVoicePreset("bold_high", "Bold high pitch voice activated, Boss. Systems are fast and ready.")
+  );
+  $("#alexaPresetBtn")?.addEventListener("click", () =>
+    applyVoicePreset("alexa_crisp", "Alexa crisp assistant voice online, Boss. Listening in multilingual mode.")
+  );
+  $("#jarvisPresetBtn")?.addEventListener("click", () =>
+    applyVoicePreset("jarvis_calm", "Hey JARVIS mode online, Boss. All systems operational.")
+  );
+
+  $("#saveWakeWordsBtn")?.addEventListener("click", async () => {
+    const raw = $("#wakeWordsInput")?.value || "Hey JARVIS, JARVIS, SARA, Hey SARA";
+    const res = await api("/api/voice/wake-words", {
+      method: "POST",
+      body: JSON.stringify({ wake_words: raw }),
+    });
+    toast(`Wake words updated: ${(res.wake_words || []).join(", ")}`, "success");
+    loadWakeStatus();
   });
 
   $("#wakeToggleBtn")?.addEventListener("click", async () => {
@@ -1487,7 +1568,11 @@ function bindEvents() {
   });
 
   $("#testVoiceBtn").addEventListener("click", () => {
-    state.voiceSettings = {
+    state.voiceLanguage = s.voice_language || "auto";
+  if ($("#voiceLanguageSelect")) $("#voiceLanguageSelect").value = state.voiceLanguage;
+  if ($("#hudLangBadge")) $("#hudLangBadge").textContent = `LANG: ${String(state.voiceLanguage).toUpperCase()}`;
+
+  state.voiceSettings = {
       engine: $("#settingVoiceEngine").value,
       voice_name: $("#settingVoiceName").value,
       pitch: Number($("#settingVoicePitch").value),

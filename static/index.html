@@ -245,8 +245,11 @@ globalThis.tailwind.config = {
             <span class="absolute bottom-3 right-3 w-4 h-4 border-b-2 border-r-2 border-dark-primary pointer-events-none" aria-hidden="true"></span>
 
             <div class="relative z-10 w-full flex items-center justify-between gap-2">
-              <span class="font-label text-label-sm text-dark-on-surface-variant uppercase tracking-wider">Acoustic Core · VAD Active</span>
-              <span class="font-mono text-mono-md text-dark-on-surface-variant tabular-nums">48 kHz · 24-BIT</span>
+              <span class="font-label text-label-sm text-dark-on-surface-variant uppercase tracking-wider">Alexa-Core · VAD &amp; Wake Word Active</span>
+              <div class="flex items-center gap-2">
+                <span id="hudLangBadge" class="px-2 py-0.5 rounded bg-dark-surface-container border border-dark-outline-variant font-mono text-mono-sm text-dark-primary uppercase">LANG: AUTO</span>
+                <span class="font-mono text-mono-md text-dark-on-surface-variant tabular-nums">48 kHz · 24-BIT</span>
+              </div>
             </div>
 
             <!-- Interactive Multi-Ring Voice Orb -->
@@ -285,17 +288,27 @@ globalThis.tailwind.config = {
                 <span class="material-symbols-outlined text-[18px]" aria-hidden="true">checklist</span>
                 <span>Open Tasks</span>
               </button>
+
+              <button id="winScreenshotBtn" type="button" title="Capture Desktop Screenshot (Phase 6 Windows Automation)" class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded bg-dark-surface-container-high text-dark-on-surface border border-dark-outline-variant font-label text-label-sm hover:border-dark-primary">
+                <span class="material-symbols-outlined text-[17px]" aria-hidden="true">screenshot_monitor</span>
+                <span>Snap PC</span>
+              </button>
+
+              <button id="winMuteBtn" type="button" title="Toggle System Mute (Phase 6 Windows Automation)" class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded bg-dark-surface-container-high text-dark-on-surface border border-dark-outline-variant font-label text-label-sm hover:border-dark-primary">
+                <span class="material-symbols-outlined text-[17px]" aria-hidden="true">volume_off</span>
+                <span>Mute PC</span>
+              </button>
             </div>
 
             <!-- Armed Sub-Agents Telemetry Strip -->
             <div class="relative z-10 w-full pt-4 border-t border-dark-outline-variant grid grid-cols-1 sm:grid-cols-4 gap-2 text-left">
               <div class="flex items-center justify-between px-3 py-2 rounded bg-dark-surface-container/90 border border-dark-outline-variant">
-                <span class="font-mono text-mono-md text-dark-on-surface-variant">BOSS_BRAIN</span>
-                <button id="hudRunBossBtn" type="button" class="font-mono text-mono-md text-dark-primary hover:underline" title="Run queued Boss tasks">ACTIVE ↻</button>
+                <span class="font-mono text-mono-md text-dark-on-surface-variant">AGENTS_HUB</span>
+                <button id="hudAgentsBtn" type="button" class="font-mono text-mono-md text-dark-primary hover:underline" title="Inspect connected AI agents">7 ONLINE ↻</button>
               </div>
               <div class="flex items-center justify-between px-3 py-2 rounded bg-dark-surface-container/90 border border-dark-outline-variant">
-                <span class="font-mono text-mono-md text-dark-on-surface-variant">CODE_AGENT</span>
-                <span class="font-mono text-mono-md text-dark-primary">ARMED</span>
+                <span class="font-mono text-mono-md text-dark-on-surface-variant">BOSS_BRAIN</span>
+                <button id="hudRunBossBtn" type="button" class="font-mono text-mono-md text-dark-primary hover:underline" title="Run queued Boss tasks">ACTIVE ↻</button>
               </div>
               <div class="flex items-center justify-between px-3 py-2 rounded bg-dark-surface-container/90 border border-dark-outline-variant">
                 <span class="font-mono text-mono-md text-dark-on-surface-variant">PHONE_SYNC</span>
@@ -553,27 +566,50 @@ globalThis.tailwind.config = {
             <input id="settingAutoSpeak" type="checkbox" class="rounded" checked>
             <span>Automatically read SARA AGENT replies aloud</span>
           </label>
-          <label class="flex flex-col gap-1 text-xs text-dark-on-surface-variant">
-            <span>Holographic Wave Intensity</span>
-            <select id="holoModeSelect" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant p-2 text-dark-on-surface">
-              <option value="calm" selected>Holo: Calm (Default)</option>
-              <option value="pulse">Holo: Pulse</option>
-              <option value="hyper">Holo: Hyper</option>
-            </select>
-          </label>
-          <div class="flex flex-wrap gap-3">
-            <button type="submit" class="px-4 py-2 rounded bg-dark-primary-container text-dark-on-primary-container font-headline text-label-lg">Save Voice Settings</button>
-            <button type="button" id="boldVoicePresetBtn" class="px-4 py-2 rounded bg-dark-surface-container-high border border-dark-primary text-dark-primary font-headline text-label-lg">🔥 Bold High-Pitch Preset</button>
-            <button type="button" id="testVoiceBtn" class="px-4 py-2 rounded bg-dark-surface-container-high border border-dark-outline-variant font-headline text-label-lg">▶ Test Character Voice</button>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label class="flex flex-col gap-1 text-xs text-dark-on-surface-variant">
+              <span>Holographic Wave Intensity</span>
+              <select id="holoModeSelect" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant p-2 text-dark-on-surface">
+                <option value="calm" selected>Holo: Calm (Default)</option>
+                <option value="pulse">Holo: Pulse</option>
+                <option value="hyper">Holo: Hyper</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-1 text-xs text-dark-on-surface-variant">
+              <span>Multilingual Conversation (Phase 7)</span>
+              <select id="voiceLanguageSelect" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant p-2 text-dark-on-surface">
+                <option value="auto" selected>Auto-Detect (Any Language)</option>
+                <option value="en">English (en)</option>
+                <option value="hi">Hindi (hi)</option>
+                <option value="ta">Tamil (ta)</option>
+                <option value="es">Spanish (es)</option>
+                <option value="fr">French (fr)</option>
+                <option value="de">German (de)</option>
+                <option value="ja">Japanese (ja)</option>
+              </select>
+            </label>
           </div>
-          <div class="pt-3 border-t border-dark-outline-variant flex flex-wrap items-center justify-between gap-2">
-            <div class="text-xs">
-              <strong class="text-dark-primary">Wake Word ("SARA") Auto-Open App:</strong>
-              <span id="wakeStatusText" class="text-dark-on-surface-variant ml-1">Checking...</span>
+          <div class="flex flex-wrap gap-2">
+            <button type="submit" class="px-4 py-2 rounded bg-dark-primary-container text-dark-on-primary-container font-headline text-label-lg">Save Voice Settings</button>
+            <button type="button" id="boldVoicePresetBtn" class="px-4 py-2 rounded bg-dark-surface-container-high border border-dark-primary text-dark-primary font-headline text-label-lg">🔥 Bold High-Pitch</button>
+            <button type="button" id="alexaPresetBtn" class="px-4 py-2 rounded bg-dark-surface-container-high border border-dark-outline-variant font-headline text-label-lg">✨ Alexa Crisp</button>
+            <button type="button" id="jarvisPresetBtn" class="px-4 py-2 rounded bg-dark-surface-container-high border border-dark-outline-variant font-headline text-label-lg">🤖 JARVIS Calm</button>
+            <button type="button" id="testVoiceBtn" class="px-4 py-2 rounded bg-dark-surface-container-high border border-dark-outline-variant font-headline text-label-lg">▶ Test Voice</button>
+          </div>
+          <div class="pt-3 border-t border-dark-outline-variant flex flex-col gap-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-xs">
+                <strong class="text-dark-primary">Custom Wake Words ("Hey JARVIS" / "SARA"):</strong>
+                <span id="wakeStatusText" class="text-dark-on-surface-variant ml-1">Checking...</span>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" id="wakeToggleBtn" class="px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs font-bold">🎙 Toggle Wake</button>
+                <button type="button" id="wakeCalibrateBtn" class="px-3 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container text-xs font-bold">🎯 Train Wake Voice</button>
+              </div>
             </div>
-            <div class="flex flex-wrap gap-2">
-              <button type="button" id="wakeToggleBtn" class="px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs font-bold">🎙 Toggle "SARA" Wake</button>
-              <button type="button" id="wakeCalibrateBtn" class="px-3 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container text-xs font-bold">🎯 Train "SARA" Voice</button>
+            <div class="flex flex-wrap items-center gap-2">
+              <input id="wakeWordsInput" type="text" placeholder="Hey JARVIS, JARVIS, SARA, Hey SARA" class="flex-1 min-w-[200px] rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-3 py-1.5 text-xs text-dark-on-surface font-mono">
+              <button type="button" id="saveWakeWordsBtn" class="px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-primary text-dark-primary text-xs font-bold">Save Wake Words</button>
             </div>
           </div>
         </form>

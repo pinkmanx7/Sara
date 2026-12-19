@@ -17,7 +17,13 @@ from app.config import BASE_DIR
 VOICE_MODELS_DIR = BASE_DIR / "models" / "voice"
 
 _whisper_lock = threading.Lock()
-_whisper_model: Any = None
+_whisper_models: dict[str, Any] = {}
+
+VOICE_PRESETS: dict[str, dict[str, Any]] = {
+    "bold_high": {"label": "SARA Bold High-Pitch", "voice_name": "en_US-kristin-medium", "pitch": 5, "rate": 2, "engine": "piper"},
+    "alexa_crisp": {"label": "Alexa-Style Crisp", "voice_name": "en_US-kristin-medium", "pitch": 3, "rate": 1, "engine": "piper"},
+    "jarvis_calm": {"label": "Hey JARVIS Calm Male", "voice_name": "en_US-hfc_male-medium", "pitch": -3, "rate": -1, "engine": "piper"},
+}
 
 _piper_lock = threading.Lock()
 _piper_cache: dict[str, Any] = {}
@@ -77,16 +83,16 @@ def list_available_voices() -> list[dict[str, str]]:
     return voices
 
 
-def _get_whisper_model() -> Any:
-    global _whisper_model
-    if _whisper_model is not None:
-        return _whisper_model
+def _get_whisper_model(multilingual: bool = False) -> Any:
+    model_id = "base" if multilingual else "base.en"
+    if model_id in _whisper_models:
+        return _whisper_models[model_id]
     with _whisper_lock:
-        if _whisper_model is None:
+        if model_id not in _whisper_models:
             from faster_whisper import WhisperModel
 
-            _whisper_model = WhisperModel("base.en", device="cpu", compute_type="int8")
-    return _whisper_model
+            _whisper_models[model_id] = WhisperModel(model_id, device="cpu", compute_type="int8")
+    return _whisper_models[model_id]
 
 
 def _decode_audio_to_16k_mono(file_path: str) -> Any:
@@ -111,26 +117,45 @@ def _decode_audio_to_16k_mono(file_path: str) -> Any:
     return np.concatenate(chunks).astype(np.float32, copy=False)
 
 
-def transcribe_audio(audio_bytes: bytes, suffix: str = ".webm") -> str:
-    """Transcribe recorded microphone audio locally using Faster-Whisper."""
+def transcribe_audio_with_meta(
+    audio_bytes: bytes,
+    suffix: str = ".webm",
+    language: str | None = None,
+) -> dict[str, str]:
+    """Transcribe audio locally via Faster-Whisper, returning {text, language}."""
     if not audio_bytes:
-        return ""
-    model = _get_whisper_model()
+        return {"text": "", "language": "en"}
+    lang_arg = (language or "").strip().lower()
+    use_multi = bool(lang_arg and lang_arg not in ("en", "en-us", "en-gb"))
+    model = _get_whisper_model(multilingual=use_multi)
     fd, tmp_path = tempfile.mkstemp(suffix=suffix or ".webm")
     os.close(fd)
     try:
         Path(tmp_path).write_bytes(audio_bytes)
         audio_np = _decode_audio_to_16k_mono(tmp_path)
         if audio_np.size == 0:
-            return ""
-        segments, _ = model.transcribe(audio_np, beam_size=1, vad_filter=True)
-        text = " ".join(seg.text.strip() for seg in segments if seg.text.strip())
-        return text.strip()
+            return {"text": "", "language": "en"}
+        whisper_lang = None if lang_arg in ("", "auto") else lang_arg.split("-")[0]
+        segments, info = model.transcribe(
+            audio_np,
+            beam_size=1,
+            vad_filter=True,
+            language=whisper_lang,
+            initial_prompt="Hey JARVIS, Hey SARA, open SARA, system status",
+        )
+        text = " ".join(seg.text.strip() for seg in segments if seg.text.strip()).strip()
+        detected = getattr(info, "language", None) or (whisper_lang or "en")
+        return {"text": text, "language": str(detected)}
     finally:
         try:
             os.remove(tmp_path)
         except OSError:
             pass
+
+
+def transcribe_audio(audio_bytes: bytes, suffix: str = ".webm", language: str | None = None) -> str:
+    """Transcribe recorded microphone audio locally using Faster-Whisper."""
+    return transcribe_audio_with_meta(audio_bytes, suffix=suffix, language=language)["text"]
 
 
 def _get_piper_voice(voice_name: str | None = None) -> Any | None:

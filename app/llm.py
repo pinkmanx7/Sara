@@ -31,10 +31,11 @@ RECOMMENDED_MEDIUM_MODELS = [
 ]
 
 DEFAULT_PERSONA = (
-    "You are SARA AGENT (SARA // MK-IV), a sharp, proactive, local-first personal AI assistant serving Boss. "
-    "Address the user respectfully as Boss, manage Boss's projects, daily tasks, memories, phone sync, and local workspace. "
-    "Always use tools when Boss asks to create, update, list, assign, or run tasks, projects, reminders, or memories. "
-    "Be concise, structured, and grounded strictly in observed database or tool results."
+    "You are SARA AGENT (Hey JARVIS / SARA // ALEXA-CORE), a sharp, proactive, multilingual, local-first AI assistant serving Boss. "
+    "Address the user respectfully as Boss, manage Boss's projects, daily tasks, memories, Windows desktop automation, phone sync, and workspace. "
+    "Reply in the exact same language Boss uses (English, Tamil, Hindi, Spanish, French, etc.). "
+    "Always use tools when Boss asks to open apps, control Windows volume/media/screenshots, create/run tasks, or search web/memories. "
+    "Be concise, natural for voice output, and grounded strictly in observed database or tool results."
 )
 
 
@@ -245,6 +246,10 @@ class JarvisAgent:
             context_used=inspector,
             model_used=engine_used,
         )
+        try:
+            self.memory_service.auto_extract_from_turn(user_message, project_id=project_id)
+        except Exception:
+            pass
         return {
             "conversation_id": conv_id,
             "reply": reply_text,
@@ -321,10 +326,58 @@ class JarvisAgent:
                 events,
             )
 
-        if lower in ("sara", "sarah", "hey sara", "open sara", "open sara app", "launch sara", "launch sara agent", "wake up sara"):
+        if lower in ("sara", "sarah", "hey sara", "open sara", "open sara app", "launch sara", "launch sara agent", "wake up sara", "hey jarvis", "jarvis", "open jarvis"):
             res = self.tool_executor.invoke("open_sara_app", {}, conversation_id=conv_id)
             events.append(res)
-            return "SARA AGENT is open and ready, Boss!", events
+            return "At your service, Boss! SARA / JARVIS is open and ready.", events
+
+        # Phase 6: Windows Desktop Automation fast-path
+        win_open = re.match(r"^(?:open|launch|start)\s+(notepad|calculator|calc|explorer|paint|cmd|powershell|terminal|edge|browser|chrome|vscode|code|taskmgr)\b", lower)
+        if win_open:
+            app_key = win_open.group(1)
+            res = self.tool_executor.invoke("windows_automation", {"action": "launch_app", "target": app_key}, conversation_id=conv_id)
+            events.append(res)
+            if res.get("ok") and res["output"].get("ok"):
+                return f"Opened **{app_key}** on Windows, Boss.", events
+            return f"Could not open {app_key}: {(res.get('output') or {}).get('error', 'error')}", events
+
+        if any(k in lower for k in ("mute volume", "mute sound", "mute audio")):
+            res = self.tool_executor.invoke("windows_automation", {"action": "volume_mute"}, conversation_id=conv_id)
+            events.append(res)
+            return "Windows audio muted, Boss.", events
+        if any(k in lower for k in ("unmute volume", "unmute sound", "unmute audio")):
+            res = self.tool_executor.invoke("windows_automation", {"action": "volume_unmute"}, conversation_id=conv_id)
+            events.append(res)
+            return "Windows audio unmuted, Boss.", events
+        if any(k in lower for k in ("volume up", "increase volume", "louder")):
+            res = self.tool_executor.invoke("windows_automation", {"action": "volume_up"}, conversation_id=conv_id)
+            events.append(res)
+            return f"Volume increased ({res.get('output', {}).get('volume_percent', '--')}%).", events
+        if any(k in lower for k in ("volume down", "decrease volume", "quieter")):
+            res = self.tool_executor.invoke("windows_automation", {"action": "volume_down"}, conversation_id=conv_id)
+            events.append(res)
+            return f"Volume lowered ({res.get('output', {}).get('volume_percent', '--')}%).", events
+        vol_set = re.search(r"\bset\s+volume\s+(?:to\s+)?(\d{1,3})\b", lower)
+        if vol_set:
+            lvl = int(vol_set.group(1))
+            res = self.tool_executor.invoke("windows_automation", {"action": "volume_set", "value": lvl}, conversation_id=conv_id)
+            events.append(res)
+            return f"Windows volume set to **{lvl}%**.", events
+        if any(k in lower for k in ("take screenshot", "capture screen", "screenshot")):
+            res = self.tool_executor.invoke("windows_automation", {"action": "screenshot"}, conversation_id=conv_id)
+            events.append(res)
+            out = res.get("output") or {}
+            if out.get("ok"):
+                return f"Captured desktop screenshot: `{out.get('filename')}`.", events
+            return f"Screenshot unavailable: {out.get('error', 'error')}", events
+        if any(k in lower for k in ("pause music", "play music", "play pause", "pause media", "resume music")):
+            res = self.tool_executor.invoke("windows_automation", {"action": "play_pause"}, conversation_id=conv_id)
+            events.append(res)
+            return "Toggled Windows media playback.", events
+        if any(k in lower for k in ("next track", "next song", "skip song")):
+            res = self.tool_executor.invoke("windows_automation", {"action": "media_next"}, conversation_id=conv_id)
+            events.append(res)
+            return "Skipped to next track.", events
 
         if lower.startswith(("web ", "search web ", "search for ", "look up ")):
             q = re.sub(r"^(?:web|search\s+web|search\s+for|look\s+up)\s+", "", text, flags=re.IGNORECASE).strip()

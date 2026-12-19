@@ -416,8 +416,40 @@ OLLAMA_TOOLS_SCHEMA: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "open_sara_app",
-            "description": "Open or focus the SARA AGENT desktop app window automatically when Boss says 'SARA', 'Hey SARA', or 'open sara app'.",
+            "description": "Open or focus the SARA AGENT app window when Boss says 'Hey JARVIS', 'SARA', or 'open sara app'.",
             "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "windows_automation",
+            "description": "Automate Windows desktop: open whitelisted apps (notepad, calc, explorer, terminal, vscode, chrome, edge), control volume (volume_up, volume_down, volume_mute, volume_unmute, volume_set), media (play_pause, next, prev), capture screenshot, or clipboard.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": [
+                            "launch_app",
+                            "volume_up",
+                            "volume_down",
+                            "volume_mute",
+                            "volume_unmute",
+                            "volume_set",
+                            "play_pause",
+                            "media_next",
+                            "media_prev",
+                            "screenshot",
+                            "clipboard_get",
+                            "clipboard_set",
+                        ],
+                    },
+                    "target": {"type": "string"},
+                    "value": {"type": "integer"},
+                },
+                "required": ["action"],
+            },
         },
     },
 ]
@@ -1004,6 +1036,16 @@ class ToolExecutor:
 
             res = open_sara_app(f"http://127.0.0.1:{cfg.port}")
             self.db.log_activity("app.opened", "Opened SARA AGENT desktop window via voice command")
+            return res
+
+        if tool_name == "windows_automation":
+            from app.services.windows_auto import run_windows_automation
+
+            action = str(args.get("action", "")).strip()
+            target = str(args.get("target", "")).strip()
+            val = args.get("value")
+            res = run_windows_automation(action=action, target=target, value=int(val) if val is not None else None)
+            self.db.log_activity("windows.automation", f"Windows automation: {action} {target}".strip())
             return res
 
         raise ValueError(f"Unknown tool: {tool_name}")

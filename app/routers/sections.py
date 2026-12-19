@@ -16,7 +16,14 @@ from app.models import (
     SectionItemUpdate,
     VoiceSpeakRequest,
 )
-from app.services.voice import list_available_voices, list_piper_models, synthesize_character_speech, transcribe_audio
+from app.services.voice import (
+    VOICE_PRESETS,
+    list_available_voices,
+    list_piper_models,
+    synthesize_character_speech,
+    transcribe_audio,
+    transcribe_audio_with_meta,
+)
 
 router = APIRouter(prefix="/api", tags=["sections-and-voice"])
 
@@ -353,3 +360,115 @@ def voice_open_app() -> dict[str, Any]:
     from app.config import settings as cfg
 
     return open_sara_app(f"http://127.0.0.1:{cfg.port}")
+
+
+@router.get("/voice/wake-words")
+def get_wake_words(request: Request) -> dict[str, Any]:
+    wl = getattr(request.app.state, "wake_listener", None)
+    words = wl.get_custom_words() if wl else ["Hey JARVIS", "JARVIS", "SARA", "Hey SARA"]
+    return {"wake_words": words}
+
+
+@router.post("/voice/wake-words")
+def set_wake_words(payload: dict[str, Any], request: Request) -> dict[str, Any]:
+    raw = payload.get("wake_words")
+    if isinstance(raw, list):
+        clean = ", ".join(str(w).strip() for w in raw if str(w).strip())
+    else:
+        clean = ", ".join(w.strip() for w in str(raw or "").split(",") if w.strip())
+    if not clean:
+        clean = "Hey JARVIS, JARVIS, SARA, Hey SARA"
+    request.app.state.db.set_setting("wake_word_list", clean)
+    wl = getattr(request.app.state, "wake_listener", None)
+    return {"wake_words": wl.get_custom_words() if wl else [w.strip() for w in clean.split(",")]}
+
+
+@router.post("/voice/preset")
+def apply_voice_preset(payload: dict[str, str], request: Request) -> dict[str, Any]:
+    key = (payload.get("preset") or "bold_high").strip()
+    preset = VOICE_PRESETS.get(key)
+    if not preset:
+        raise HTTPException(status_code=400, detail=f"Unknown preset '{key}'. Valid: {', '.join(VOICE_PRESETS)}")
+    db = request.app.state.db
+    db.set_setting("voice_engine", str(preset["engine"]))
+    db.set_setting("voice_name", str(preset["voice_name"]))
+    db.set_setting("voice_pitch", str(preset["pitch"]))
+    db.set_setting("voice_rate", str(preset["rate"]))
+    db.set_setting("voice_auto_speak", "true")
+    return {"preset": key, **preset}
+
+
+@router.post("/voice/alexa-turn")
+def alexa_unified_turn(
+    request: Request,
+    audio: UploadFile | None = File(default=None),
+    text: str | None = Form(default=None),
+    language: str | None = Form(default="auto"),
+    conversation_id: int | None = Form(default=None),
+    speak: bool = Form(default=True),
+) -> dict[str, Any]:
+    """Phase 8 complete Alexa-like turn: multilingual STT -> wake-word parse -> Multi-Agent + Memory + Windows -> Voice WAV."""
+    import base64
+    import time
+    from app.services.wake_word import match_wake_phrase
+
+    t0 = time.monotonic()
+    detected_lang = (language or "en").strip() or "en"
+    transcript = (text or "").strip()
+    if not transcript and audio is not None:
+        raw = audio.file.read()
+        suffix = Path(audio.filename or "recording.webm").suffix or ".webm"
+        meta = transcribe_audio_with_meta(raw, suffix=suffix, language=language)
+        transcript = meta["text"]
+        detected_lang = meta["language"]
+
+    if not transcript:
+        return {
+            "transcript": "",
+            "detected_language": detected_lang,
+            "reply": "",
+            "audio_wav_b64": "",
+            "follow_up_listen": False,
+            "latency_ms": int((time.monotonic() - t0) * 1000),
+        }
+
+    wl = getattr(request.app.state, "wake_listener", None)
+    matched, trailing = match_wake_phrase(transcript, wl.get_custom_words() if wl else None)
+    command_text = trailing if (matched and trailing) else transcript
+
+    res = request.app.state.agent.handle_chat(
+        user_message=command_text,
+        conversation_id=conversation_id,
+    )
+    reply = (res.get("reply") or "").strip()
+    audio_b64 = ""
+    if speak and reply:
+        s = request.app.state.db.get_settings_map()
+        piper_models = list_piper_models()
+        engine = s.get("voice_engine") or ("piper" if piper_models else "sapi")
+        fallback_voice = next((m["name"] for m in piper_models if "kristin" in m["name"].lower()), None) or (
+            piper_models[0]["name"] if piper_models else "Microsoft Zira Desktop"
+        )
+        voice_name = s.get("voice_name") or fallback_voice
+        pitch = _safe_int(s.get("voice_pitch", "5"), 5)
+        rate = _safe_int(s.get("voice_rate", "2"), 2)
+        try:
+            wav_bytes = synthesize_character_speech(reply, voice_name=voice_name, pitch=pitch, rate=rate, engine=engine)
+            if wav_bytes:
+                audio_b64 = base64.b64encode(wav_bytes).decode("ascii")
+        except Exception:
+            audio_b64 = ""
+
+    return {
+        "transcript": transcript,
+        "command_executed": command_text,
+        "wake_word_matched": matched,
+        "detected_language": detected_lang,
+        "reply": reply,
+        "conversation_id": res.get("conversation_id"),
+        "model_used": res.get("model_used", ""),
+        "tool_events": res.get("tool_events", []),
+        "audio_wav_b64": audio_b64,
+        "follow_up_listen": True,
+        "latency_ms": int((time.monotonic() - t0) * 1000),
+    }

@@ -19,6 +19,7 @@ from app.llm import DEFAULT_PERSONA, JarvisAgent, OllamaClient
 from app.net import close_client
 from app.routers import assistant, boss, google, phone, projects, sections
 from app.security import ALLOWED_LOCAL_ORIGINS, SecurityShieldMiddleware
+from app.services.agents_hub import AgentsHub
 from app.services.boss_brain import BossBrainService
 from app.services.live_sync import live_sync
 from app.services.memory import MemoryService
@@ -77,6 +78,8 @@ def create_app(db_path: Path | None = None) -> FastAPI:
             "voice_rate": "2",
             "voice_auto_speak": "true",
             "wake_word_enabled": "true",
+            "wake_word_list": "Hey JARVIS, JARVIS, SARA, Hey SARA",
+            "voice_language": "auto",
         }
     )
 
@@ -94,6 +97,14 @@ def create_app(db_path: Path | None = None) -> FastAPI:
     boss_brain.analyze_existing_databases()
     scheduler = BackgroundScheduler(db, agent, poll_seconds=10.0, boss_brain=boss_brain)
     wake_listener = WakeWordListener(db, agent=agent)
+    agents_hub = AgentsHub(
+        db=db,
+        memory_service=memory_service,
+        boss_brain=boss_brain,
+        tool_executor=tool_executor,
+        agent=agent,
+        wake_listener=wake_listener,
+    )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> Iterator[None]:
@@ -150,6 +161,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
     application.state.boss_brain = boss_brain
     application.state.scheduler = scheduler
     application.state.wake_listener = wake_listener
+    application.state.agents_hub = agents_hub
 
     application.include_router(projects.router)
     application.include_router(assistant.router)

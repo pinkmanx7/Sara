@@ -138,6 +138,44 @@ CORE_SARA_EXAMPLES: list[dict[str, Any]] = [
         {"launched": True, "browser": "msedge", "url": "http://127.0.0.1:8000"},
     ),
     _make_sample(
+        "Hey JARVIS",
+        "SARA AGENT and JARVIS voice core online, Boss! How can I assist you?",
+        {"name": "open_sara_app", "arguments": {}},
+        {"launched": True, "browser": "msedge", "url": "http://127.0.0.1:8000"},
+    ),
+    _make_sample(
+        "Open Notepad on Windows",
+        "Opening Notepad on your Windows PC right now, Boss.",
+        {"name": "windows_automation", "arguments": {"action": "launch_app", "target": "notepad"}},
+        {"ok": True, "action": "launch_app", "target": "notepad", "status": "Launched notepad"},
+    ),
+    _make_sample(
+        "Mute the system volume",
+        "System volume muted, Boss.",
+        {"name": "windows_automation", "arguments": {"action": "volume", "target": "mute"}},
+        {"ok": True, "action": "volume", "target": "mute", "status": "Volume muted"},
+    ),
+    _make_sample(
+        "Take a screenshot of my desktop",
+        "Desktop screenshot captured and saved, Boss.",
+        {"name": "windows_automation", "arguments": {"action": "screenshot"}},
+        {"ok": True, "action": "screenshot", "path": "data/screenshots/screen.png"},
+    ),
+    _make_sample(
+        "Hey JARVIS, pause the music",
+        "Toggled media playback on Windows, Boss.",
+        {"name": "windows_automation", "arguments": {"action": "media", "target": "play_pause"}},
+        {"ok": True, "action": "media", "target": "play_pause", "status": "Media command sent"},
+    ),
+    _make_sample(
+        "नमस्ते SARA, आज का मौसम और मेरे काम बताओ",
+        "नमस्ते बॉस! SARA के सभी सिस्टम तैयार हैं और आपका लाइव वॉयस हब ऑनलाइन है।",
+    ),
+    _make_sample(
+        "Hola JARVIS, ¿puedes ayudarme a revisar mis tareas?",
+        "¡Hola Jefe! Claro, todos los agentes de SARA están listos para revisar tus tareas.",
+    ),
+    _make_sample(
         "Create a new project called Voice Hub with high priority",
         "Created project 'Voice Hub' (#5) with high priority.",
         {"name": "create_project", "arguments": {"name": "Voice Hub", "priority": "high"}},
