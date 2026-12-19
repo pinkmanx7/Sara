@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, File, HTTPException, Request, Response, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, Response, UploadFile
 
 from app.db import utc_now
 from app.models import (
@@ -205,14 +205,16 @@ def get_voices(request: Request) -> dict[str, Any]:
     s = request.app.state.db.get_settings_map()
     piper_models = list_piper_models()
     default_engine = "piper" if piper_models else s.get("voice_engine", "sapi")
-    default_voice = piper_models[0]["name"] if piper_models else s.get("voice_name", "Microsoft David Desktop")
+    default_voice = next((m["name"] for m in piper_models if "kristin" in m["name"].lower()), None) or (
+        piper_models[0]["name"] if piper_models else s.get("voice_name", "Microsoft Zira Desktop")
+    )
     return {
         "voices": list_available_voices(),
         "character_profile": {
-            "label": "SARA AGENT — Male, Middle-Aged Character",
+            "label": "SARA AGENT — Bold High-Pitch Neural Voice",
             "voice_name": s.get("voice_name") or default_voice,
-            "pitch": _safe_int(s.get("voice_pitch", "-3"), -3),
-            "rate": _safe_int(s.get("voice_rate", "-1"), -1),
+            "pitch": _safe_int(s.get("voice_pitch", "5"), 5),
+            "rate": _safe_int(s.get("voice_rate", "2"), 2),
             "engine": s.get("voice_engine") or default_engine,
             "auto_speak": s.get("voice_auto_speak", "true") == "true",
         },
@@ -224,9 +226,12 @@ def speak_text(payload: VoiceSpeakRequest, request: Request) -> Response:
     s = request.app.state.db.get_settings_map()
     piper_models = list_piper_models()
     engine = s.get("voice_engine") or ("piper" if piper_models else "sapi")
-    voice_name = payload.voice_name or s.get("voice_name") or (piper_models[0]["name"] if piper_models else "Microsoft David Desktop")
-    pitch = payload.pitch if payload.pitch is not None else _safe_int(s.get("voice_pitch", "-3"), -3)
-    rate = payload.rate if payload.rate is not None else _safe_int(s.get("voice_rate", "-1"), -1)
+    fallback_voice = next((m["name"] for m in piper_models if "kristin" in m["name"].lower()), None) or (
+        piper_models[0]["name"] if piper_models else "Microsoft Zira Desktop"
+    )
+    voice_name = payload.voice_name or s.get("voice_name") or fallback_voice
+    pitch = payload.pitch if payload.pitch is not None else _safe_int(s.get("voice_pitch", "5"), 5)
+    rate = payload.rate if payload.rate is not None else _safe_int(s.get("voice_rate", "2"), 2)
     try:
         wav_bytes = synthesize_character_speech(
             text=payload.text,
@@ -249,3 +254,66 @@ def transcribe_voice(audio: UploadFile = File(...)) -> dict[str, str]:
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Transcription failed: {exc}") from exc
     return {"text": text}
+
+
+@router.post("/voice/interact")
+def interact_voice(
+    request: Request,
+    audio: UploadFile | None = File(default=None),
+    text: str | None = Form(default=None),
+    conversation_id: int | None = Form(default=None),
+    speak: bool = Form(default=True),
+) -> dict[str, Any]:
+    """Single-roundtrip interactive voice pipeline: STT -> AI Agent -> Bold High-Pitch TTS WAV."""
+    import base64
+    import time
+
+    t0 = time.monotonic()
+    transcript = (text or "").strip()
+    if not transcript and audio is not None:
+        raw = audio.file.read()
+        suffix = Path(audio.filename or "recording.webm").suffix or ".webm"
+        transcript = transcribe_audio(raw, suffix=suffix).strip()
+
+    if not transcript:
+        return {"transcript": "", "reply": "", "audio_wav_b64": "", "latency_ms": int((time.monotonic() - t0) * 1000)}
+
+    res = request.app.state.agent.handle_chat(
+        user_message=transcript,
+        conversation_id=conversation_id,
+    )
+    reply = (res.get("reply") or "").strip()
+
+    audio_b64 = ""
+    if speak and reply:
+        s = request.app.state.db.get_settings_map()
+        piper_models = list_piper_models()
+        engine = s.get("voice_engine") or ("piper" if piper_models else "sapi")
+        fallback_voice = next((m["name"] for m in piper_models if "kristin" in m["name"].lower()), None) or (
+            piper_models[0]["name"] if piper_models else "Microsoft Zira Desktop"
+        )
+        voice_name = s.get("voice_name") or fallback_voice
+        pitch = _safe_int(s.get("voice_pitch", "5"), 5)
+        rate = _safe_int(s.get("voice_rate", "2"), 2)
+        try:
+            wav_bytes = synthesize_character_speech(
+                text=reply,
+                voice_name=voice_name,
+                pitch=pitch,
+                rate=rate,
+                engine=engine,
+            )
+            if wav_bytes:
+                audio_b64 = base64.b64encode(wav_bytes).decode("ascii")
+        except Exception:
+            audio_b64 = ""
+
+    return {
+        "transcript": transcript,
+        "reply": reply,
+        "conversation_id": res.get("conversation_id"),
+        "model_used": res.get("model_used", ""),
+        "tool_events": res.get("tool_events", []),
+        "audio_wav_b64": audio_b64,
+        "latency_ms": int((time.monotonic() - t0) * 1000),
+    }

@@ -1,4 +1,4 @@
-"""Local AI Voice Pipeline: Faster-Whisper STT + Piper Neural Male Voice + SAPI fallback."""
+"""Local AI Voice Pipeline: Faster-Whisper STT + Piper Bold High-Pitch Neural Voice + SAPI fallback."""
 
 from __future__ import annotations
 
@@ -40,12 +40,16 @@ def list_piper_models() -> list[dict[str, str]]:
         return []
     models = []
     for onnx in sorted(VOICE_MODELS_DIR.glob("*.onnx")):
+        stem_low = onnx.stem.lower()
+        gender = "Female (Bold High)" if any(k in stem_low for k in ("kristin", "amy", "jenny", "female")) else (
+            "Male" if any(k in stem_low for k in ("male", "alan", "ryan")) else "Neural"
+        )
         models.append(
             {
                 "name": onnx.stem,
                 "path": str(onnx),
                 "engine": "piper",
-                "gender": "Male" if "male" in onnx.stem.lower() or "alan" in onnx.stem.lower() or "ryan" in onnx.stem.lower() else "Neural",
+                "gender": gender,
                 "age": "Adult",
             }
         )
@@ -150,19 +154,73 @@ def _get_piper_voice(voice_name: str | None = None) -> Any | None:
     return _piper_cache[key]
 
 
-def _synthesize_piper_wav(text: str, voice_name: str | None, rate: int) -> bytes | None:
+def prewarm_voice_pipeline(voice_name: str = "en_US-kristin-medium") -> None:
+    """Preload Piper neural TTS and Faster-Whisper STT into memory at startup for instant voice response."""
+    try:
+        _get_piper_voice(voice_name)
+    except Exception:
+        pass
+    try:
+        _get_whisper_model()
+    except Exception:
+        pass
+
+
+def _apply_pitch_and_bold_dsp(pcm_bytes: bytes, sample_rate: int, pitch: int) -> tuple[bytes, int]:
+    """Shift Piper neural voice pitch cleanly and apply bold presence saturation when pitch >= 2."""
+    import numpy as np
+
+    samples = np.frombuffer(pcm_bytes, dtype=np.int16).astype(np.float32)
+    if samples.size == 0:
+        return pcm_bytes, sample_rate
+
+    p = max(-8, min(10, int(pitch)))
+    if p != 0:
+        # Pitch shift via linear interpolation + tempo-compensated playback rate
+        ratio = 2.0 ** (p / 18.0)
+        new_len = max(1, int(round(samples.size / ratio)))
+        x_old = np.linspace(0.0, float(samples.size - 1), num=samples.size, dtype=np.float32)
+        x_new = np.linspace(0.0, float(samples.size - 1), num=new_len, dtype=np.float32)
+        samples = np.interp(x_new, x_old, samples)
+
+    # Bold presence boost: gentle harmonic compression + normalized punch
+    if p >= 2:
+        norm = samples / 32768.0
+        bold = np.tanh(norm * 1.32) / np.tanh(1.32)
+        samples = np.clip(bold * 31500.0, -32767.0, 32767.0)
+
+    return samples.astype(np.int16).tobytes(), sample_rate
+
+
+def _synthesize_piper_wav(text: str, voice_name: str | None, pitch: int, rate: int) -> bytes | None:
     voice = _get_piper_voice(voice_name)
     if voice is None:
         return None
     from piper.config import SynthesisConfig
 
-    # Map rate (-5..5) to Piper length_scale (>1 slower/measured, <1 faster)
-    length_scale = max(0.75, min(1.35, 1.0 - (int(rate) * 0.05)))
+    # Map rate (-5..6) and compensate tempo slightly when pitch-shifting up
+    p = max(-8, min(10, int(pitch)))
+    pitch_tempo_comp = 1.0 / (2.0 ** (p / 18.0)) if p != 0 else 1.0
+    base_len = max(0.70, min(1.35, 1.0 - (int(rate) * 0.05)))
+    length_scale = max(0.55, min(1.50, base_len * pitch_tempo_comp))
     syn_cfg = SynthesisConfig(length_scale=length_scale)
-    buf = io.BytesIO()
-    with wave.open(buf, "wb") as wav_file:
+    raw_buf = io.BytesIO()
+    with wave.open(raw_buf, "wb") as wav_file:
         voice.synthesize_wav(text, wav_file, syn_config=syn_cfg)
-    return buf.getvalue()
+
+    raw_buf.seek(0)
+    with wave.open(raw_buf, "rb") as w_in:
+        params = w_in.getparams()
+        frames = w_in.readframes(w_in.getnframes())
+
+    shaped_frames, out_rate = _apply_pitch_and_bold_dsp(frames, params.framerate, pitch=p)
+    out_buf = io.BytesIO()
+    with wave.open(out_buf, "wb") as w_out:
+        w_out.setnchannels(params.nchannels)
+        w_out.setsampwidth(params.sampwidth)
+        w_out.setframerate(out_rate)
+        w_out.writeframes(shaped_frames)
+    return out_buf.getvalue()
 
 
 def _synthesize_sapi_wav(text: str, voice_name: str, pitch: int, rate: int) -> bytes:
@@ -209,18 +267,18 @@ def _synthesize_sapi_wav(text: str, voice_name: str, pitch: int, rate: int) -> b
 
 def synthesize_character_speech(
     text: str,
-    voice_name: str = "en_US-hfc_male-medium",
-    pitch: int = -3,
-    rate: int = -1,
+    voice_name: str = "en_US-kristin-medium",
+    pitch: int = 5,
+    rate: int = 2,
     engine: str = "piper",
 ) -> bytes:
-    """Synthesize a calm, middle-aged male character voice WAV buffer (Piper neural or SAPI)."""
+    """Synthesize a bold, high-pitch, energetic SARA character voice WAV buffer (Piper neural or SAPI)."""
     spoken = clean_speech_text(text)
     if not spoken:
         return b""
 
     if engine == "piper":
-        wav_bytes = _synthesize_piper_wav(spoken, voice_name, rate=rate)
+        wav_bytes = _synthesize_piper_wav(spoken, voice_name, pitch=pitch, rate=rate)
         if wav_bytes:
             return wav_bytes
 

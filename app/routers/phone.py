@@ -364,6 +364,52 @@ def phone_complete_task(
     return {"id": task_id, "status": "done"}
 
 
+@router.post("/voice")
+def phone_voice_interact(
+    payload: PhoneChatPayload,
+    request: Request,
+    x_sara_phone_token: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Fast interactive voice chat for Android Pro returning reply + Bold High-Pitch WAV audio."""
+    import base64
+    from app.services.voice import list_piper_models, synthesize_character_speech
+
+    db = request.app.state.db
+    if not verify_phone_token(db, x_sara_phone_token):
+        raise HTTPException(status_code=401, detail="Invalid or missing X-Sara-Phone-Token")
+    res = request.app.state.agent.handle_chat(
+        user_message=payload.message.strip(),
+        conversation_id=payload.conversation_id,
+        project_id=payload.project_id,
+    )
+    reply = (res.get("reply") or "").strip()
+    audio_b64 = ""
+    if reply:
+        s = db.get_settings_map()
+        piper_models = list_piper_models()
+        engine = s.get("voice_engine") or ("piper" if piper_models else "sapi")
+        fallback_voice = next((m["name"] for m in piper_models if "kristin" in m["name"].lower()), None) or (
+            piper_models[0]["name"] if piper_models else "Microsoft Zira Desktop"
+        )
+        voice_name = s.get("voice_name") or fallback_voice
+        try:
+            pitch = int(s.get("voice_pitch", "5"))
+        except (TypeError, ValueError):
+            pitch = 5
+        try:
+            rate = int(s.get("voice_rate", "2"))
+        except (TypeError, ValueError):
+            rate = 2
+        try:
+            wav = synthesize_character_speech(reply, voice_name=voice_name, pitch=pitch, rate=rate, engine=engine)
+            if wav:
+                audio_b64 = base64.b64encode(wav).decode("ascii")
+        except Exception:
+            audio_b64 = ""
+    live_sync.broadcast("chat.updated", {"conversation_id": res.get("conversation_id")})
+    return {**res, "audio_wav_b64": audio_b64}
+
+
 class PhoneCommandPayload(BaseModel):
     command: str = Field(..., min_length=1, max_length=2000)
 

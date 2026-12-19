@@ -224,15 +224,39 @@ class JarvisTestSuite(unittest.TestCase):
         voices_res = self.client.get("/api/voice/voices")
         self.assertEqual(voices_res.status_code, 200)
         profile = voices_res.json()["character_profile"]
-        self.assertIn("Male", profile["label"])
+        self.assertIn("SARA AGENT", profile["label"])
 
         tts_res = self.client.post(
             "/api/voice/speak",
-            json={"text": "**Systems online**, sir. Ready for your tasks."},
+            json={"text": "**Systems online**, Boss. Bold high pitch active.", "voice_name": "en_US-kristin-medium", "pitch": 5, "rate": 2},
         )
         self.assertEqual(tts_res.status_code, 200)
         self.assertEqual(tts_res.headers["content-type"], "audio/wav")
         self.assertTrue(tts_res.content.startswith(b"RIFF"))
+
+        with (
+            patch("app.routers.sections.transcribe_audio", return_value="system status"),
+            patch("app.llm.OllamaClient.chat", side_effect=RuntimeError("offline")),
+        ):
+            inter_res = self.client.post(
+                "/api/voice/interact",
+                files={"audio": ("voice.webm", b"fake-audio-bytes", "audio/webm")},
+            )
+        self.assertEqual(inter_res.status_code, 200)
+        inter_data = inter_res.json()
+        self.assertEqual(inter_data["transcript"], "system status")
+        self.assertIn("System Telemetry", inter_data["reply"])
+        self.assertTrue(len(inter_data["audio_wav_b64"]) > 100)
+
+        tok = self.client.get("/api/phone/status").json()["pairing_token"]
+        with patch("app.llm.OllamaClient.chat", side_effect=RuntimeError("offline")):
+            pv_res = self.client.post(
+                "/api/phone/voice",
+                headers={"X-Sara-Phone-Token": tok},
+                json={"message": "system status"},
+            )
+        self.assertEqual(pv_res.status_code, 200)
+        self.assertTrue(len(pv_res.json()["audio_wav_b64"]) > 100)
 
         with patch("app.routers.sections.transcribe_audio", return_value="list my open tasks"):
             stt_res = self.client.post(

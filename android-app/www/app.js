@@ -103,10 +103,30 @@ if (typeof window !== "undefined") {
       try {
         window.speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(String(text || "").replace(/[*_`#]/g, "").slice(0, 500));
-        u.rate = 1.0;
-        u.pitch = 0.92;
+        const voices = window.speechSynthesis.getVoices?.() || [];
+        const bright = voices.find((v) => /zira|hazel|jenny|aria|female/i.test(v.name)) || voices[0];
+        if (bright) u.voice = bright;
+        u.rate = 1.12;
+        u.pitch = 1.28;
         window.speechSynthesis.speak(u);
       } catch (_) {}
+    }
+
+    function playBase64Wav(b64) {
+      if (!b64) return false;
+      try {
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const blob = new Blob([bytes], { type: "audio/wav" });
+        const url = URL.createObjectURL(blob);
+        const audio = new Audio(url);
+        audio.onended = () => URL.revokeObjectURL(url);
+        audio.play().catch(() => {});
+        return true;
+      } catch (_) {
+        return false;
+      }
     }
 
     function updateStorageStats() {
@@ -364,7 +384,8 @@ if (typeof window !== "undefined") {
         $("#voiceTranscriptBox").textContent = `You: "${text}"\nThinking...`;
       }
       try {
-        const res = await fetch(`${baseUrl()}/api/phone/chat`, {
+        const ep = fromVoice ? "/api/phone/voice" : "/api/phone/chat";
+        const res = await fetch(`${baseUrl()}${ep}`, {
           method: "POST",
           headers: headers(),
           body: JSON.stringify({ message: text, conversation_id: state.conversationId }),
@@ -377,7 +398,9 @@ if (typeof window !== "undefined") {
         if (fromVoice && $("#voiceTranscriptBox")) {
           $("#voiceTranscriptBox").textContent = `SARA: ${data.reply}`;
         }
-        speakText(data.reply);
+        if (state.autoSpeak) {
+          if (!playBase64Wav(data.audio_wav_b64)) speakText(data.reply);
+        }
         syncSnapshot();
       } catch (err) {
         appendChatBubble("assistant", `Error: ${err.message}`, "SYSTEM");

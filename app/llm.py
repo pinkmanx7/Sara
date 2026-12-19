@@ -22,6 +22,7 @@ _status_cache: dict[str, tuple[float, dict[str, Any]]] = {}
 _status_lock = threading.Lock()
 
 RECOMMENDED_MEDIUM_MODELS = [
+    {"name": "sara-voice:latest", "size": "~4.7 GB", "note": "Trained SARA Bold Interactive Voice Agent (fast, crisp, tool-ready)"},
     {"name": "qwen2.5:7b", "size": "~4.7 GB", "note": "Best all-round 7B model for tool calling & tasks"},
     {"name": "qwen2.5:14b", "size": "~9.0 GB", "note": "Stronger reasoning & planning for 12-16 GB VRAM"},
     {"name": "llama3.1:8b", "size": "~4.9 GB", "note": "Fast Meta 8B model with reliable tool use"},

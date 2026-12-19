@@ -39,6 +39,11 @@ def _prewarm(ollama_url: str, model: str, embed_model: str) -> None:
     except Exception:
         pass
     try:
+        from app.services.voice import prewarm_voice_pipeline
+        prewarm_voice_pipeline(voice_name="en_US-kristin-medium")
+    except Exception:
+        pass
+    try:
         from app.net import get_client
 
         get_client().post(
@@ -66,10 +71,10 @@ def create_app(db_path: Path | None = None) -> FastAPI:
             "persona_prompt": DEFAULT_PERSONA,
             "voice_enabled": "true",
             "voice_engine": "piper",
-            "voice_name": "en_US-hfc_male-medium",
-            "voice_pitch": "-3",
-            "voice_rate": "-1",
-            "voice_auto_speak": "false",
+            "voice_name": "en_US-kristin-medium",
+            "voice_pitch": "5",
+            "voice_rate": "2",
+            "voice_auto_speak": "true",
         }
     )
 

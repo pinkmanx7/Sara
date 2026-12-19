@@ -246,14 +246,14 @@ async function speakCharacterVoice(text, onDone) {
     } catch (_) {}
   }
 
-  // Fallback to Browser SpeechSynthesis tuned for middle-aged male tone
+  // Fallback to Browser SpeechSynthesis tuned for bold high-pitch tone
   if ("speechSynthesis" in window) {
     const utter = new SpeechSynthesisUtterance(text.replace(/[*_`#]/g, ""));
     const voices = window.speechSynthesis.getVoices();
-    const maleVoice = voices.find((v) => /david|george|daniel|mark|male/i.test(v.name)) || voices[0];
-    if (maleVoice) utter.voice = maleVoice;
-    utter.pitch = 0.78;
-    utter.rate = 0.94;
+    const boldVoice = voices.find((v) => /zira|hazel|aria|jenny|kristin|female/i.test(v.name)) || voices[0];
+    if (boldVoice) utter.voice = boldVoice;
+    utter.pitch = 1.28;
+    utter.rate = 1.12;
     utter.onend = finish;
     utter.onerror = finish;
     window.speechSynthesis.speak(utter);
@@ -313,10 +313,10 @@ async function toggleVoiceMic() {
         if (peak > 0.045) {
           heardSpeech = true;
           lastVoiceAt = now;
-        } else if (heardSpeech && now - lastVoiceAt > 1500) {
+        } else if (heardSpeech && now - lastVoiceAt > 750) {
           if (recorder.state === "recording") recorder.stop();
           return;
-        } else if (!heardSpeech && now - startedAt > 7000) {
+        } else if (!heardSpeech && now - startedAt > 5500) {
           if (recorder.state === "recording") recorder.stop();
           return;
         }
@@ -355,27 +355,59 @@ async function toggleVoiceMic() {
         return;
       }
 
-      setVoiceHudState("thinking", "Transcribing locally...", "Running Faster-Whisper...");
+      setVoiceHudState("thinking", "Fast Voice Pipeline...", "Transcribing & responding...");
       try {
         const fd = new FormData();
         fd.append("audio", blob, "voice.webm");
-        const res = await fetch("/api/voice/transcribe", { method: "POST", body: fd });
+        if (state.activeConversationId) fd.append("conversation_id", String(state.activeConversationId));
+        fd.append("speak", state.autoSpeak ? "true" : "false");
+        const res = await fetch("/api/voice/interact", { method: "POST", body: fd });
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
-          throw new Error(err.detail || "Local transcription failed");
+          throw new Error(err.detail || "Voice interaction failed");
         }
         const data = await res.json();
-        const transcript = (data.text || "").trim();
+        const transcript = (data.transcript || "").trim();
         if (!transcript) {
           toast("Didn't catch any speech. Try again.");
           setVoiceHudState("idle", "SARA AGENT Voice Ready", "Click Speak to talk.");
           return;
         }
-        $("#chatInput").value = transcript;
-        await handleVoiceCommand(transcript);
+        if (data.conversation_id) state.activeConversationId = data.conversation_id;
+        appendMessageBubble("user", transcript);
+        appendMessageBubble("assistant", data.reply || "Done.", data.tool_events || [], data.model_used || "");
+        refreshHealth();
+        refreshHudCards();
+
+        if (data.audio_wav_b64) {
+          const bin = atob(data.audio_wav_b64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          const wavBlob = new Blob([bytes], { type: "audio/wav" });
+          const url = URL.createObjectURL(wavBlob);
+          const audio = new Audio(url);
+          state.currentAudio = audio;
+          setVoiceHudState("speaking", "Speaking...", `${data.latency_ms || "--"}ms total response`);
+          $("#stopAudioBtn")?.classList.remove("hidden");
+          audio.onended = () => {
+            URL.revokeObjectURL(url);
+            state.currentAudio = null;
+            $("#stopAudioBtn")?.classList.add("hidden");
+            setVoiceHudState("idle", "SARA AGENT Voice Ready", "Click Speak or enable Hands-Free.");
+            if (state.voiceLoop) toggleVoiceMic();
+          };
+          await audio.play();
+        } else if (state.autoSpeak && data.reply) {
+          speakCharacterVoice(data.reply, () => {
+            if (state.voiceLoop) toggleVoiceMic();
+          });
+        } else {
+          setVoiceHudState("idle", "SARA AGENT Voice Ready", `Done in ${data.latency_ms || "--"}ms`);
+          if (state.voiceLoop) setTimeout(toggleVoiceMic, 250);
+        }
       } catch (err) {
         toast(err.message, "error");
-        setVoiceHudState("idle", "SARA AGENT Voice Ready", "Transcription error.");
+        setVoiceHudState("idle", "SARA AGENT Voice Ready", "Voice interaction error.");
       }
     };
 
@@ -937,9 +969,9 @@ async function loadSettings() {
 
   state.voiceSettings = {
     engine: s.voice_engine || "piper",
-    voice_name: s.voice_name || "en_US-hfc_male-medium",
-    pitch: Number(s.voice_pitch ?? -3),
-    rate: Number(s.voice_rate ?? -1),
+    voice_name: s.voice_name || "en_US-kristin-medium",
+    pitch: Number(s.voice_pitch ?? 5),
+    rate: Number(s.voice_rate ?? 2),
   };
 
   $("#settingVoiceEngine").value = state.voiceSettings.engine;
@@ -1391,6 +1423,31 @@ function bindEvents() {
       }),
     });
     toast("Voice settings saved");
+  });
+
+  $("#boldVoicePresetBtn")?.addEventListener("click", async () => {
+    $("#settingVoiceEngine").value = "piper";
+    if ([...$("#settingVoiceName").options].some((o) => o.value === "en_US-kristin-medium")) {
+      $("#settingVoiceName").value = "en_US-kristin-medium";
+    }
+    $("#settingVoicePitch").value = "5";
+    $("#settingVoiceRate").value = "2";
+    $("#pitchValLabel").textContent = "5";
+    $("#rateValLabel").textContent = "2";
+    $("#settingAutoSpeak").checked = true;
+    await api("/api/settings", {
+      method: "POST",
+      body: JSON.stringify({
+        voice_engine: "piper",
+        voice_name: $("#settingVoiceName").value,
+        voice_pitch: 5,
+        voice_rate: 2,
+        voice_auto_speak: true,
+      }),
+    });
+    await loadSettings();
+    speakCharacterVoice("Bold high pitch voice activated, Boss. Systems are fast and ready.");
+    toast("Bold High-Pitch voice saved & active!", "success");
   });
 
   $("#testVoiceBtn").addEventListener("click", () => {

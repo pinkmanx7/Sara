@@ -526,12 +526,12 @@ globalThis.tailwind.config = {
 
       <div class="settings-pane active" id="stab-voice">
         <form id="voiceSettingsForm" class="bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-5 flex flex-col gap-4 max-w-2xl">
-          <h3 class="font-display text-lg font-bold text-dark-primary">Male Character AI Voice (TTS &amp; Mic)</h3>
+          <h3 class="font-display text-lg font-bold text-dark-primary">SARA Bold High-Pitch Voice Core (TTS &amp; Mic)</h3>
           <label class="flex flex-col gap-1 text-xs text-dark-on-surface-variant">
             <span>Voice Engine</span>
             <select id="settingVoiceEngine" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant p-2 text-dark-on-surface">
-              <option value="piper">Local Neural Male Voice (Piper AI)</option>
-              <option value="sapi">Windows SAPI Male Character (WAV)</option>
+              <option value="piper">Local Neural Voice (Piper AI + High-Pitch DSP)</option>
+              <option value="sapi">Windows SAPI Character (WAV)</option>
               <option value="browser">Browser SpeechSynthesis</option>
             </select>
           </label>
@@ -541,16 +541,16 @@ globalThis.tailwind.config = {
           </label>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <label class="flex flex-col gap-1 text-xs text-dark-on-surface-variant">
-              <span>Character Pitch (-3): <strong id="pitchValLabel">-3</strong></span>
-              <input id="settingVoicePitch" type="range" min="-8" max="4" step="1" value="-3">
+              <span>Voice Pitch (+5 Bold High): <strong id="pitchValLabel">5</strong></span>
+              <input id="settingVoicePitch" type="range" min="-8" max="10" step="1" value="5">
             </label>
             <label class="flex flex-col gap-1 text-xs text-dark-on-surface-variant">
-              <span>Speaking Cadence (-1): <strong id="rateValLabel">-1</strong></span>
-              <input id="settingVoiceRate" type="range" min="-5" max="5" step="1" value="-1">
+              <span>Speaking Cadence (+2 Fast): <strong id="rateValLabel">2</strong></span>
+              <input id="settingVoiceRate" type="range" min="-5" max="6" step="1" value="2">
             </label>
           </div>
           <label class="flex items-center gap-2 text-sm text-dark-on-surface cursor-pointer">
-            <input id="settingAutoSpeak" type="checkbox" class="rounded">
+            <input id="settingAutoSpeak" type="checkbox" class="rounded" checked>
             <span>Automatically read SARA AGENT replies aloud</span>
           </label>
           <label class="flex flex-col gap-1 text-xs text-dark-on-surface-variant">
@@ -561,8 +561,9 @@ globalThis.tailwind.config = {
               <option value="hyper">Holo: Hyper</option>
             </select>
           </label>
-          <div class="flex gap-3">
+          <div class="flex flex-wrap gap-3">
             <button type="submit" class="px-4 py-2 rounded bg-dark-primary-container text-dark-on-primary-container font-headline text-label-lg">Save Voice Settings</button>
+            <button type="button" id="boldVoicePresetBtn" class="px-4 py-2 rounded bg-dark-surface-container-high border border-dark-primary text-dark-primary font-headline text-label-lg">🔥 Bold High-Pitch Preset</button>
             <button type="button" id="testVoiceBtn" class="px-4 py-2 rounded bg-dark-surface-container-high border border-dark-outline-variant font-headline text-label-lg">▶ Test Character Voice</button>
           </div>
         </form>

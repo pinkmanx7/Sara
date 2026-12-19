@@ -2180,6 +2180,49 @@
         }
       }
     },
+    "/api/voice/interact": {
+      "post": {
+        "tags": [
+          "sections-and-voice"
+        ],
+        "summary": "Interact Voice",
+        "description": "Single-roundtrip interactive voice pipeline: STT -> AI Agent -> Bold High-Pitch TTS WAV.",
+        "operationId": "interact_voice_api_voice_interact_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_interact_voice_api_voice_interact_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Interact Voice Api Voice Interact Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/google/status": {
       "get": {
         "tags": [
@@ -3255,6 +3298,68 @@
         }
       }
     },
+    "/api/phone/voice": {
+      "post": {
+        "tags": [
+          "phone-bridge"
+        ],
+        "summary": "Phone Voice Interact",
+        "description": "Fast interactive voice chat for Android Pro returning reply + Bold High-Pitch WAV audio.",
+        "operationId": "phone_voice_interact_api_phone_voice_post",
+        "parameters": [
+          {
+            "name": "x-sara-phone-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Sara-Phone-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneChatPayload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Phone Voice Interact Api Phone Voice Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/phone/command": {
       "post": {
         "tags": [
@@ -3653,6 +3758,51 @@
         },
         "type": "object",
         "title": "ApprovalDecision"
+      },
+      "Body_interact_voice_api_voice_interact_post": {
+        "properties": {
+          "audio": {
+            "anyOf": [
+              {
+                "type": "string",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "conversation_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id"
+          },
+          "speak": {
+            "type": "boolean",
+            "title": "Speak",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "Body_interact_voice_api_voice_interact_post"
       },
       "Body_transcribe_voice_api_voice_transcribe_post": {
         "properties": {
