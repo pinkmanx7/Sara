@@ -66,7 +66,19 @@ jobs:
           cache-dependency-path: ${{ needs.detect.outputs.node_cache_path }}
       - name: Install
         run: |
-          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+          set -euo pipefail
+          install_here() {
+            if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+          }
+          install_here
+          # Monorepos: the root script often shells into a nested workspace
+          # (`npm --prefix client run build`), which needs its own install.
+          for sub in client web frontend ui app mobile; do
+            if [ -f "$sub/package.json" ]; then
+              echo "installing $sub"
+              ( cd "$sub" && install_here )
+            fi
+          done
       - name: Scripts
         run: |
           set -euo pipefail
