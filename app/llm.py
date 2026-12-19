@@ -22,11 +22,8 @@ _status_cache: dict[str, tuple[float, dict[str, Any]]] = {}
 _status_lock = threading.Lock()
 
 RECOMMENDED_MEDIUM_MODELS = [
-    {"name": "sara-voice:latest", "size": "~1.9 GB", "note": "Fast Local SARA Voice & Agent Core (English + Tamil, tool-ready)"},
-    {"name": "qwen2.5:3b", "size": "~1.9 GB", "note": "Ultra-fast local 3B model (fits cleanly in 6GB RTX 4050 VRAM)"},
-    {"name": "qwen3.5:4b", "size": "~3.3 GB", "note": "Compact 4B multimodal/reasoning local model"},
-    {"name": "qwen2.5:7b", "size": "~4.7 GB", "note": "Heavy 7B model for complex planning"},
-    {"name": "llama3.1:8b", "size": "~4.9 GB", "note": "Meta 8B model with reliable tool use"},
+    {"name": "qwen2.5:7b", "size": "~4.7 GB", "note": "Primary Unified All-in-One Brain (Reasoning, Coding, Tools, Tamil & English)"},
+    {"name": "sara-voice:latest", "size": "0 MB extra", "note": "SARA persona/prompt wrapper sharing qwen2.5:7b weights"},
 ]
 
 DEFAULT_PERSONA = (
