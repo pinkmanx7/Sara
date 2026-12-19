@@ -21,3 +21,6 @@ jobs:
       # working_directory: android-app   # for monorepos
       node_version: '20'
       python_version: '3.12'
+      # 'build' runs build:schema, which imports app.main -> numpy.
+      # The python job already proves imports; skip the cross-stack build here.
+      node_scripts: 'typecheck,lint,test'
