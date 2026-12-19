@@ -470,6 +470,15 @@ class JarvisTestSuite(unittest.TestCase):
         self.assertIn("guild_reply", g_cmd.json())
         self.assertIn("Samsung Galaxy", g_cmd.json()["guild_reply"]["body"])
 
+        # Pairing QR SVG & mobile run-pending endpoint
+        qr_res = self.client.get("/api/phone/qr")
+        self.assertEqual(qr_res.status_code, 200)
+        self.assertIn("<svg", qr_res.text)
+
+        rp_res = self.client.post("/api/phone/run-pending", headers={"X-Sara-Phone-Token": token})
+        self.assertEqual(rp_res.status_code, 200)
+        self.assertIn("executed", rp_res.json())
+
         # Verify live sync snapshot returns both
         sync_res = self.client.get("/api/phone/sync", headers={"X-Sara-Phone-Token": token})
         self.assertEqual(sync_res.status_code, 200)

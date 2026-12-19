@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Header, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 
 from app.config import settings
@@ -547,6 +547,39 @@ def request_live_phone_details(request: Request) -> dict[str, Any]:
         "phone_connected": connected,
         "phone_device": live_sync.get_phone_device(),
     }
+
+
+@router.get("/qr")
+def phone_pairing_qr(request: Request) -> Response:
+    """Return an SVG QR code encoding the local server URL + X-Sara-Phone-Token for 1-scan pairing."""
+    import json
+    import qrcode
+    import qrcode.image.svg
+
+    db = request.app.state.db
+    token = ensure_phone_token(db)
+    lan_ip = get_lan_ip()
+    port = request.url.port or settings.port
+    payload = json.dumps({"serverUrl": f"http://{lan_ip}:{port}", "token": token})
+    img = qrcode.make(payload, image_factory=qrcode.image.svg.SvgPathImage)
+    svg_bytes = img.to_string()
+    return Response(content=svg_bytes, media_type="image/svg+xml")
+
+
+@router.post("/run-pending")
+def phone_run_pending_todos(
+    request: Request,
+    x_sara_phone_token: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Run all queued Boss tasks from the Android Pro app."""
+    db = request.app.state.db
+    client_host = request.client.host if request.client else ""
+    is_local = client_host in ("127.0.0.1", "::1", "localhost", "testclient", get_lan_ip())
+    if not is_local and not verify_phone_token(db, x_sara_phone_token):
+        raise HTTPException(status_code=401, detail="Invalid or missing X-Sara-Phone-Token")
+    ran = request.app.state.boss_brain.run_pending_todos(limit=10)
+    live_sync.broadcast("boss_todo.updated", {"count": len(ran)})
+    return {"executed": ran, "count": len(ran)}
 
 
 @router.post("/heal")

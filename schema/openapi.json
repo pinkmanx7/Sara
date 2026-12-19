@@ -3070,6 +3070,191 @@
         }
       }
     },
+    "/api/phone/chat": {
+      "post": {
+        "tags": [
+          "phone-bridge"
+        ],
+        "summary": "Phone Chatspace",
+        "description": "Full SARA Chatspace endpoint for the Android Pro app (supports sessions & tools).",
+        "operationId": "phone_chatspace_api_phone_chat_post",
+        "parameters": [
+          {
+            "name": "x-sara-phone-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Sara-Phone-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneChatPayload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Phone Chatspace Api Phone Chat Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/phone/conversations/{conv_id}/messages": {
+      "get": {
+        "tags": [
+          "phone-bridge"
+        ],
+        "summary": "Phone Conversation Messages",
+        "operationId": "phone_conversation_messages_api_phone_conversations__conv_id__messages_get",
+        "parameters": [
+          {
+            "name": "conv_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Conv Id"
+            }
+          },
+          {
+            "name": "x-sara-phone-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Sara-Phone-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "title": "Response Phone Conversation Messages Api Phone Conversations  Conv Id  Messages Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/phone/tasks/{task_id}/done": {
+      "post": {
+        "tags": [
+          "phone-bridge"
+        ],
+        "summary": "Phone Complete Task",
+        "operationId": "phone_complete_task_api_phone_tasks__task_id__done_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "x-sara-phone-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Sara-Phone-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Phone Complete Task Api Phone Tasks  Task Id  Done Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/phone/command": {
       "post": {
         "tags": [
@@ -3115,6 +3300,329 @@
                   "type": "object",
                   "additionalProperties": true,
                   "title": "Response Phone Run Command Api Phone Command Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/phone/guild": {
+      "get": {
+        "tags": [
+          "phone-bridge"
+        ],
+        "summary": "List Guild Messages",
+        "operationId": "list_guild_messages_api_phone_guild_get",
+        "parameters": [
+          {
+            "name": "x-sara-phone-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Sara-Phone-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "title": "Response List Guild Messages Api Phone Guild Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "phone-bridge"
+        ],
+        "summary": "Post Guild Message",
+        "operationId": "post_guild_message_api_phone_guild_post",
+        "parameters": [
+          {
+            "name": "x-sara-phone-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Sara-Phone-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuildMessagePayload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Post Guild Message Api Phone Guild Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/phone/device": {
+      "post": {
+        "tags": [
+          "phone-bridge"
+        ],
+        "summary": "Update Phone Device",
+        "description": "Receive and store the connected phone's original hardware name, model, OS, battery, and network.",
+        "operationId": "update_phone_device_api_phone_device_post",
+        "parameters": [
+          {
+            "name": "x-sara-phone-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Sara-Phone-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneDevicePayload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Update Phone Device Api Phone Device Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/phone/request-device": {
+      "post": {
+        "tags": [
+          "phone-bridge"
+        ],
+        "summary": "Request Live Phone Details",
+        "description": "Ask the linked Android phone over WebSocket to push its latest original hardware/battery details immediately.",
+        "operationId": "request_live_phone_details_api_phone_request_device_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Request Live Phone Details Api Phone Request Device Post"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/phone/qr": {
+      "get": {
+        "tags": [
+          "phone-bridge"
+        ],
+        "summary": "Phone Pairing Qr",
+        "description": "Return an SVG QR code encoding the local server URL + X-Sara-Phone-Token for 1-scan pairing.",
+        "operationId": "phone_pairing_qr_api_phone_qr_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/phone/run-pending": {
+      "post": {
+        "tags": [
+          "phone-bridge"
+        ],
+        "summary": "Phone Run Pending Todos",
+        "description": "Run all queued Boss tasks from the Android Pro app.",
+        "operationId": "phone_run_pending_todos_api_phone_run_pending_post",
+        "parameters": [
+          {
+            "name": "x-sara-phone-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Sara-Phone-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Phone Run Pending Todos Api Phone Run Pending Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/phone/heal": {
+      "post": {
+        "tags": [
+          "phone-bridge"
+        ],
+        "summary": "Phone Heal Connection",
+        "description": "Run live server/phone self-check and return current LAN/hosting status.",
+        "operationId": "phone_heal_connection_api_phone_heal_post",
+        "parameters": [
+          {
+            "name": "x-sara-phone-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Sara-Phone-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Phone Heal Connection Api Phone Heal Post"
                 }
               }
             }
@@ -3427,6 +3935,38 @@
         ],
         "title": "EmailSendRequest"
       },
+      "GuildMessagePayload": {
+        "properties": {
+          "sender": {
+            "type": "string",
+            "pattern": "^(pc|phone)$",
+            "title": "Sender",
+            "default": "pc"
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Body"
+          },
+          "execute": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execute"
+          }
+        },
+        "type": "object",
+        "required": [
+          "body"
+        ],
+        "title": "GuildMessagePayload"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -3551,6 +4091,43 @@
         ],
         "title": "PhoneAssignPayload"
       },
+      "PhoneChatPayload": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Message"
+          },
+          "conversation_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "title": "PhoneChatPayload"
+      },
       "PhoneCommandPayload": {
         "properties": {
           "command": {
@@ -3565,6 +4142,60 @@
           "command"
         ],
         "title": "PhoneCommandPayload"
+      },
+      "PhoneDevicePayload": {
+        "properties": {
+          "device_name": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Device Name",
+            "default": "Android Device"
+          },
+          "device_model": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Device Model",
+            "default": "Unknown Model"
+          },
+          "manufacturer": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Manufacturer",
+            "default": ""
+          },
+          "os_version": {
+            "type": "string",
+            "maxLength": 60,
+            "title": "Os Version",
+            "default": "Android"
+          },
+          "battery": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Battery",
+            "default": "--"
+          },
+          "network": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Network",
+            "default": "Wi-Fi"
+          },
+          "ram_gb": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "Ram Gb",
+            "default": "--"
+          },
+          "screen": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Screen",
+            "default": "--"
+          }
+        },
+        "type": "object",
+        "title": "PhoneDevicePayload"
       },
       "PhoneSendRequest": {
         "properties": {

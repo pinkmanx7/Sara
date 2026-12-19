@@ -320,6 +320,44 @@ class JarvisAgent:
                 events,
             )
 
+        if lower.startswith(("web ", "search web ", "search for ", "look up ")):
+            q = re.sub(r"^(?:web|search\s+web|search\s+for|look\s+up)\s+", "", text, flags=re.IGNORECASE).strip()
+            if q:
+                res = self.tool_executor.invoke("web_search", {"query": q, "max_results": 4}, conversation_id=conv_id)
+                events.append(res)
+                items = (res.get("output") or {}).get("results") or []
+                if items:
+                    lines = "\n".join(f"- **{r['title']}** — {r['snippet'][:140]} ({r['url']})" for r in items)
+                    return f"**Live Web Results for `{q}`:**\n{lines}", events
+                return f"No web results found for `{q}` ({(res.get('output') or {}).get('error', 'offline')}).", events
+
+        if any(k in lower for k in ("git status", "repo status", "recent commits", "last commits")):
+            res = self.tool_executor.invoke("git_workspace_status", {}, conversation_id=conv_id)
+            events.append(res)
+            out = res.get("output") or {}
+            if out.get("branch"):
+                commits = "\n".join(f"- `{c}`" for c in out.get("recent_commits", []))
+                return f"**Workspace Git (`{out['branch']}`):**\nChanged files: `{len(out.get('changed_files', []))}`\n\n**Recent Commits:**\n{commits}", events
+            return f"Git status unavailable: {out.get('error', 'not a git repo')}", events
+
+        if any(k in lower for k in ("boss profile", "who am i", "my profile")) and self.boss_brain is not None:
+            res = self.tool_executor.invoke("get_boss_profile", {}, conversation_id=conv_id)
+            events.append(res)
+            prof = ((res.get("output") or {}).get("profile") or {}).get("profile") or {}
+            stats = ((res.get("output") or {}).get("profile") or {}).get("todo_stats") or {}
+            return (
+                f"**Boss Profile ({prof.get('preferred_address', 'Boss')}):**\n"
+                f"- Role: {prof.get('role', 'Owner')}\n"
+                f"- Timezone: {prof.get('timezone', 'IST')}\n"
+                f"- Repo: {prof.get('github_repo', '')}\n"
+                f"- Boss Tasks: `{stats.get('completed', 0)} completed` / `{stats.get('queued', 0)} queued`",
+                events,
+            )
+
+        if any(k in lower for k in ("run all todos", "run pending todos", "finish tasks")) and self.boss_brain is not None:
+            ran = self.boss_brain.run_pending_todos(limit=10)
+            return f"Executed **{len(ran)}** queued Boss task(s) in background.", events
+
         if any(k in lower for k in ("phone details", "phone model", "phone battery", "fetch phone", "my phone info", "linked phone")):
             res = self.tool_executor.invoke("get_linked_phone_details", {}, conversation_id=conv_id)
             events.append(res)

@@ -165,10 +165,10 @@ globalThis.tailwind.config = {
         </div>
         <div class="flex flex-col">
           <div class="flex items-center gap-2">
-            <span class="font-display text-title-lg text-dark-on-surface tracking-wider">SARA // MK-IV</span>
+            <span class="font-display text-title-lg text-dark-on-surface tracking-wider">SARA // MK-V PRO</span>
             <span class="font-mono text-mono-md text-dark-primary tabular-nums">ONLINE</span>
           </div>
-          <span class="font-label text-label-sm text-dark-on-surface-variant">Tactical Voice &amp; Agentic HUD</span>
+          <span class="font-label text-label-sm text-dark-on-surface-variant">Advanced AI &amp; Autonomous HUD</span>
         </div>
       </button>
 
@@ -288,7 +288,11 @@ globalThis.tailwind.config = {
             </div>
 
             <!-- Armed Sub-Agents Telemetry Strip -->
-            <div class="relative z-10 w-full pt-4 border-t border-dark-outline-variant grid grid-cols-1 sm:grid-cols-3 gap-2 text-left">
+            <div class="relative z-10 w-full pt-4 border-t border-dark-outline-variant grid grid-cols-1 sm:grid-cols-4 gap-2 text-left">
+              <div class="flex items-center justify-between px-3 py-2 rounded bg-dark-surface-container/90 border border-dark-outline-variant">
+                <span class="font-mono text-mono-md text-dark-on-surface-variant">BOSS_BRAIN</span>
+                <button id="hudRunBossBtn" type="button" class="font-mono text-mono-md text-dark-primary hover:underline" title="Run queued Boss tasks">ACTIVE ↻</button>
+              </div>
               <div class="flex items-center justify-between px-3 py-2 rounded bg-dark-surface-container/90 border border-dark-outline-variant">
                 <span class="font-mono text-mono-md text-dark-on-surface-variant">CODE_AGENT</span>
                 <span class="font-mono text-mono-md text-dark-primary">ARMED</span>
@@ -415,8 +419,9 @@ globalThis.tailwind.config = {
             <div class="flex flex-wrap items-center gap-2">
               <button type="button" class="chip-btn px-3 py-1 rounded-full bg-dark-surface-container-low border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary" data-prompt="List my open tasks">/tasks</button>
               <button type="button" class="chip-btn px-3 py-1 rounded-full bg-dark-surface-container-low border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary" data-prompt="Convert 100 USD into INR">/usd to inr</button>
-              <button type="button" class="chip-btn px-3 py-1 rounded-full bg-dark-surface-container-low border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary" data-prompt="Check my phone messages">/phone sms</button>
-              <button type="button" class="chip-btn px-3 py-1 rounded-full bg-dark-surface-container-low border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary" data-prompt="Check my emails">/gmail</button>
+              <button type="button" class="chip-btn px-3 py-1 rounded-full bg-dark-surface-container-low border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary" data-prompt="search web latest AI news">/web</button>
+              <button type="button" class="chip-btn px-3 py-1 rounded-full bg-dark-surface-container-low border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary" data-prompt="git status">/git</button>
+              <button type="button" class="chip-btn px-3 py-1 rounded-full bg-dark-surface-container-low border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary" data-prompt="fetch phone details">/phone</button>
             </div>
 
             <form id="chatForm" class="flex items-center gap-2">
@@ -675,6 +680,13 @@ globalThis.tailwind.config = {
           <div class="bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-5 flex flex-col gap-4">
             <h3 class="font-display text-lg font-bold text-dark-primary">Phone Pairing &amp; Security Token</h3>
             <div id="phoneStatusBox" class="flex flex-col gap-2 text-sm text-dark-on-surface-variant">Loading phone bridge...</div>
+            <div class="flex items-center gap-4 pt-1">
+              <img id="phonePairingQrImg" src="/api/phone/qr" alt="SARA Phone Pairing QR Code" class="w-28 h-28 rounded bg-white p-1.5 border border-dark-outline-variant shrink-0">
+              <div class="text-xs text-dark-on-surface-variant">
+                <strong class="text-dark-on-surface">1-Scan Pairing QR</strong><br>
+                Scan or copy token into <strong>SARA AGENT PRO → ⚙ Pro</strong> for instant live connection.
+              </div>
+            </div>
             <label class="flex flex-col gap-1 text-xs text-dark-on-surface-variant">
               <span>Optional ntfy Push Topic URL</span>
               <input id="phoneNtfyInput" type="text" placeholder="https://ntfy.sh/my-private-sara-topic" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant p-2 text-sm">
@@ -739,6 +751,7 @@ globalThis.tailwind.config = {
 
   <button id="selectionReadPopup" class="selection-read-popup hidden" type="button">🔊 Read Selection</button>
   <div id="toastContainer" class="toast-container"></div>
-  <script src="/static/app.js?v=stitch3"></script>
+  <script src="/static/vendor/marked.min.js"></script>
+  <script src="/static/app.js?v=pro25"></script>
 </body>
 </html>

@@ -653,8 +653,12 @@ function appendMessageBubble(role, content, toolEvents = [], modelUsed = "") {
   const bubble = document.createElement("div");
   bubble.className = role === "user"
     ? "max-w-[85%] rounded-md bg-dark-primary-container text-dark-on-primary-container px-4 py-2.5 whitespace-pre-wrap text-body-md"
-    : "max-w-[92%] rounded-md bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface px-4 py-3 whitespace-pre-wrap text-body-md";
-  bubble.textContent = content;
+    : "max-w-[92%] rounded-md bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface px-4 py-3 text-body-md space-y-1";
+  if (role === "assistant" && window.marked?.parse) {
+    bubble.innerHTML = window.marked.parse(escapeHtml(content));
+  } else {
+    bubble.textContent = content;
+  }
 
   if (role === "assistant" && (toolEvents.length || modelUsed)) {
     const meta = document.createElement("div");
@@ -1477,6 +1481,16 @@ function bindEvents() {
     });
     toast("Phone security token rotated", "success");
     loadPhoneBridge();
+  });
+
+  $("#hudRunBossBtn")?.addEventListener("click", async () => {
+    try {
+      const res = await api("/api/boss/run-pending", { method: "POST" });
+      toast(`Boss Brain ran ${res.count || 0} queued task(s)`, "success");
+      refreshHudCards();
+    } catch (err) {
+      toast(`Boss queue error: ${err.message}`, "error");
+    }
   });
 
   $("#refreshPhoneMsgsBtn")?.addEventListener("click", loadPhoneBridge);

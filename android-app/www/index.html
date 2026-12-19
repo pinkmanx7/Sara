@@ -236,8 +236,9 @@
         <div class="row">
           <button type="button" class="chip" data-chat-chip="List my open tasks">/tasks</button>
           <button type="button" class="chip" data-chat-chip="Convert 1 USD into INR">/usd→inr</button>
-          <button type="button" class="chip" data-chat-chip="Give me today's briefing">/briefing</button>
-          <button type="button" class="chip" data-chat-chip="system status">/system</button>
+          <button type="button" class="chip" data-chat-chip="search web latest AI news">/web</button>
+          <button type="button" class="chip" data-chat-chip="git status">/git</button>
+          <button type="button" class="chip" data-chat-chip="fetch phone details">/phone</button>
         </div>
         <div class="row" style="flex-wrap:nowrap;">
           <input id="phoneChatInput" type="text" placeholder="Message SARA AGENT..." style="flex:1;" />
@@ -303,8 +304,12 @@
       <div class="card">
         <div class="item-top">
           <div class="card-title">Heavy Tasks &amp; Projects</div>
-          <button id="refreshBtn" class="chip" style="flex:0 0 auto;" type="button">↻ Sync</button>
+          <div class="row" style="flex-wrap:nowrap;">
+            <button id="runAllBossBtn" class="chip active" style="flex:0 0 auto;" type="button">⚡ Run Queue</button>
+            <button id="refreshBtn" class="chip" style="flex:0 0 auto;" type="button">↻ Sync</button>
+          </div>
         </div>
+        <div id="bossProfileMini" class="brand-host">Loading Boss Profile...</div>
         <div id="todosList" style="display:flex;flex-direction:column;gap:8px;"></div>
       </div>
 
@@ -358,9 +363,10 @@
           <input id="proxyAuth" type="password" placeholder="Optional reverse-proxy secret" />
         </div>
         <div class="row">
-          <button id="autoFindBtn" class="btn secondary" type="button" style="flex:1;">Auto-Find PC</button>
+          <button id="pastePairBtn" class="btn secondary" type="button" style="flex:1;">📋 Paste Pair</button>
+          <button id="autoFindBtn" class="btn secondary" type="button" style="flex:1;">Auto-Find</button>
           <button id="healPhoneBtn" class="btn secondary" type="button" style="flex:1;">🩺 Fix Link</button>
-          <button id="savePairBtn" class="btn" type="button" style="flex:1;">Connect Live</button>
+          <button id="savePairBtn" class="btn" type="button" style="flex:1;">Connect</button>
         </div>
         <div class="brand-host" id="diagText">Supports PC Wi-Fi/Hotspot OR standalone Termux Python + Ollama on phone.</div>
       </div>

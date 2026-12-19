@@ -377,6 +377,41 @@ OLLAMA_TOOLS_SCHEMA: list[dict[str, Any]] = [
             "parameters": {"type": "object", "properties": {}},
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "web_search",
+            "description": "Search the live web for current news, facts, documentation, or prices.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string"},
+                    "max_results": {"type": "integer"},
+                },
+                "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "fetch_url_summary",
+            "description": "Fetch and summarize text from a web page URL or YouTube video transcript.",
+            "parameters": {
+                "type": "object",
+                "properties": {"url": {"type": "string"}},
+                "required": ["url"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "git_workspace_status",
+            "description": "Inspect local workspace Git branch, modified files, and recent commits.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
 ]
 
 CONFIRM_REQUIRED_TOOLS = {"delete_task", "archive_project", "send_email", "send_sms_message"}
@@ -890,6 +925,70 @@ class ToolExecutor:
                 "phone_connected": connected,
                 "phone_device": dev or {"status": "No phone has reported hardware details yet."},
             }
+
+        if tool_name == "web_search":
+            query = str(args["query"]).strip()
+            max_res = min(max(int(args.get("max_results", 5)), 1), 10)
+            try:
+                from ddgs import DDGS
+                results = []
+                with DDGS() as ddgs:
+                    for item in ddgs.text(query, max_results=max_res):
+                        results.append(
+                            {
+                                "title": item.get("title", ""),
+                                "url": item.get("href", ""),
+                                "snippet": item.get("body", ""),
+                            }
+                        )
+                return {"query": query, "results": results}
+            except Exception as exc:
+                return {"query": query, "results": [], "error": str(exc)}
+
+        if tool_name == "fetch_url_summary":
+            url = str(args["url"]).strip()
+            if not url.startswith(("http://", "https://")):
+                raise ValueError("URL must start with http:// or https://")
+            if "youtube.com/watch" in url or "youtu.be/" in url:
+                try:
+                    import re
+                    from youtube_transcript_api import YouTubeTranscriptApi
+                    m = re.search(r"(?:v=|youtu\.be/)([A-Za-z0-9_-]{6,})", url)
+                    if m:
+                        vid = m.group(1)
+                        transcript = YouTubeTranscriptApi().fetch(vid)
+                        text = " ".join(seg.text for seg in transcript)[:2500]
+                        return {"url": url, "type": "youtube_transcript", "excerpt": text}
+                except Exception:
+                    pass
+            resp = get_client().get(url, timeout=8.0)
+            resp.raise_for_status()
+            from bs4 import BeautifulSoup
+            soup = BeautifulSoup(resp.text, "html.parser")
+            for tag in soup(["script", "style", "noscript"]):
+                tag.decompose()
+            title = soup.title.get_text(strip=True) if soup.title else url
+            text = " ".join(soup.get_text(" ", strip=True).split())[:2500]
+            return {"url": url, "title": title, "excerpt": text}
+
+        if tool_name == "git_workspace_status":
+            import shutil, subprocess
+            from app.config import BASE_DIR
+            git_bin = shutil.which("git") or r"C:\Program Files\Git\cmd\git.exe"
+            if not Path(git_bin).exists():
+                alt = r"C:\Users\hogri\AppData\Local\github-copilot-git-2.56.0-2\cmd\git.exe"
+                git_bin = alt if Path(alt).exists() else "git"
+            try:
+                branch = subprocess.check_output([git_bin, "rev-parse", "--abbrev-ref", "HEAD"], cwd=str(BASE_DIR), text=True, timeout=4).strip()
+                status = subprocess.check_output([git_bin, "status", "--short"], cwd=str(BASE_DIR), text=True, timeout=4).strip()
+                commits = subprocess.check_output([git_bin, "log", "--oneline", "-n", "5"], cwd=str(BASE_DIR), text=True, timeout=4).strip()
+                return {
+                    "branch": branch,
+                    "changed_files": [line for line in status.splitlines() if line.strip()][:20],
+                    "recent_commits": commits.splitlines(),
+                }
+            except Exception as exc:
+                return {"error": str(exc)}
 
         raise ValueError(f"Unknown tool: {tool_name}")
 

@@ -98,6 +98,18 @@ CORE_SARA_EXAMPLES: list[dict[str, Any]] = [
         {"id": 19, "title": "Run security check on PC", "status": "completed"},
     ),
     _make_sample(
+        "Search the web for latest Python 3.12 FastAPI release notes",
+        "Here are the top live web results for FastAPI release notes, Boss.",
+        {"name": "web_search", "arguments": {"query": "FastAPI latest release notes", "max_results": 3}},
+        {"query": "FastAPI latest release notes", "results": [{"title": "FastAPI Release Notes", "url": "https://fastapi.tiangolo.com/release-notes/", "snippet": "Latest FastAPI changes"}]},
+    ),
+    _make_sample(
+        "Check git workspace status and recent commits",
+        "You are on branch `main` with 5 recent commits and clean working tree.",
+        {"name": "git_workspace_status", "arguments": {}},
+        {"branch": "main", "changed_files": [], "recent_commits": ["3fe6d7c fix(android-tests)", "355cc1f feat(phone)"]},
+    ),
+    _make_sample(
         "Create a new project called Voice Hub with high priority",
         "Created project 'Voice Hub' (#5) with high priority.",
         {"name": "create_project", "arguments": {"name": "Voice Hub", "priority": "high"}},

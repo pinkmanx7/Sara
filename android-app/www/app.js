@@ -165,9 +165,16 @@ if (typeof window !== "undefined") {
         r: data.reminders || [],
         g: data.guild_messages || [],
         c: data.conversations || [],
+        p: data.boss_profile || {},
       });
       if (sig === state._lastSnapSig) return;
       state._lastSnapSig = sig;
+      const bp = data.boss_profile || {};
+      if ($("#bossProfileMini")) {
+        $("#bossProfileMini").textContent = bp.preferred_address
+          ? `Boss: ${bp.preferred_address} · ${bp.timezone || "IST"} · ${bp.primary_currency_pair || "USD→INR"}`
+          : "Boss Brain Active";
+      }
       renderTodos(data.boss_todos || [], data.tasks || []);
       renderReminders(data.reminders || []);
       renderGuild(data.guild_messages || []);
@@ -725,6 +732,52 @@ if (typeof window !== "undefined") {
       state.cachedSnapshot = {};
       renderSnapshot({});
       toast("Local cache cleared");
+    });
+
+    function hapticTap() {
+      try {
+        window.Capacitor?.Plugins?.Haptics?.impact?.({ style: "LIGHT" });
+      } catch (_) {}
+    }
+
+    $("#runAllBossBtn")?.addEventListener("click", async () => {
+      hapticTap();
+      if (!state.phoneToken) return toast("Pair token in Pro tab first");
+      try {
+        const res = await fetch(`${baseUrl()}/api/phone/run-pending`, { method: "POST", headers: headers() });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d = await res.json();
+        toast(`Executed ${d.count || 0} queued Boss task(s)!`);
+        syncSnapshot();
+      } catch (err) {
+        toast(`Run queue failed: ${err.message}`);
+      }
+    });
+
+    $("#pastePairBtn")?.addEventListener("click", async () => {
+      hapticTap();
+      try {
+        let clipText = "";
+        if (window.Capacitor?.Plugins?.Clipboard?.read) {
+          const r = await window.Capacitor.Plugins.Clipboard.read();
+          clipText = r?.value || "";
+        } else if (navigator.clipboard?.readText) {
+          clipText = await navigator.clipboard.readText();
+        }
+        clipText = (clipText || "").trim();
+        if (!clipText) return toast("Clipboard is empty");
+        if (clipText.startsWith("{")) {
+          const parsed = JSON.parse(clipText);
+          if (parsed.serverUrl) $("#serverUrl").value = parsed.serverUrl;
+          if (parsed.token) $("#phoneToken").value = parsed.token;
+          toast("Pasted QR pairing JSON!");
+        } else {
+          $("#phoneToken").value = clipText;
+          toast("Pasted pairing token!");
+        }
+      } catch (_) {
+        toast("Paste manually into the token box.");
+      }
     });
 
     $("#autoFindBtn")?.addEventListener("click", autoFindPc);

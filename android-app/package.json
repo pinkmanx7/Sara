@@ -10,8 +10,12 @@
   },
   "dependencies": {
     "@capacitor/android": "^6.1.2",
+    "@capacitor/clipboard": "^6.0.2",
     "@capacitor/core": "^6.1.2",
-    "@capacitor/device": "^6.0.2"
+    "@capacitor/device": "^6.0.2",
+    "@capacitor/haptics": "^6.0.2",
+    "@capacitor/network": "^6.0.3",
+    "@capacitor/toast": "^6.0.3"
   },
   "devDependencies": {
     "@capacitor/cli": "^6.1.2"
