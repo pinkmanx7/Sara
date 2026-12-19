@@ -105,9 +105,17 @@ jobs:
             fi
           done
           # A package that declares its deps in pyproject.toml is only testable
-          # after installing itself.
-          if [ -f pyproject.toml ]; then pip install -e . || echo "pip install -e . failed, continuing"; fi
-          if [ -n "${{ vars.PIP_EXTRA }}" ]; then pip install ${{ vars.PIP_EXTRA }}; fi
+          # after installing itself. Test-only deps often live in an extra:
+          #   gh variable set PIP_EXTRAS --body "dev,serving"
+          if [ -f pyproject.toml ]; then
+            if [ -n "$EXTRAS" ]; then
+              pip install -e ".[$EXTRAS]" || pip install -e . || true
+            else
+              pip install -e . || echo "pip install -e . failed, continuing"
+            fi
+          fi
+        env:
+          EXTRAS: ${{ vars.PIP_EXTRAS }}
       - name: Syntax check
         run: python -m compileall -q .
       - name: Tests
@@ -115,7 +123,7 @@ jobs:
           set -euo pipefail
           if [ -d tests ] || compgen -G "test_*.py" >/dev/null; then
             pip install pytest
-            python -m pytest -q --maxfail=5 ${{ vars.PYTEST_ARGS }}
+            python -m pytest -q --maxfail=5
           else
             echo "skip: no tests"
           fi
