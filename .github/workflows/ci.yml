@@ -1,0 +1,27 @@
+# Drop this file into <repo>/.github/workflows/ci.yml
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    uses: pinkmanx7/ci-workflows/.github/workflows/reusable-ci.yml@v1
+    with:
+      # working_directory: android-app   # for monorepos
+      node_version: '20'
+      python_version: '3.12'
+      # 'build' runs build:schema (imports app.main -> numpy) and 'test' is
+      # `python -m unittest`; both are the python job's business. The node job
+      # only proves the npm-side tooling works.
+      node_scripts: 'typecheck,lint'
