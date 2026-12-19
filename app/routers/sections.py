@@ -359,28 +359,31 @@ def voice_open_app() -> dict[str, Any]:
     from app.services.wake_word import open_sara_app
     from app.config import settings as cfg
 
-    return open_sara_app(f"http://127.0.0.1:{cfg.port}")
+    return open_sara_app(f"http://127.0.0.1:{cfg.port}", fullscreen=True)
 
 
 @router.get("/voice/wake-words")
 def get_wake_words(request: Request) -> dict[str, Any]:
+    from app.services.wake_word import DEFAULT_WAKE_WORDS, sanitize_wake_words
+
     wl = getattr(request.app.state, "wake_listener", None)
-    words = wl.get_custom_words() if wl else ["Hey JARVIS", "JARVIS", "SARA", "Hey SARA"]
-    return {"wake_words": words}
+    words = wl.get_custom_words() if wl else sanitize_wake_words(DEFAULT_WAKE_WORDS)
+    return {"wake_words": words, "strict_app_open_only": ["Hey SARA", "SARA"]}
 
 
 @router.post("/voice/wake-words")
 def set_wake_words(payload: dict[str, Any], request: Request) -> dict[str, Any]:
+    from app.services.wake_word import sanitize_wake_words
+
     raw = payload.get("wake_words")
-    if isinstance(raw, list):
-        clean = ", ".join(str(w).strip() for w in raw if str(w).strip())
-    else:
-        clean = ", ".join(w.strip() for w in str(raw or "").split(",") if w.strip())
-    if not clean:
-        clean = "Hey JARVIS, JARVIS, SARA, Hey SARA"
+    sanitized = sanitize_wake_words(raw)
+    clean = ", ".join(sanitized)
     request.app.state.db.set_setting("wake_word_list", clean)
     wl = getattr(request.app.state, "wake_listener", None)
-    return {"wake_words": wl.get_custom_words() if wl else [w.strip() for w in clean.split(",")]}
+    return {
+        "wake_words": wl.get_custom_words() if wl else sanitized,
+        "strict_app_open_only": ["Hey SARA", "SARA"],
+    }
 
 
 @router.post("/voice/preset")

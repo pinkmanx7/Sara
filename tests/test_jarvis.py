@@ -265,8 +265,9 @@ class JarvisTestSuite(unittest.TestCase):
         self.assertEqual(match_wake_phrase("hello world"), (False, ""))
         ws_res = self.client.get("/api/voice/wake-status")
         self.assertEqual(ws_res.status_code, 200)
-        self.assertIn("SARA", ws_res.json()["wake_word"])
-        self.assertIn("Hey JARVIS", ws_res.json()["wake_word"])
+        self.assertEqual(ws_res.json()["wake_word"], "Hey SARA / SARA")
+        self.assertTrue(ws_res.json()["strict_mode"])
+        self.assertTrue(ws_res.json()["system_audio_guard"])
 
         with patch("app.routers.sections.transcribe_audio", return_value="list my open tasks"):
             stt_res = self.client.post(
@@ -526,21 +527,23 @@ class JarvisTestSuite(unittest.TestCase):
         from app.services.wake_word import match_wake_phrase
         from app.services.windows_auto import ALLOWED_WIN_APPS, run_windows_automation
 
-        # Phase 3: Custom wake words ("Hey JARVIS", "SARA")
-        matched, trailing = match_wake_phrase("Hey JARVIS mute volume")
+        # Phase 3: Strict Wake Word ("Hey SARA" / "SARA" ONLY)
+        matched, trailing = match_wake_phrase("Hey SARA mute volume")
         self.assertTrue(matched)
         self.assertEqual(trailing.lower(), "mute volume")
 
+        # Reject non-SARA wake words or lookalike noise words
+        for blocked in ("Hey JARVIS", "JARVIS", "Computer", "Sarah", "Sorry", "Sahara", "Open notepad"):
+            bm, _ = match_wake_phrase(blocked)
+            self.assertFalse(bm, f"'{blocked}' must NOT open SARA app")
+
         ww_get = self.client.get("/api/voice/wake-words")
         self.assertEqual(ww_get.status_code, 200)
-        self.assertIn("Hey JARVIS", ww_get.json()["wake_words"])
+        self.assertEqual(ww_get.json()["wake_words"], ["Hey SARA", "SARA"])
 
         ww_set = self.client.post("/api/voice/wake-words", json={"wake_words": "Hey JARVIS, SARA, Computer"})
         self.assertEqual(ww_set.status_code, 200)
-        self.assertIn("Computer", ww_set.json()["wake_words"])
-        m2, t2 = match_wake_phrase("Computer open notepad", ww_set.json()["wake_words"])
-        self.assertTrue(m2)
-        self.assertEqual(t2.lower(), "open notepad")
+        self.assertEqual(ww_set.json()["wake_words"], ["SARA"])
 
         # Phase 2: Natural voice presets
         for preset in ("bold_high", "alexa_crisp", "jarvis_calm"):
@@ -579,11 +582,11 @@ class JarvisTestSuite(unittest.TestCase):
         self.assertEqual(win_res.status_code, 200)
         self.assertTrue(win_res.json()["ok"])
 
-        # Phase 1, 7 & 8: Complete Alexa-like unified turn (multilingual audio STT + wake word + TTS + follow-up)
+        # Phase 1, 7 & 8: Complete Alexa-like unified turn (multilingual audio STT + Hey SARA + TTS + follow-up)
         with (
             patch(
                 "app.routers.sections.transcribe_audio_with_meta",
-                return_value={"text": "Hey JARVIS hola SARA", "language": "es"},
+                return_value={"text": "Hey SARA hola", "language": "es"},
             ),
             patch("app.routers.sections.synthesize_character_speech", return_value=b"RIFF....WAVEfmt "),
             patch("app.llm.OllamaClient.chat", side_effect=RuntimeError("offline")),
@@ -599,6 +602,89 @@ class JarvisTestSuite(unittest.TestCase):
         self.assertEqual(body["detected_language"], "es")
         self.assertTrue(body["follow_up_listen"])
         self.assertTrue(len(body["audio_wav_b64"]) > 0)
+
+    def test_fullscreen_strict_anti_echo_local_alexa_and_chatbox_ui(self) -> None:
+        import numpy as np
+        from types import SimpleNamespace
+        from app.services.voice import is_tts_wake_suppressed, mark_tts_active
+        from app.services.wake_word import (
+            has_human_speech_band,
+            is_confident_wake_segments,
+            open_sara_app,
+        )
+        from app.services.windows_auto import ALLOWED_WIN_APPS, run_windows_automation
+
+        # 1. Always Fullscreen checks
+        self.assertIn("--start-fullscreen", ALLOWED_WIN_APPS["sara"])
+        self.assertIn("--start-maximized", ALLOWED_WIN_APPS["sara"])
+        with patch("app.services.wake_word.subprocess.Popen") as mock_popen, patch("app.services.wake_word.sys.platform", "win32"):
+            launch_info = open_sara_app("http://127.0.0.1:8000", fullscreen=True)
+            self.assertTrue(launch_info["fullscreen"])
+            if launch_info.get("flags"):
+                self.assertIn("--start-fullscreen", launch_info["flags"])
+
+        # 2. Anti-System-Audio / Anti-Echo & Hallucination filters
+        mark_tts_active(2.5)
+        self.assertTrue(is_tts_wake_suppressed())
+
+        t = np.linspace(0.0, 1.0, 16000, dtype=np.float32)
+        hum_60hz = 0.2 * np.sin(2.0 * np.pi * 60.0 * t)
+        voice_1000hz = 0.2 * np.sin(2.0 * np.pi * 1000.0 * t)
+        self.assertFalse(has_human_speech_band(hum_60hz, 16000))
+        self.assertTrue(has_human_speech_band(voice_1000hz, 16000))
+
+        ok_low, txt_low = is_confident_wake_segments([SimpleNamespace(text="SARA", no_speech_prob=0.85, avg_logprob=-1.8)])
+        self.assertFalse(ok_low)
+        self.assertEqual(txt_low, "")
+
+        ok_hi, txt_hi = is_confident_wake_segments([SimpleNamespace(text="Hey SARA", no_speech_prob=0.05, avg_logprob=-0.15)])
+        self.assertTrue(ok_hi)
+        self.assertEqual(txt_hi, "Hey SARA")
+
+        # 3. Strictly Local-Only Alexa File & Routine Automation
+        lf = run_windows_automation("list_files", "workspace", value=10)
+        self.assertTrue(lf["ok"])
+        self.assertGreater(lf["count"], 0)
+
+        sf = run_windows_automation("search_files", "workspace", query="requirements")
+        self.assertTrue(sf["ok"])
+        self.assertTrue(any(m["name"] == "requirements.txt" for m in sf["matches"]))
+
+        rf = run_windows_automation("read_file", "requirements.txt")
+        self.assertTrue(rf["ok"])
+        self.assertIn("fastapi", rf["content"].lower())
+
+        # Block network URLs, UNC shares, System32, .env, and arbitrary executables
+        for unsafe_path in (
+            "https://evil.example.com/payload.txt",
+            r"\\192.168.1.99\share\secret.txt",
+            r"C:\Windows\System32\drivers\etc\hosts",
+            ".env",
+        ):
+            blk = run_windows_automation("read_file", unsafe_path)
+            self.assertFalse(blk["ok"], f"Unsafe path must be blocked: {unsafe_path}")
+
+        blk_exe = run_windows_automation("open_file", "notepad.exe")
+        self.assertFalse(blk_exe["ok"])
+
+        with (
+            patch("app.services.windows_auto.launch_windows_app", return_value={"ok": True}),
+            patch("app.services.windows_auto.control_volume", return_value={"ok": True}),
+        ):
+            rt = run_windows_automation("routine", "work_mode")
+            self.assertTrue(rt["ok"])
+            self.assertEqual(rt["routine"], "work_mode")
+
+        # 4. Chatbox UI Icons, Fullscreen container & Bindings check
+        html = self.client.get("/").text
+        for dom_id in ("fullscreenBtn", "chatCmdMenuBtn", "chatCmdDrawer", "chatLocalFileBtn", "clearChatBtn", "bar-mic-btn", "sendChatBtn"):
+            self.assertIn(f'id="{dom_id}"', html)
+        self.assertIn("w-full max-w-none", html)
+
+        js = self.client.get("/static/app.js").text
+        self.assertEqual(js.count("state.voiceLanguage = s.voice_language"), 1)
+        for handler in ('$("#fullscreenBtn")', '$("#chatCmdMenuBtn")', '$("#chatLocalFileBtn")', '$("#clearChatBtn")', '$("#bar-mic-btn")'):
+            self.assertIn(handler, js)
 
 
 if __name__ == "__main__":

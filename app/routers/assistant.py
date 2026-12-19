@@ -433,11 +433,12 @@ def run_windows_action(payload: dict[str, Any], request: Request) -> dict[str, A
 
     action = str(payload.get("action") or "").strip()
     target = str(payload.get("target") or "").strip()
+    query = str(payload.get("query") or "").strip()
     val = payload.get("value")
     if not action:
         raise HTTPException(status_code=400, detail="action is required")
-    res = run_windows_automation(action=action, target=target, value=int(val) if val is not None else None)
-    request.app.state.db.log_activity("windows.automation", f"Windows automation: {action} {target}".strip())
+    res = run_windows_automation(action=action, target=target, value=int(val) if val is not None else None, query=query)
+    request.app.state.db.log_activity("windows.automation", f"Local Alexa automation: {action} {target or query}".strip())
     return res
 
 

@@ -416,7 +416,7 @@ OLLAMA_TOOLS_SCHEMA: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "open_sara_app",
-            "description": "Open or focus the SARA AGENT app window when Boss says 'Hey JARVIS', 'SARA', or 'open sara app'.",
+            "description": "Open or focus the SARA AGENT app window in full screen strictly when Boss says 'SARA' or 'Hey SARA'.",
             "parameters": {"type": "object", "properties": {}},
         },
     },
@@ -424,7 +424,7 @@ OLLAMA_TOOLS_SCHEMA: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "windows_automation",
-            "description": "Automate Windows desktop: open whitelisted apps (notepad, calc, explorer, terminal, vscode, chrome, edge), control volume (volume_up, volume_down, volume_mute, volume_unmute, volume_set), media (play_pause, next, prev), capture screenshot, or clipboard.",
+            "description": "Strictly local-only Alexa automation: open whitelisted local apps (sara, notepad, calc, explorer, terminal, vscode, chrome, edge), access ONLY local files/folders (list_files, search_files, read_file, open_file inside workspace/Desktop/Documents/Downloads), run Alexa routines (work_mode, focus_mode, chill_mode, morning_routine), control volume, media, screenshot, or clipboard.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -432,6 +432,11 @@ OLLAMA_TOOLS_SCHEMA: list[dict[str, Any]] = [
                         "type": "string",
                         "enum": [
                             "launch_app",
+                            "list_files",
+                            "search_files",
+                            "read_file",
+                            "open_file",
+                            "routine",
                             "volume_up",
                             "volume_down",
                             "volume_mute",
@@ -446,6 +451,7 @@ OLLAMA_TOOLS_SCHEMA: list[dict[str, Any]] = [
                         ],
                     },
                     "target": {"type": "string"},
+                    "query": {"type": "string"},
                     "value": {"type": "integer"},
                 },
                 "required": ["action"],
@@ -1034,8 +1040,8 @@ class ToolExecutor:
             from app.services.wake_word import open_sara_app
             from app.config import settings as cfg
 
-            res = open_sara_app(f"http://127.0.0.1:{cfg.port}")
-            self.db.log_activity("app.opened", "Opened SARA AGENT desktop window via voice command")
+            res = open_sara_app(f"http://127.0.0.1:{cfg.port}", fullscreen=True)
+            self.db.log_activity("app.opened", "Opened SARA AGENT fullscreen desktop window via voice command")
             return res
 
         if tool_name == "windows_automation":
@@ -1043,9 +1049,15 @@ class ToolExecutor:
 
             action = str(args.get("action", "")).strip()
             target = str(args.get("target", "")).strip()
+            query = str(args.get("query", "")).strip()
             val = args.get("value")
-            res = run_windows_automation(action=action, target=target, value=int(val) if val is not None else None)
-            self.db.log_activity("windows.automation", f"Windows automation: {action} {target}".strip())
+            res = run_windows_automation(
+                action=action,
+                target=target,
+                value=int(val) if val is not None else None,
+                query=query,
+            )
+            self.db.log_activity("windows.automation", f"Local Alexa automation: {action} {target or query}".strip())
             return res
 
         raise ValueError(f"Unknown tool: {tool_name}")

@@ -150,7 +150,7 @@ globalThis.tailwind.config = {
   </style>
 </head>
 <body class="bg-dark-surface text-dark-on-surface font-body antialiased">
-  <div class="min-h-screen flex flex-col max-w-[1440px] mx-auto px-6 py-4 gap-4">
+  <div class="min-h-screen w-full max-w-none flex flex-col px-4 sm:px-6 py-3 gap-4">
 
     <!-- Top Tactical Command Header -->
     <header class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-dark-outline-variant">
@@ -205,8 +205,13 @@ globalThis.tailwind.config = {
           <span>Phone Screen</span>
         </button>
 
+        <button id="fullscreenBtn" type="button" title="Toggle Full Screen App (F11)" aria-label="Toggle Full Screen" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded bg-dark-surface-container-low text-dark-on-surface border border-dark-outline-variant font-headline text-label-sm hover:border-dark-primary">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+          <span id="fullscreenLabel">Fullscreen</span>
+        </button>
+
         <button id="toggle-chat-btn" type="button" aria-expanded="true" aria-controls="chatspace-rail" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-dark-surface-container-high text-dark-on-surface border border-dark-outline-variant font-headline text-label-sm hover:bg-dark-surface-container-highest">
-          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">dock_to_right</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg>
           <span id="toggle-chat-label">Hide Chatspace</span>
         </button>
       </div>
@@ -413,11 +418,17 @@ globalThis.tailwind.config = {
         <aside id="chatspace-rail" class="bg-dark-surface-container-low border border-dark-outline-variant rounded-md flex flex-col justify-between min-h-[700px]">
           <div class="px-5 py-4 border-b border-dark-outline-variant flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
-              <span class="material-symbols-outlined text-dark-primary text-[20px]" aria-hidden="true">forum</span>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-dark-primary shrink-0" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
               <h2 class="font-headline text-title-lg text-dark-on-surface">Chatspace</h2>
             </div>
-            <div class="flex items-center gap-2">
-              <span id="activeSessionLabel" class="font-mono text-mono-md text-dark-on-surface-variant truncate max-w-[140px]">New Session</span>
+            <div class="flex items-center gap-1.5">
+              <span id="activeSessionLabel" class="font-mono text-mono-md text-dark-on-surface-variant truncate max-w-[110px]">New Session</span>
+              <button id="chatLocalFileBtn" type="button" title="Browse Local Workspace Files (Offline Sandbox)" aria-label="List local files" class="inline-flex items-center justify-center w-8 h-8 rounded bg-dark-surface-container-high border border-dark-outline-variant text-dark-primary hover:border-dark-primary">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+              </button>
+              <button id="clearChatBtn" type="button" title="Clear Chat Display / Start Fresh" aria-label="Clear chat" class="inline-flex items-center justify-center w-8 h-8 rounded bg-dark-surface-container-high border border-dark-outline-variant text-dark-on-surface-variant hover:text-dark-error hover:border-dark-error">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/></svg>
+              </button>
               <button id="sidebarNewChatBtn" type="button" class="px-2.5 py-1 rounded bg-dark-surface-container-high border border-dark-outline-variant font-label text-label-sm text-dark-primary hover:border-dark-primary">+ New Chat</button>
             </div>
           </div>
@@ -429,27 +440,41 @@ globalThis.tailwind.config = {
 
           <!-- Quick Prompts & Persistent Command Bar -->
           <div class="p-4 border-t border-dark-outline-variant flex flex-col gap-3 bg-dark-surface-container rounded-b-md">
+            <!-- Interactive Local Alexa Command Drawer (toggled by Terminal icon) -->
+            <div id="chatCmdDrawer" class="hidden p-2.5 rounded bg-dark-surface-container-lowest border border-dark-primary/60 flex flex-wrap gap-1.5">
+              <span class="w-full font-mono text-[11px] text-dark-primary uppercase tracking-wider mb-0.5">Local Alexa Automation Commands (PC-Only Sandbox)</span>
+              <button type="button" class="cmd-drawer-btn px-2.5 py-1 rounded bg-dark-surface-container border border-dark-outline-variant text-xs hover:border-dark-primary" data-prompt="list local files in workspace">📂 Workspace Files</button>
+              <button type="button" class="cmd-drawer-btn px-2.5 py-1 rounded bg-dark-surface-container border border-dark-outline-variant text-xs hover:border-dark-primary" data-prompt="list local files in desktop">🖥 Desktop Files</button>
+              <button type="button" class="cmd-drawer-btn px-2.5 py-1 rounded bg-dark-surface-container border border-dark-outline-variant text-xs hover:border-dark-primary" data-win-app="notepad">📝 Open Notepad</button>
+              <button type="button" class="cmd-drawer-btn px-2.5 py-1 rounded bg-dark-surface-container border border-dark-outline-variant text-xs hover:border-dark-primary" data-win-app="calc">🧮 Calculator</button>
+              <button type="button" class="cmd-drawer-btn px-2.5 py-1 rounded bg-dark-surface-container border border-dark-outline-variant text-xs hover:border-dark-primary" data-routine="work_mode">⚡ Work Routine</button>
+              <button type="button" class="cmd-drawer-btn px-2.5 py-1 rounded bg-dark-surface-container border border-dark-outline-variant text-xs hover:border-dark-primary" data-routine="focus_mode">🎯 Focus Routine</button>
+            </div>
+
             <div class="flex flex-wrap items-center gap-2">
               <button type="button" class="chip-btn px-3 py-1 rounded-full bg-dark-surface-container-low border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary" data-prompt="List my open tasks">/tasks</button>
+              <button type="button" class="chip-btn px-3 py-1 rounded-full bg-dark-surface-container-low border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary" data-prompt="list local files in workspace">/files</button>
               <button type="button" class="chip-btn px-3 py-1 rounded-full bg-dark-surface-container-low border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary" data-prompt="Convert 100 USD into INR">/usd to inr</button>
-              <button type="button" class="chip-btn px-3 py-1 rounded-full bg-dark-surface-container-low border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary" data-prompt="search web latest AI news">/web</button>
+              <button type="button" class="chip-btn px-3 py-1 rounded-full bg-dark-surface-container-low border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary" data-prompt="run routine work_mode">/routine</button>
               <button type="button" class="chip-btn px-3 py-1 rounded-full bg-dark-surface-container-low border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary" data-prompt="git status">/git</button>
               <button type="button" class="chip-btn px-3 py-1 rounded-full bg-dark-surface-container-low border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary" data-prompt="fetch phone details">/phone</button>
             </div>
 
             <form id="chatForm" class="flex items-center gap-2">
-              <label class="flex-1 relative flex items-center">
-                <span class="sr-only">Command SARA</span>
-                <span aria-hidden="true" class="material-symbols-outlined absolute left-3 text-dark-on-surface-variant text-[20px]">terminal</span>
-                <input id="chatInput" type="text" placeholder="Ask SARA or type /tasks, /remind..." class="w-full rounded bg-dark-surface-container-lowest border border-dark-outline-variant pl-10 pr-4 py-2.5 text-body-md text-dark-on-surface placeholder:text-dark-on-surface-variant focus:border-dark-primary focus:ring-1 focus:ring-dark-primary">
-              </label>
+              <div class="flex-1 relative flex items-center">
+                <button id="chatCmdMenuBtn" type="button" title="Toggle Local Alexa Automation Menu" aria-label="Local Alexa Command Menu" aria-expanded="false" class="absolute left-2 inline-flex items-center justify-center w-7 h-7 rounded text-dark-primary hover:bg-dark-surface-container-high z-10">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+                </button>
+                <input id="chatInput" type="text" placeholder="Ask SARA or click >_ for local apps & files..." class="w-full rounded bg-dark-surface-container-lowest border border-dark-outline-variant pl-11 pr-4 py-2.5 text-body-md text-dark-on-surface placeholder:text-dark-on-surface-variant focus:border-dark-primary focus:ring-1 focus:ring-dark-primary">
+              </div>
 
-              <button id="bar-mic-btn" type="button" aria-label="Voice input" class="inline-flex items-center justify-center w-10 h-10 rounded bg-dark-surface-container-high text-dark-primary border border-dark-outline-variant hover:bg-dark-surface-container-highest shrink-0">
-                <span class="material-symbols-outlined text-[20px]">mic</span>
+              <button id="bar-mic-btn" type="button" title="Voice Input" aria-label="Voice input" aria-pressed="false" class="inline-flex items-center justify-center w-10 h-10 rounded bg-dark-surface-container-high text-dark-primary border border-dark-outline-variant hover:bg-dark-surface-container-highest shrink-0">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
               </button>
 
-              <button id="sendChatBtn" type="submit" class="inline-flex items-center justify-center px-4 py-2.5 rounded bg-dark-primary-container text-dark-on-primary-container font-headline text-label-lg hover:bg-light-primary shrink-0">
-                Send
+              <button id="sendChatBtn" type="submit" title="Send Message" class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded bg-dark-primary-container text-dark-on-primary-container font-headline text-label-lg hover:bg-light-primary shrink-0">
+                <span>Send</span>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
               </button>
             </form>
           </div>
@@ -599,16 +624,16 @@ globalThis.tailwind.config = {
           <div class="pt-3 border-t border-dark-outline-variant flex flex-col gap-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="text-xs">
-                <strong class="text-dark-primary">Custom Wake Words ("Hey JARVIS" / "SARA"):</strong>
+                <strong class="text-dark-primary">Strict Voice Open ("Hey SARA" / "SARA" Only · System Audio Guard ON):</strong>
                 <span id="wakeStatusText" class="text-dark-on-surface-variant ml-1">Checking...</span>
               </div>
               <div class="flex flex-wrap gap-2">
                 <button type="button" id="wakeToggleBtn" class="px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs font-bold">🎙 Toggle Wake</button>
-                <button type="button" id="wakeCalibrateBtn" class="px-3 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container text-xs font-bold">🎯 Train Wake Voice</button>
+                <button type="button" id="wakeCalibrateBtn" class="px-3 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container text-xs font-bold">🎯 Train "Hey SARA"</button>
               </div>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              <input id="wakeWordsInput" type="text" placeholder="Hey JARVIS, JARVIS, SARA, Hey SARA" class="flex-1 min-w-[200px] rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-3 py-1.5 text-xs text-dark-on-surface font-mono">
+              <input id="wakeWordsInput" type="text" placeholder="Hey SARA, SARA" class="flex-1 min-w-[200px] rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-3 py-1.5 text-xs text-dark-on-surface font-mono">
               <button type="button" id="saveWakeWordsBtn" class="px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-primary text-dark-primary text-xs font-bold">Save Wake Words</button>
             </div>
           </div>

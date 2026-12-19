@@ -326,20 +326,70 @@ class JarvisAgent:
                 events,
             )
 
-        if lower in ("sara", "sarah", "hey sara", "open sara", "open sara app", "launch sara", "launch sara agent", "wake up sara", "hey jarvis", "jarvis", "open jarvis"):
+        if lower in ("sara", "hey sara", "open sara", "open sara app", "launch sara", "launch sara agent"):
             res = self.tool_executor.invoke("open_sara_app", {}, conversation_id=conv_id)
             events.append(res)
-            return "At your service, Boss! SARA / JARVIS is open and ready.", events
+            return "At your service, Boss! SARA AGENT is open in full screen and ready.", events
 
-        # Phase 6: Windows Desktop Automation fast-path
-        win_open = re.match(r"^(?:open|launch|start)\s+(notepad|calculator|calc|explorer|paint|cmd|powershell|terminal|edge|browser|chrome|vscode|code|taskmgr)\b", lower)
+        # Phase 6: Local-Only Alexa Desktop, File & Routine Automation fast-paths
+        win_open = re.match(r"^(?:open|launch|start)\s+(sara|notepad|calculator|calc|explorer|paint|cmd|powershell|terminal|edge|browser|chrome|vscode|code|taskmgr)\b", lower)
         if win_open:
             app_key = win_open.group(1)
             res = self.tool_executor.invoke("windows_automation", {"action": "launch_app", "target": app_key}, conversation_id=conv_id)
             events.append(res)
             if res.get("ok") and res["output"].get("ok"):
-                return f"Opened **{app_key}** on Windows, Boss.", events
+                return f"Opened **{app_key}** locally on Windows, Boss.", events
             return f"Could not open {app_key}: {(res.get('output') or {}).get('error', 'error')}", events
+
+        list_files_m = re.match(r"^(?:list|show)\s+(?:local\s+)?files(?:\s+(?:in|on)\s+(.+))?$", lower)
+        if list_files_m:
+            folder_target = (list_files_m.group(1) or "workspace").strip()
+            res = self.tool_executor.invoke("windows_automation", {"action": "list_files", "target": folder_target}, conversation_id=conv_id)
+            events.append(res)
+            out = res.get("output") or {}
+            if out.get("ok"):
+                names = "\n".join(f"- `[{e['type']}]` {e['name']}" for e in out.get("entries", [])[:15]) or "- (empty folder)"
+                return f"**Local Files in `{out.get('folder')}`:**\n{names}", events
+            return out.get("error", "Could not list local files."), events
+
+        search_files_m = re.match(r"^(?:search|find)\s+(?:local\s+)?files?\s+(?:for\s+)?(.+)$", text, flags=re.IGNORECASE)
+        if search_files_m:
+            q = search_files_m.group(1).strip()
+            res = self.tool_executor.invoke("windows_automation", {"action": "search_files", "query": q, "target": "workspace"}, conversation_id=conv_id)
+            events.append(res)
+            out = res.get("output") or {}
+            if out.get("ok"):
+                lines = "\n".join(f"- `{m['name']}` (`{m['path']}`)" for m in out.get("matches", [])[:12]) or "- No matching local files found."
+                return f"**Local File Matches for `{q}`:**\n{lines}", events
+            return out.get("error", "Could not search local files."), events
+
+        read_file_m = re.match(r"^(?:read|inspect)\s+(?:local\s+)?file\s+(.+)$", text, flags=re.IGNORECASE)
+        if read_file_m:
+            fpath = read_file_m.group(1).strip()
+            res = self.tool_executor.invoke("windows_automation", {"action": "read_file", "target": fpath}, conversation_id=conv_id)
+            events.append(res)
+            out = res.get("output") or {}
+            if out.get("ok"):
+                return f"**Local File `{out.get('path')}`:**\n```\n{out.get('content', '')[:1200]}\n```", events
+            return out.get("error", "Could not read local file."), events
+
+        open_file_m = re.match(r"^open\s+local\s+file\s+(.+)$", text, flags=re.IGNORECASE)
+        if open_file_m:
+            fpath = open_file_m.group(1).strip()
+            res = self.tool_executor.invoke("windows_automation", {"action": "open_file", "target": fpath}, conversation_id=conv_id)
+            events.append(res)
+            out = res.get("output") or {}
+            return out.get("status") or out.get("error") or "Done.", events
+
+        routine_m = re.match(r"^(?:run|start|activate)\s+(?:alexa\s+)?routine\s+(.+)$", lower)
+        if routine_m:
+            rname = routine_m.group(1).strip()
+            res = self.tool_executor.invoke("windows_automation", {"action": "routine", "target": rname}, conversation_id=conv_id)
+            events.append(res)
+            out = res.get("output") or {}
+            if out.get("ok"):
+                return f"Executed local Alexa routine **{out.get('routine')}** ({len(out.get('steps', []))} steps), Boss.", events
+            return out.get("error", "Routine failed."), events
 
         if any(k in lower for k in ("mute volume", "mute sound", "mute audio")):
             res = self.tool_executor.invoke("windows_automation", {"action": "volume_mute"}, conversation_id=conv_id)

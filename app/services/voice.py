@@ -18,6 +18,28 @@ VOICE_MODELS_DIR = BASE_DIR / "models" / "voice"
 
 _whisper_lock = threading.Lock()
 _whisper_models: dict[str, Any] = {}
+_wake_suppress_until: float = 0.0
+_wake_suppress_lock = threading.Lock()
+
+
+def mark_tts_active(duration_seconds: float = 3.0) -> None:
+    """Suppress wake-word mic listening while SARA TTS audio plays so speaker echo cannot self-trigger."""
+    import time
+
+    global _wake_suppress_until
+    pad = max(1.5, min(20.0, float(duration_seconds) + 1.5))
+    until = time.monotonic() + pad
+    with _wake_suppress_lock:
+        if until > _wake_suppress_until:
+            _wake_suppress_until = until
+
+
+def is_tts_wake_suppressed() -> bool:
+    """Return True while recent TTS playback may still echo into the microphone."""
+    import time
+
+    with _wake_suppress_lock:
+        return time.monotonic() < _wake_suppress_until
 
 VOICE_PRESETS: dict[str, dict[str, Any]] = {
     "bold_high": {"label": "SARA Bold High-Pitch", "voice_name": "en_US-kristin-medium", "pitch": 5, "rate": 2, "engine": "piper"},
@@ -305,6 +327,11 @@ def synthesize_character_speech(
     if engine == "piper":
         wav_bytes = _synthesize_piper_wav(spoken, voice_name, pitch=pitch, rate=rate)
         if wav_bytes:
+            # Estimate spoken duration from byte length (~44k bytes/sec at 22kHz 16-bit mono)
+            mark_tts_active(max(2.0, len(wav_bytes) / 44100.0))
             return wav_bytes
 
-    return _synthesize_sapi_wav(spoken, voice_name=voice_name, pitch=pitch, rate=rate)
+    wav_sapi = _synthesize_sapi_wav(spoken, voice_name=voice_name, pitch=pitch, rate=rate)
+    if wav_sapi:
+        mark_tts_active(max(2.0, len(wav_sapi) / 44100.0))
+    return wav_sapi

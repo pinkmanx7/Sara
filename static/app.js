@@ -334,6 +334,10 @@ async function toggleVoiceMic() {
     recorder.onstart = () => {
       state.isListening = true;
       $("#voiceMicBtn")?.classList.add("listening");
+      if ($("#bar-mic-btn")) {
+        $("#bar-mic-btn").setAttribute("aria-pressed", "true");
+        $("#bar-mic-btn").classList.add("ring-2", "ring-dark-error", "text-dark-error");
+      }
       if ($("#voiceMicLabel")) $("#voiceMicLabel").textContent = "Listening...";
       toast("Listening — speak now", "info");
       setVoiceHudState("listening", "Listening for Command", "Auto-sends after pause or click Pause Listening.");
@@ -345,6 +349,10 @@ async function toggleVoiceMic() {
       if (vadRaf) cancelAnimationFrame(vadRaf);
       if (vadCtx) vadCtx.close().catch(() => {});
       $("#voiceMicBtn")?.classList.remove("listening");
+      if ($("#bar-mic-btn")) {
+        $("#bar-mic-btn").setAttribute("aria-pressed", "false");
+        $("#bar-mic-btn").classList.remove("ring-2", "ring-dark-error", "text-dark-error");
+      }
       if ($("#voiceMicLabel")) $("#voiceMicLabel").textContent = "Speak";
       if (state.mediaStream) {
         state.mediaStream.getTracks().forEach((t) => t.stop());
@@ -699,7 +707,7 @@ function appendMessageBubble(role, content, toolEvents = [], modelUsed = "") {
     bubble.textContent = content;
   }
 
-  if (role === "assistant" && (toolEvents.length || modelUsed)) {
+  if (role === "assistant") {
     const meta = document.createElement("div");
     meta.className = "mt-2 flex flex-wrap items-center gap-2 text-xs text-dark-on-surface-variant";
     if (modelUsed) meta.innerHTML += `<span class="font-mono">${escapeHtml(modelUsed)}</span>`;
@@ -708,11 +716,32 @@ function appendMessageBubble(role, content, toolEvents = [], modelUsed = "") {
     });
     const replayBtn = document.createElement("button");
     replayBtn.type = "button";
-    replayBtn.className = "px-2 py-0.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs text-dark-primary";
+    replayBtn.className = "px-2 py-0.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs text-dark-primary hover:border-dark-primary";
     replayBtn.textContent = "🔊 Speak";
     replayBtn.onclick = () => speakCharacterVoice(content);
     meta.appendChild(replayBtn);
+
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.className = "px-2 py-0.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs text-dark-on-surface-variant hover:text-dark-on-surface";
+    copyBtn.textContent = "📋 Copy";
+    copyBtn.onclick = () => {
+      navigator.clipboard?.writeText(content || "").then(() => toast("Copied reply", "success")).catch(() => {});
+    };
+    meta.appendChild(copyBtn);
     bubble.appendChild(meta);
+  } else {
+    const uMeta = document.createElement("div");
+    uMeta.className = "mt-1 flex justify-end";
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.className = "text-[10px] opacity-75 hover:opacity-100 underline";
+    copyBtn.textContent = "Copy";
+    copyBtn.onclick = () => {
+      navigator.clipboard?.writeText(content || "").then(() => toast("Copied prompt", "success")).catch(() => {});
+    };
+    uMeta.appendChild(copyBtn);
+    bubble.appendChild(uMeta);
   }
   wrapper.appendChild(bubble);
   container.appendChild(wrapper);
@@ -821,10 +850,19 @@ async function sendChatMessage(text, fromVoice = false) {
       meta.innerHTML += `<span class="tool-pill">${escapeHtml(t.tool_name)}</span>`;
     });
     const replayBtn = document.createElement("button");
+    replayBtn.type = "button";
     replayBtn.className = "mini-btn";
     replayBtn.textContent = "🔊 Speak";
     replayBtn.onclick = () => speakCharacterVoice(fullReply);
     meta.appendChild(replayBtn);
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.className = "mini-btn";
+    copyBtn.textContent = "📋 Copy";
+    copyBtn.onclick = () => {
+      navigator.clipboard?.writeText(fullReply || "").then(() => toast("Copied reply", "success")).catch(() => {});
+    };
+    meta.appendChild(copyBtn);
     liveBubble.appendChild(meta);
 
     await Promise.all([loadConversations(), loadApprovals(), refreshHealth()]);
@@ -1268,8 +1306,64 @@ function bindEvents() {
     switchView("chat");
   };
 
-  $("#newChatBtn").addEventListener("click", startFreshChat);
+  $("#newChatBtn")?.addEventListener("click", startFreshChat);
   $("#sidebarNewChatBtn")?.addEventListener("click", startFreshChat);
+
+  $("#clearChatBtn")?.addEventListener("click", () => {
+    startFreshChat();
+    toast("Chat cleared", "info");
+  });
+
+  $("#chatLocalFileBtn")?.addEventListener("click", () => {
+    sendChatMessage("list local files in workspace");
+  });
+
+  $("#fullscreenBtn")?.addEventListener("click", async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch (err) {
+      toast(`Fullscreen note: ${err.message}`, "info");
+    }
+  });
+
+  document.addEventListener("fullscreenchange", () => {
+    const lbl = $("#fullscreenLabel");
+    if (lbl) lbl.textContent = document.fullscreenElement ? "Exit Full" : "Fullscreen";
+  });
+
+  $("#chatCmdMenuBtn")?.addEventListener("click", () => {
+    const drawer = $("#chatCmdDrawer");
+    const btn = $("#chatCmdMenuBtn");
+    if (!drawer || !btn) return;
+    const isHidden = drawer.classList.toggle("hidden");
+    btn.setAttribute("aria-expanded", String(!isHidden));
+  });
+
+  $$(".cmd-drawer-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      $("#chatCmdDrawer")?.classList.add("hidden");
+      $("#chatCmdMenuBtn")?.setAttribute("aria-expanded", "false");
+      if (btn.dataset.prompt) {
+        sendChatMessage(btn.dataset.prompt);
+      } else if (btn.dataset.winApp) {
+        try {
+          const r = await api("/api/windows/run", {
+            method: "POST",
+            body: JSON.stringify({ action: "launch_app", target: btn.dataset.winApp }),
+          });
+          toast(r.ok ? `Launched ${btn.dataset.winApp} locally` : (r.error || "Launch failed"), r.ok ? "success" : "error");
+        } catch (err) {
+          toast(`Launch failed: ${err.message}`, "error");
+        }
+      } else if (btn.dataset.routine) {
+        sendChatMessage(`run routine ${btn.dataset.routine}`);
+      }
+    });
+  });
 
   $("#voice-core-btn")?.addEventListener("click", toggleVoiceMic);
   $("#voice-action-btn")?.addEventListener("click", toggleVoiceMic);
@@ -1478,11 +1572,7 @@ function bindEvents() {
     state.autoSpeak = $("#settingAutoSpeak").checked;
     $("#autoSpeakBtn").classList.toggle("active", state.autoSpeak);
     $("#autoSpeakBtn").textContent = state.autoSpeak ? "🔊 Voice ON" : "🔇 Muted";
-    state.voiceLanguage = s.voice_language || "auto";
-  if ($("#voiceLanguageSelect")) $("#voiceLanguageSelect").value = state.voiceLanguage;
-  if ($("#hudLangBadge")) $("#hudLangBadge").textContent = `LANG: ${String(state.voiceLanguage).toUpperCase()}`;
-
-  state.voiceSettings = {
+    state.voiceSettings = {
       engine: $("#settingVoiceEngine").value,
       voice_name: $("#settingVoiceName").value,
       pitch: Number($("#settingVoicePitch").value),
@@ -1535,12 +1625,15 @@ function bindEvents() {
   );
 
   $("#saveWakeWordsBtn")?.addEventListener("click", async () => {
-    const raw = $("#wakeWordsInput")?.value || "Hey JARVIS, JARVIS, SARA, Hey SARA";
+    const raw = $("#wakeWordsInput")?.value || "Hey SARA, SARA";
     const res = await api("/api/voice/wake-words", {
       method: "POST",
       body: JSON.stringify({ wake_words: raw }),
     });
-    toast(`Wake words updated: ${(res.wake_words || []).join(", ")}`, "success");
+    if ($("#wakeWordsInput") && Array.isArray(res.wake_words)) {
+      $("#wakeWordsInput").value = res.wake_words.join(", ");
+    }
+    toast(`Strict wake words locked: ${(res.wake_words || []).join(", ")}`, "success");
     loadWakeStatus();
   });
 
@@ -1567,18 +1660,14 @@ function bindEvents() {
     }
   });
 
-  $("#testVoiceBtn").addEventListener("click", () => {
-    state.voiceLanguage = s.voice_language || "auto";
-  if ($("#voiceLanguageSelect")) $("#voiceLanguageSelect").value = state.voiceLanguage;
-  if ($("#hudLangBadge")) $("#hudLangBadge").textContent = `LANG: ${String(state.voiceLanguage).toUpperCase()}`;
-
-  state.voiceSettings = {
+  $("#testVoiceBtn")?.addEventListener("click", () => {
+    state.voiceSettings = {
       engine: $("#settingVoiceEngine").value,
       voice_name: $("#settingVoiceName").value,
       pitch: Number($("#settingVoicePitch").value),
       rate: Number($("#settingVoiceRate").value),
     };
-    speakCharacterVoice("Good evening, sir. All systems are online and ready for your command.");
+    speakCharacterVoice("Good evening, Boss. Strict Hey SARA voice core is online in full screen mode.");
   });
 
   $("#settingsForm").addEventListener("submit", async (e) => {
