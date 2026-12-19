@@ -434,6 +434,31 @@ CORE_SARA_EXAMPLES: list[dict[str, Any]] = [
         {"name": "windows_automation", "arguments": {"action": "launch_app", "target": "calculator"}},
         {"ok": True, "action": "launch_app", "target": "calculator"},
     ),
+    # --- Multi-Agent Specialist Routing & Pro Assistant Workflows ---
+    _make_sample(
+        "[SPECIALIST: CODE_AGENT]\n\nBoss Request: Check git status and verify test readiness",
+        "Code Agent checked `D:\\Jarvis`: branch `main` is active and ready for test execution, Boss.",
+        {"name": "git_workspace_status", "arguments": {}},
+        {"branch": "main", "changed_files": [], "recent_commits": ["acf388b fix(voice)"]},
+    ),
+    _make_sample(
+        "[SPECIALIST: WEB_AGENT]\n\nBoss Request: Convert 250 USD to INR with live rates",
+        "Web & FX Agent checked live exchange rates: 250 USD = 21,125.00 INR, Boss.",
+        {"name": "convert_currency", "arguments": {"amount": 250, "from_currency": "USD", "to_currency": "INR"}},
+        {"amount": 250, "from": "USD", "to": "INR", "rate": 84.5, "converted": 21125.0},
+    ),
+    _make_sample(
+        "[SPECIALIST: PHONE_GUILD]\n\nBoss Request: Check connected phone battery and notify me build passed",
+        "Phone Guild synced with your Samsung SM-S918B (88% battery) and pushed your build alert, Boss.",
+        {"name": "get_linked_phone_details", "arguments": {}},
+        {"phone_connected": True, "phone_device": {"device_name": "Samsung SM-S918B", "battery": "88%", "os_version": "Android 14"}},
+    ),
+    _make_sample(
+        "[SPECIALIST: MEMORY_AGENT]\n\nBoss Request: Save that our next milestone is SARA MK-V Pro HUD with live screen vision",
+        "Saved to your Long-Term Memory Vault, Boss: SARA MK-V Pro HUD milestone with live screen vision.",
+        {"name": "save_memory", "arguments": {"content": "Next SARA milestone: MK-V Pro HUD with live screen-vision co-pilot and visual workflow studio.", "kind": "project"}},
+        {"id": 21, "kind": "project"},
+    ),
 ]
 
 

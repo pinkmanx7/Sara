@@ -1036,6 +1036,41 @@ class JarvisTestSuite(unittest.TestCase):
             self.assertTrue(r3.json()["tool_events"][0]["requires_approval"])
             self.assertEqual(r3.json()["tool_events"][0]["tool_name"], expected_tool)
 
+    def test_multi_agent_specialists_and_pipeline(self) -> None:
+        st = self.client.get("/api/agents/status")
+        self.assertEqual(st.status_code, 200)
+        body = st.json()
+        self.assertEqual(body["trained_agents"], 7)
+        agent_ids = {a["id"] for a in body["agents"]}
+        self.assertEqual(
+            agent_ids,
+            {"voice_agent", "boss_brain", "memory_agent", "windows_agent", "code_agent", "web_agent", "phone_guild"},
+        )
+        for a in body["agents"]:
+            self.assertTrue(a.get("role"))
+            self.assertTrue(a.get("preferred_tools"))
+
+        # Sequential multi-agent DAG pipeline: Memory Vault + Boss Brain
+        pipe = self.client.post(
+            "/api/agents/pipeline",
+            json={
+                "steps": [
+                    {"agent_id": "memory_agent", "instruction": "Apollo"},
+                    {"agent_id": "boss_brain", "instruction": "Plan MK-V Pro HUD sprint"},
+                ]
+            },
+        )
+        self.assertEqual(pipe.status_code, 200)
+        pdata = pipe.json()
+        self.assertEqual(pdata["pipeline_steps"], 2)
+        self.assertEqual(pdata["results"][0]["agent"], "memory_agent")
+        self.assertEqual(pdata["results"][1]["agent"], "boss_brain")
+
+        after = self.client.get("/api/agents/status").json()
+        counts = {a["id"]: a["dispatch_count"] for a in after["agents"]}
+        self.assertGreaterEqual(counts["memory_agent"], 1)
+        self.assertGreaterEqual(counts["boss_brain"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

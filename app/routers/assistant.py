@@ -427,6 +427,14 @@ def dispatch_agent_task(payload: dict[str, str], request: Request) -> dict[str, 
     return request.app.state.agents_hub.dispatch(agent_id, instruction)
 
 
+@router.post("/agents/pipeline")
+def dispatch_agent_pipeline(payload: dict[str, Any], request: Request) -> dict[str, Any]:
+    steps = payload.get("steps") or []
+    if not isinstance(steps, list) or not steps:
+        raise HTTPException(status_code=400, detail="steps list is required")
+    return request.app.state.agents_hub.dispatch_pipeline(steps)
+
+
 @router.post("/windows/run")
 def run_windows_action(payload: dict[str, Any], request: Request) -> dict[str, Any]:
     from app.services.windows_auto import run_windows_automation
