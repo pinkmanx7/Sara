@@ -20,6 +20,25 @@ from app.services.memory import fallback_embed
 # sys.platform does not work on Linux -- the stdlib itself branches on it, so
 # subprocess reaches for _winapi.NeedCurrentDirectoryForExePath and the COM
 # modules are simply absent. Skip the platform, do not fake it.
+def _voice_stack_available() -> bool:
+    """Kokoro TTS needs an optional package plus model files that are not in git.
+
+    On CI both are absent, so the capability test would fail for reasons that
+    have nothing to do with the change under review. Skip when unavailable,
+    and do not pretend it passed.
+    """
+    try:
+        import kokoro  # noqa: F401
+    except ImportError:
+        return False
+    models = Path(__file__).resolve().parent.parent / "models"
+    return (models / "kokoro").is_dir() and any(models.glob("voice/ta_IN*"))
+
+
+VOICE_STACK = unittest.skipUnless(
+    _voice_stack_available(), "needs the optional kokoro package and local voice models"
+)
+
 WINDOWS_ONLY = unittest.skipUnless(
     sys.platform == "win32", "requires Windows SAPI / pywin32 / Win32 subprocess semantics"
 )
@@ -839,6 +858,7 @@ class JarvisTestSuite(unittest.TestCase):
         self.assertTrue(si["ok"])
         self.assertIn("cpu_percent", si)
 
+    @VOICE_STACK
     def test_all_10_capabilities_and_kokoro_tamil_offline(self) -> None:
         from app.services.voice import (
             is_tts_wake_suppressed,
