@@ -126,6 +126,18 @@ CORE_SARA_EXAMPLES: list[dict[str, Any]] = [
         {"id": 18, "title": "Check the deployment", "remind_at": "in 10 minutes"},
     ),
     _make_sample(
+        "SARA",
+        "SARA AGENT is open and ready, Boss!",
+        {"name": "open_sara_app", "arguments": {}},
+        {"launched": True, "browser": "msedge", "url": "http://127.0.0.1:8000"},
+    ),
+    _make_sample(
+        "Hey SARA, open the SARA agent app",
+        "Opening SARA AGENT right now, Boss.",
+        {"name": "open_sara_app", "arguments": {}},
+        {"launched": True, "browser": "msedge", "url": "http://127.0.0.1:8000"},
+    ),
+    _make_sample(
         "Create a new project called Voice Hub with high priority",
         "Created project 'Voice Hub' (#5) with high priority.",
         {"name": "create_project", "arguments": {"name": "Voice Hub", "priority": "high"}},

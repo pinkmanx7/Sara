@@ -317,3 +317,39 @@ def interact_voice(
         "audio_wav_b64": audio_b64,
         "latency_ms": int((time.monotonic() - t0) * 1000),
     }
+
+
+@router.get("/voice/wake-status")
+def wake_status(request: Request) -> dict[str, Any]:
+    wl = getattr(request.app.state, "wake_listener", None)
+    return wl.status() if wl is not None else {"running": False, "wake_word": "SARA"}
+
+
+@router.post("/voice/wake-toggle")
+def wake_toggle(payload: dict[str, bool], request: Request) -> dict[str, Any]:
+    wl = getattr(request.app.state, "wake_listener", None)
+    if wl is None:
+        raise HTTPException(status_code=503, detail="Wake listener not initialized")
+    enabled = bool(payload.get("enabled", True))
+    request.app.state.db.set_setting("wake_word_enabled", "true" if enabled else "false")
+    if enabled:
+        wl.start()
+    else:
+        wl.stop()
+    return wl.status()
+
+
+@router.post("/voice/wake-calibrate")
+def wake_calibrate(request: Request) -> dict[str, Any]:
+    wl = getattr(request.app.state, "wake_listener", None)
+    if wl is None:
+        raise HTTPException(status_code=503, detail="Wake listener not initialized")
+    return wl.calibrate_once(seconds=2.5)
+
+
+@router.post("/voice/open-app")
+def voice_open_app() -> dict[str, Any]:
+    from app.services.wake_word import open_sara_app
+    from app.config import settings as cfg
+
+    return open_sara_app(f"http://127.0.0.1:{cfg.port}")

@@ -23,6 +23,7 @@ from app.services.boss_brain import BossBrainService
 from app.services.live_sync import live_sync
 from app.services.memory import MemoryService
 from app.services.scheduler import BackgroundScheduler
+from app.services.wake_word import WakeWordListener
 from app.tools import ToolExecutor
 
 
@@ -75,6 +76,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
             "voice_pitch": "5",
             "voice_rate": "2",
             "voice_auto_speak": "true",
+            "wake_word_enabled": "true",
         }
     )
 
@@ -91,12 +93,15 @@ def create_app(db_path: Path | None = None) -> FastAPI:
     boss_brain.agent = agent
     boss_brain.analyze_existing_databases()
     scheduler = BackgroundScheduler(db, agent, poll_seconds=10.0, boss_brain=boss_brain)
+    wake_listener = WakeWordListener(db, agent=agent)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> Iterator[None]:
         import asyncio
         live_sync.set_loop(asyncio.get_running_loop())
         scheduler.start()
+        if db_path is None and db.get_settings_map().get("wake_word_enabled", "true") == "true":
+            wake_listener.start()
         # Warm the models in the background so startup is instant but the first
         # prompt is not a cold 5-15s model load.
         if settings.prewarm_models:
@@ -115,6 +120,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
         try:
             yield
         finally:
+            wake_listener.stop()
             scheduler.stop()
             close_client()
 
@@ -143,6 +149,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
     application.state.agent = agent
     application.state.boss_brain = boss_brain
     application.state.scheduler = scheduler
+    application.state.wake_listener = wake_listener
 
     application.include_router(projects.router)
     application.include_router(assistant.router)

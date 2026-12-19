@@ -2223,6 +2223,122 @@
         }
       }
     },
+    "/api/voice/wake-status": {
+      "get": {
+        "tags": [
+          "sections-and-voice"
+        ],
+        "summary": "Wake Status",
+        "operationId": "wake_status_api_voice_wake_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Wake Status Api Voice Wake Status Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/voice/wake-toggle": {
+      "post": {
+        "tags": [
+          "sections-and-voice"
+        ],
+        "summary": "Wake Toggle",
+        "operationId": "wake_toggle_api_voice_wake_toggle_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": {
+                  "type": "boolean"
+                },
+                "type": "object",
+                "title": "Payload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Wake Toggle Api Voice Wake Toggle Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/voice/wake-calibrate": {
+      "post": {
+        "tags": [
+          "sections-and-voice"
+        ],
+        "summary": "Wake Calibrate",
+        "operationId": "wake_calibrate_api_voice_wake_calibrate_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Wake Calibrate Api Voice Wake Calibrate Post"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/voice/open-app": {
+      "post": {
+        "tags": [
+          "sections-and-voice"
+        ],
+        "summary": "Voice Open App",
+        "operationId": "voice_open_app_api_voice_open_app_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Voice Open App Api Voice Open App Post"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/google/status": {
       "get": {
         "tags": [

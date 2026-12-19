@@ -258,6 +258,15 @@ class JarvisTestSuite(unittest.TestCase):
         self.assertEqual(pv_res.status_code, 200)
         self.assertTrue(len(pv_res.json()["audio_wav_b64"]) > 100)
 
+        from app.services.wake_word import match_wake_phrase
+
+        self.assertEqual(match_wake_phrase("Hey SARA!"), (True, ""))
+        self.assertEqual(match_wake_phrase("SARA check system status"), (True, "check system status"))
+        self.assertEqual(match_wake_phrase("hello world"), (False, ""))
+        ws_res = self.client.get("/api/voice/wake-status")
+        self.assertEqual(ws_res.status_code, 200)
+        self.assertEqual(ws_res.json()["wake_word"], "SARA")
+
         with patch("app.routers.sections.transcribe_audio", return_value="list my open tasks"):
             stt_res = self.client.post(
                 "/api/voice/transcribe",

@@ -321,6 +321,11 @@ class JarvisAgent:
                 events,
             )
 
+        if lower in ("sara", "sarah", "hey sara", "open sara", "open sara app", "launch sara", "launch sara agent", "wake up sara"):
+            res = self.tool_executor.invoke("open_sara_app", {}, conversation_id=conv_id)
+            events.append(res)
+            return "SARA AGENT is open and ready, Boss!", events
+
         if lower.startswith(("web ", "search web ", "search for ", "look up ")):
             q = re.sub(r"^(?:web|search\s+web|search\s+for|look\s+up)\s+", "", text, flags=re.IGNORECASE).strip()
             if q:

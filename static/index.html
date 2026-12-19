@@ -566,6 +566,16 @@ globalThis.tailwind.config = {
             <button type="button" id="boldVoicePresetBtn" class="px-4 py-2 rounded bg-dark-surface-container-high border border-dark-primary text-dark-primary font-headline text-label-lg">🔥 Bold High-Pitch Preset</button>
             <button type="button" id="testVoiceBtn" class="px-4 py-2 rounded bg-dark-surface-container-high border border-dark-outline-variant font-headline text-label-lg">▶ Test Character Voice</button>
           </div>
+          <div class="pt-3 border-t border-dark-outline-variant flex flex-wrap items-center justify-between gap-2">
+            <div class="text-xs">
+              <strong class="text-dark-primary">Wake Word ("SARA") Auto-Open App:</strong>
+              <span id="wakeStatusText" class="text-dark-on-surface-variant ml-1">Checking...</span>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" id="wakeToggleBtn" class="px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs font-bold">🎙 Toggle "SARA" Wake</button>
+              <button type="button" id="wakeCalibrateBtn" class="px-3 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container text-xs font-bold">🎯 Train "SARA" Voice</button>
+            </div>
+          </div>
         </form>
       </div>
 

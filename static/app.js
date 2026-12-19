@@ -1010,7 +1010,20 @@ async function loadSettings() {
     <div class="spec-row"><span>Stored Memories</span><strong>${cnt.memories ?? 0}</strong></div>
   `;
 
-  await Promise.all([loadGoogleAndReminders(), loadPhoneBridge()]);
+  await Promise.all([loadGoogleAndReminders(), loadPhoneBridge(), loadWakeStatus()]);
+}
+
+async function loadWakeStatus() {
+  try {
+    const w = await api("/api/voice/wake-status");
+    const el = $("#wakeStatusText");
+    const btn = $("#wakeToggleBtn");
+    if (el) el.textContent = w.running ? `ACTIVE (Threshold ${w.threshold})` : `PAUSED (${w.last_error || "Standby"})`;
+    if (btn) {
+      btn.dataset.enabled = String(Boolean(w.running));
+      btn.textContent = w.running ? '🎙 "SARA" Wake: ON' : '🎙 "SARA" Wake: OFF';
+    }
+  } catch (_) {}
 }
 
 async function loadPhoneBridge() {
@@ -1448,6 +1461,29 @@ function bindEvents() {
     await loadSettings();
     speakCharacterVoice("Bold high pitch voice activated, Boss. Systems are fast and ready.");
     toast("Bold High-Pitch voice saved & active!", "success");
+  });
+
+  $("#wakeToggleBtn")?.addEventListener("click", async () => {
+    const cur = $("#wakeToggleBtn").dataset.enabled === "true";
+    const res = await api("/api/voice/wake-toggle", { method: "POST", body: JSON.stringify({ enabled: !cur }) });
+    toast(res.running ? 'Wake Word "SARA" Activated!' : 'Wake Word "SARA" Paused', "success");
+    loadWakeStatus();
+  });
+
+  $("#wakeCalibrateBtn")?.addEventListener("click", async () => {
+    toast('Speak clearly: say "SARA" now (2.5s)...', "info");
+    try {
+      const res = await api("/api/voice/wake-calibrate", { method: "POST" });
+      toast(
+        res.matched
+          ? `Trained! Heard "${res.transcript}" (threshold ${res.threshold})`
+          : `Heard "${res.transcript || "silence"}" — tuned threshold ${res.threshold}`,
+        res.matched ? "success" : "info"
+      );
+      loadWakeStatus();
+    } catch (err) {
+      toast(`Calibration error: ${err.message}`, "error");
+    }
   });
 
   $("#testVoiceBtn").addEventListener("click", () => {

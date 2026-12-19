@@ -412,6 +412,14 @@ OLLAMA_TOOLS_SCHEMA: list[dict[str, Any]] = [
             "parameters": {"type": "object", "properties": {}},
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "open_sara_app",
+            "description": "Open or focus the SARA AGENT desktop app window automatically when Boss says 'SARA', 'Hey SARA', or 'open sara app'.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
 ]
 
 CONFIRM_REQUIRED_TOOLS = {"delete_task", "archive_project", "send_email", "send_sms_message"}
@@ -989,6 +997,14 @@ class ToolExecutor:
                 }
             except Exception as exc:
                 return {"error": str(exc)}
+
+        if tool_name == "open_sara_app":
+            from app.services.wake_word import open_sara_app
+            from app.config import settings as cfg
+
+            res = open_sara_app(f"http://127.0.0.1:{cfg.port}")
+            self.db.log_activity("app.opened", "Opened SARA AGENT desktop window via voice command")
+            return res
 
         raise ValueError(f"Unknown tool: {tool_name}")
 
