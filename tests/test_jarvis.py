@@ -39,6 +39,27 @@ VOICE_STACK = unittest.skipUnless(
     _voice_stack_available(), "needs the optional kokoro package and local voice models"
 )
 
+def _piper_voice_available() -> bool:
+    """The wake-word and STT-routing tests synthesize with a real Piper voice.
+
+    The `.onnx` binaries are not in git (only the `.json` sidecars are), and the
+    `piper` package is optional. Without both, `synthesize_character_speech`
+    silently falls back to SAPI -- and on a machine with no COM voice that is a
+    Windows fatal exception (0xe0000002) that kills the whole test process, not
+    a failed assertion. Skip when unavailable, and do not pretend it passed.
+    """
+    try:
+        import piper  # noqa: F401
+    except ImportError:
+        return False
+    models = Path(__file__).resolve().parent.parent / "models" / "voice"
+    return models.is_dir() and any(models.glob("*.onnx"))
+
+
+PIPER_VOICE = unittest.skipUnless(
+    _piper_voice_available(), "needs the optional piper package and local .onnx voice models"
+)
+
 WINDOWS_ONLY = unittest.skipUnless(
     sys.platform == "win32", "requires Windows SAPI / pywin32 / Win32 subprocess semantics"
 )
@@ -718,6 +739,7 @@ class JarvisTestSuite(unittest.TestCase):
             self.assertIn(handler, js)
 
     @WINDOWS_ONLY
+    @PIPER_VOICE
     def test_real_voice_commands_audio_stt_routing_and_ui_actions(self) -> None:
         from app.services.voice import synthesize_character_speech
 
@@ -787,6 +809,7 @@ class JarvisTestSuite(unittest.TestCase):
             self.assertEqual(r_ui.json()["ui_action"], expected_action)
 
     @WINDOWS_ONLY
+    @PIPER_VOICE
     def test_continuous_wake_ring_buffer_and_universal_app_system_control(self) -> None:
         import numpy as np
         from app.services.voice import _decode_audio_to_16k_mono, mark_tts_active, synthesize_character_speech
