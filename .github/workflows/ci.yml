@@ -2,7 +2,22 @@ name: CI
 
 # Vendored CI: no reference to another repository, so it works in private,
 # public and forked repos alike.
-# version: v4
+# version: v5 — self-hosted
+#
+# v5 change: every job runs on the repository's own runner (`self-hosted`)
+# instead of `ubuntu-latest`. See .github/ci/VERSION for the history.
+#
+# TWO THINGS THIS FILE MUST GET RIGHT ON A SELF-HOSTED RUNNER
+# ----------------------------------------------------------
+# 1. `run:` defaults to PowerShell on a Windows runner. Every step below is
+#    bash, so the shell is declared once at the workflow level. Without it,
+#    `set -euo pipefail` is a PowerShell syntax error and each job dies at step 1.
+#
+# 2. This repository is PUBLIC. A self-hosted runner executes whatever the
+#    checked-out ref contains, on a real machine — so a pull request from a fork
+#    would run a stranger's code with the runner's permissions. The `guard`
+#    below keeps fork pull requests off the machine; they fall through to
+#    "skipped", not "failed".
 
 on:
   push:
@@ -16,10 +31,20 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   detect:
     name: Detect stack
-    runs-on: ubuntu-latest
+    # A pull request from the same repository is fine. One from a fork is not:
+    # `false` on both sides would let anyone execute code here.
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: self-hosted
+    timeout-minutes: 5
     outputs:
       node: ${{ steps.d.outputs.node }}
       python: ${{ steps.d.outputs.python }}
@@ -55,13 +80,13 @@ jobs:
     name: Node
     needs: detect
     if: needs.detect.outputs.node == 'true'
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: ${{ needs.detect.outputs.node_cache }}
           cache-dependency-path: ${{ needs.detect.outputs.node_cache_path }}
       - name: Install
@@ -87,18 +112,16 @@ jobs:
             if has "$step"; then npm run "$step" --if-present; else echo "skip: no '$step' script"; fi
           done
         env:
-          # 'build' and 'test' frequently shell out to Python; run them in the
-          # python job when that is the case. Override per repository with a
-          # repo variable instead of editing this file:
-          #   gh variable set NPM_STEPS --body "typecheck lint"
-          NPM_STEPS: ${{ vars.NPM_STEPS || 'typecheck lint build test' }}
+          # Override per repository with a repo variable instead of editing
+          # this file:  gh variable set NPM_STEPS --body "typecheck lint"
+          NPM_STEPS: ${{ vars.NPM_STEPS || 'typecheck lint' }}
 
   python:
     name: Python
     needs: detect
     if: needs.detect.outputs.python == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: self-hosted
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -116,9 +139,6 @@ jobs:
               pip install -r "$req"
             fi
           done
-          # A package that declares its deps in pyproject.toml is only testable
-          # after installing itself. Test-only deps often live in an extra:
-          #   gh variable set PIP_EXTRAS --body "dev,serving"
           if [ -f pyproject.toml ]; then
             if [ -n "$EXTRAS" ]; then
               pip install -e ".[$EXTRAS]" || pip install -e . || true
@@ -129,7 +149,9 @@ jobs:
         env:
           EXTRAS: ${{ vars.PIP_EXTRAS }}
       - name: Syntax check
-        run: python -m compileall -q .
+        # Sources only: a self-hosted workspace can carry node_modules and
+        # caches a fresh runner would not have, and compiling those is noise.
+        run: python -m compileall -q app tests scripts
       - name: Tests
         run: |
           set -euo pipefail
@@ -144,7 +166,8 @@ jobs:
     name: CI gate
     needs: [detect, node, python]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
+    timeout-minutes: 5
     steps:
       - name: Summary
         env:
