@@ -509,3 +509,192 @@ def alexa_unified_turn(
         "follow_up_listen": True,
         "latency_ms": int((time.monotonic() - t0) * 1000),
     }
+
+
+@router.get("/pro/telemetry")
+def get_pro_telemetry(request: Request) -> dict[str, Any]:
+    """Unified telemetry for Mini-Dock Pill, Proactive Daily Briefing, FX Ticker, and Always-On Daemon."""
+    import psutil
+    from app.services.live_sync import live_sync
+
+    vm = psutil.virtual_memory()
+    cpu_pct = round(float(psutil.cpu_percent(interval=None)), 1)
+    ram_used_gb = round(vm.used / (1024**3), 1)
+    ram_total_gb = round(vm.total / (1024**3), 1)
+
+    db = request.app.state.db
+    settings_map = db.get_settings_map()
+    try:
+        fx_call = request.app.state.tool_executor.invoke(
+            "convert_currency", {"amount": 1.0, "from_currency": "USD", "to_currency": "INR"}
+        )
+        usd_inr = float((fx_call.get("output") or {}).get("rate") or 84.50)
+    except Exception:
+        usd_inr = 84.50
+
+    with db.connect() as conn:
+        open_tasks = conn.execute(
+            "SELECT id, title, priority, status FROM tasks WHERE status != 'done' ORDER BY id DESC LIMIT 5"
+        ).fetchall()
+        pending_rems = conn.execute(
+            "SELECT id, title, remind_at, status FROM reminders WHERE status = 'pending' ORDER BY remind_at ASC LIMIT 5"
+        ).fetchall()
+        jobs = conn.execute(
+            "SELECT id, name, run_at, interval_mins, status FROM scheduled_jobs ORDER BY id DESC LIMIT 6"
+        ).fetchall()
+        inbox_unread = conn.execute("SELECT COUNT(*) AS c FROM phone_messages").fetchone()["c"]
+        pending_approvals = conn.execute("SELECT COUNT(*) AS c FROM action_proposals WHERE status = 'pending'").fetchone()["c"]
+
+    wl = getattr(request.app.state, "wake_listener", None)
+    return {
+        "cpu_percent": cpu_pct,
+        "ram_percent": round(float(vm.percent), 1),
+        "ram_used_gb": ram_used_gb,
+        "ram_total_gb": ram_total_gb,
+        "active_model": settings_map.get("ollama_model", "qwen2.5:7b"),
+        "permission_level2_mode": settings_map.get("permission_level2_mode", "auto"),
+        "wake_running": bool(wl.status().get("running")) if wl else False,
+        "phone_connected": live_sync.phone_count() > 0,
+        "fx_usd_inr": round(usd_inr, 2),
+        "inbox_count": int(inbox_unread or 0),
+        "pending_approvals": int(pending_approvals or 0),
+        "open_tasks": [dict(r) for r in open_tasks],
+        "pending_reminders": [dict(r) for r in pending_rems],
+        "daemon_jobs": [dict(r) for r in jobs],
+    }
+
+
+@router.post("/pro/screen-vision/capture")
+def capture_screen_vision(request: Request) -> dict[str, Any]:
+    """Capture a desktop screenshot and pair it with workspace code & git telemetry."""
+    import time
+    from app.services.windows_auto import run_windows_automation
+
+    shot = run_windows_automation(action="screenshot")
+    findings: list[dict[str, str]] = []
+    if shot.get("path"):
+        latest_marker = request.app.state.db.get_settings_map()
+        request.app.state.db.set_setting("last_screen_vision_path", str(shot["path"]))
+
+    try:
+        git_st = (request.app.state.tool_executor.invoke("git_workspace_status", {}).get("output") or {})
+        findings.append(
+            {
+                "kind": "git",
+                "label": f"Branch: {git_st.get('branch', 'main')}",
+                "detail": f"{len(git_st.get('changed_files', []))} modified files",
+            }
+        )
+    except Exception:
+        pass
+
+    with request.app.state.db.connect() as conn:
+        proj = conn.execute("SELECT id, name, repo_path FROM projects ORDER BY id ASC LIMIT 1").fetchone()
+    if proj:
+        try:
+            scan = (request.app.state.tool_executor.invoke("scan_project_workspace", {"project_id": int(proj["id"])}).get("output") or {})
+            findings.append(
+                {
+                    "kind": "scan",
+                    "label": f"Project: {proj['name']}",
+                    "detail": f"{len(scan.get('files', []))} files · {len(scan.get('todos', []))} TODO markers",
+                }
+            )
+        except Exception:
+            pass
+
+    request.app.state.db.log_activity("pro.screen_vision", "Captured Screen-Vision frame + workspace diagnostics")
+    return {
+        "ok": bool(shot.get("ok", True)),
+        "screenshot_url": f"/api/pro/screen-vision/latest.png?t={int(time.time() * 1000)}",
+        "path": shot.get("path", ""),
+        "findings": findings,
+    }
+
+
+@router.get("/pro/screen-vision/latest.png")
+def get_latest_screen_vision(request: Request):
+    """Serve the most recently captured screenshot safely inside data/screenshots."""
+    from fastapi.responses import FileResponse
+    from app.config import settings
+
+    screenshots_dir = (Path(settings.workspace_root) / "data" / "screenshots").resolve()
+    saved = request.app.state.db.get_settings_map().get("last_screen_vision_path", "")
+    candidate = Path(saved).resolve() if saved else None
+    if candidate is None or not str(candidate).startswith(str(screenshots_dir)) or not candidate.exists():
+        files = sorted(screenshots_dir.glob("*.png"), key=lambda p: p.stat().st_mtime, reverse=True) if screenshots_dir.exists() else []
+        if not files:
+            raise HTTPException(status_code=404, detail="No screen capture yet")
+        candidate = files[0]
+    return FileResponse(path=str(candidate), media_type="image/png")
+
+
+@router.post("/pro/screen-vision/autofix")
+def run_screen_vision_autofix(request: Request) -> dict[str, Any]:
+    """Run Code Agent workspace diagnostics & verification summary."""
+    return request.app.state.agents_hub.dispatch(
+        "code_agent",
+        "Inspect git workspace status and summarize any open TODOs or pending approvals cleanly.",
+    )
+
+
+@router.get("/pro/memory-graph")
+def get_pro_memory_graph(request: Request, q: str = "") -> dict[str, Any]:
+    """Build semantic Memory + Project + Schedule constellation graph for Concept 3 UI."""
+    db = request.app.state.db
+    query = q.strip().lower()
+    nodes: list[dict[str, Any]] = []
+    edges: list[dict[str, Any]] = []
+
+    with db.connect() as conn:
+        projects = conn.execute("SELECT id, name, priority, status FROM projects ORDER BY id DESC LIMIT 6").fetchall()
+        memories = conn.execute("SELECT id, kind, content FROM memories ORDER BY id DESC LIMIT 10").fetchall()
+        reminders = conn.execute(
+            "SELECT id, title, remind_at FROM reminders WHERE status = 'pending' ORDER BY remind_at ASC LIMIT 4"
+        ).fetchall()
+
+    for p in projects:
+        label = str(p["name"])
+        if query and query not in label.lower():
+            continue
+        nodes.append({"id": f"proj_{p['id']}", "label": label[:26], "kind": "project", "meta": p["priority"]})
+
+    for m in memories:
+        text = str(m["content"] or "")
+        if query and query not in text.lower():
+            continue
+        short = " ".join(text.split()[:4])
+        nodes.append({"id": f"mem_{m['id']}", "label": short[:26], "kind": "memory", "meta": m["kind"], "full": text})
+
+    for r in reminders:
+        title = str(r["title"] or "")
+        if query and query not in title.lower():
+            continue
+        nodes.append(
+            {
+                "id": f"rem_{r['id']}",
+                "label": title[:24],
+                "kind": "schedule",
+                "meta": str(r["remind_at"])[11:16],
+            }
+        )
+
+    # Fallback core cluster nodes if DB is brand new
+    if not nodes:
+        nodes = [
+            {"id": "core_sara", "label": "SARA // MK-V", "kind": "project", "meta": "active"},
+            {"id": "core_voice", "label": "Voice Pipeline", "kind": "memory", "meta": "kokoro"},
+            {"id": "core_apk", "label": "Android Guild", "kind": "memory", "meta": "wss"},
+            {"id": "core_shield", "label": "L1/L2/L3 Firewall", "kind": "schedule", "meta": "armed"},
+        ]
+
+    # Build semantic links between adjacent and keyword-overlapping nodes
+    for i in range(len(nodes)):
+        tokens_i = {w.lower() for w in nodes[i]["label"].split() if len(w) > 2}
+        for j in range(i + 1, min(i + 4, len(nodes))):
+            tokens_j = {w.lower() for w in nodes[j]["label"].split() if len(w) > 2}
+            overlap = len(tokens_i & tokens_j)
+            score = round(min(0.97, 0.78 + overlap * 0.08 + (0.06 if nodes[i]["kind"] != nodes[j]["kind"] else 0.0)), 2)
+            edges.append({"source": nodes[i]["id"], "target": nodes[j]["id"], "weight": score})
+
+    return {"nodes": nodes[:14], "edges": edges[:24], "total_nodes": len(nodes)}

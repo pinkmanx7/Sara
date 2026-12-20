@@ -566,6 +566,8 @@ function switchView(viewName) {
   if (viewName === "projects") loadProjectsAndTasks();
   if (viewName === "sessions") loadConversations();
   if (viewName === "system") loadSettings();
+  if (viewName === "studio") loadStudioView();
+  if (viewName === "memory") loadMemoryMatrixView();
 }
 
 async function refreshHealth() {
@@ -1481,6 +1483,7 @@ function bindEvents() {
   $("#hudAgentsBtn")?.addEventListener("click", async () => {
     try {
       const data = await api("/api/agents/status");
+      renderAgentSwarmMatrix(data.agents || []);
       const summary = (data.agents || []).map((a) => `${a.name}: ${a.status.toUpperCase()}`).join(" · ");
       toast(summary || "All agents online", "info");
       loadWakeStatus();
@@ -1488,6 +1491,36 @@ function bindEvents() {
       toast(`Agents status error: ${err.message}`, "error");
     }
   });
+
+  $("#captureVisionBtn")?.addEventListener("click", captureScreenVision);
+  $("#autofixVisionBtn")?.addEventListener("click", autofixScreenVision);
+  $$(".preset-pipe-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      _activeStudioPreset = btn.dataset.preset || "code_audit";
+      renderStudioDag(STUDIO_PRESETS[_activeStudioPreset]);
+    });
+  });
+  $("#runStudioPipelineBtn")?.addEventListener("click", runStudioPipeline);
+  $("#studioL2ModeSelect")?.addEventListener("change", async (e) => {
+    try {
+      await api("/api/settings", {
+        method: "POST",
+        body: JSON.stringify({ permission_level2_mode: e.target.value }),
+      });
+      if ($("#permissionLevel2Select")) $("#permissionLevel2Select").value = e.target.value;
+      toast(`Level 2 policy updated: ${e.target.value}`, "success");
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+  $("#refreshMemoryMatrixBtn")?.addEventListener("click", loadMemoryMatrixView);
+  $("#memoryGraphSearchBtn")?.addEventListener("click", loadMemoryMatrixView);
+  $("#memoryGraphSearch")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); loadMemoryMatrixView(); }
+  });
+  $("#dockQuickMicBtn")?.addEventListener("click", toggleVoiceMic);
+  $("#dockStudioBtn")?.addEventListener("click", () => switchView("studio"));
+  $("#dockCollapseBtn")?.addEventListener("click", () => $("#floatingMiniDock")?.classList.add("hidden"));
 
   $("#add-reminder-quick")?.addEventListener("click", () => {
     switchView("system");
@@ -2054,6 +2087,7 @@ async function init() {
   setupSelectionReadPopup();
   startIstClock();
   startHoloWaveEngine();
+  initBilingualSpectrum();
   await Promise.all([
     refreshHealth(),
     loadProjectFilterOptions(),
@@ -2063,10 +2097,12 @@ async function init() {
     loadSettings(),
   ]);
   await refreshHudCards();
+  await refreshProTelemetry();
   await checkPhoneLivePresence();
   connectLiveSync();
   setInterval(refreshHealth, 15000);
   setInterval(refreshHudCards, 15000);
+  setInterval(refreshProTelemetry, 15000);
   setInterval(checkDueReminders, 30000);
 }
 
@@ -2222,6 +2258,357 @@ function connectLiveSync() {
       _pcWsTimer = setTimeout(connectLiveSync, 5000);
     };
   } catch (_) {}
+}
+
+/* ---------------- MK-V PRO UI MODULES (Concepts 1-4) ---------------- */
+
+const STUDIO_PRESETS = {
+  code_audit: [
+    { agent_id: "memory_agent", label: "Memory Vault: Recall Recent Work", instruction: "SARA" },
+    { agent_id: "code_agent", label: "Code Agent: Git & Workspace Scan", instruction: "Check git workspace status and project readiness" },
+    { agent_id: "windows_agent", label: "Windows Agent: System & CPU Telemetry", instruction: "Check system CPU and RAM usage" },
+    { agent_id: "boss_brain", label: "Boss Brain: Log Audit Completion", instruction: "Record MK-V code & telemetry audit summary" },
+  ],
+  briefing_sync: [
+    { agent_id: "web_agent", label: "Web & FX Agent: Live USD -> INR", instruction: "Convert 100 USD to INR" },
+    { agent_id: "phone_guild", label: "Android Guild: Linked Device Check", instruction: "Fetch linked phone status and battery" },
+    { agent_id: "boss_brain", label: "Boss Brain: Queue Daily Brief", instruction: "Prepare Boss daily briefing summary" },
+  ],
+};
+let _activeStudioPreset = "code_audit";
+
+function initBilingualSpectrum() {
+  const enBox = $("#enSpectrumBars");
+  const taBox = $("#taSpectrumBars");
+  if (!enBox || !taBox) return;
+  const barCount = 18;
+  enBox.innerHTML = Array.from({ length: barCount }, (_, i) => `<div class="spectrum-bar flex-1" data-idx="${i}" style="height:22%"></div>`).join("");
+  taBox.innerHTML = Array.from({ length: barCount }, (_, i) => `<div class="spectrum-bar tamil flex-1" data-idx="${i}" style="height:18%"></div>`).join("");
+
+  setInterval(() => {
+    const activeLevel = state.isListening
+      ? Math.max(0.35, holoWaveState.micLevel || 0.45)
+      : (state.currentAudio || window.speechSynthesis?.speaking ? 0.65 : 0.14);
+    const t = Date.now() / 220;
+    $$("#enSpectrumBars .spectrum-bar").forEach((b, i) => {
+      const h = Math.round(Math.max(15, Math.min(98, (Math.sin(t + i * 0.55) * 0.5 + 0.5) * 100 * activeLevel + 12)));
+      b.style.height = `${h}%`;
+    });
+    $$("#taSpectrumBars .spectrum-bar").forEach((b, i) => {
+      const h = Math.round(Math.max(12, Math.min(94, (Math.cos(t * 0.85 + i * 0.6) * 0.5 + 0.5) * 88 * activeLevel + 10)));
+      b.style.height = `${h}%`;
+    });
+    if ($("#enDbLabel")) $("#enDbLabel").textContent = `${Math.round(38 + activeLevel * 32)} dB`;
+    if ($("#taDbLabel")) $("#taDbLabel").textContent = `${Math.round(30 + activeLevel * 28)} dB`;
+  }, 150);
+}
+
+function renderAgentSwarmMatrix(agents) {
+  const grid = $("#hudAgentMatrix");
+  if (!grid || !Array.isArray(agents)) return;
+  const shortNames = {
+    voice_agent: "Voice",
+    code_agent: "Code",
+    windows_agent: "Windows",
+    memory_agent: "Memory",
+    web_agent: "Web FX",
+    boss_brain: "Boss Brain",
+    phone_guild: "Android",
+  };
+  grid.innerHTML = agents.map((a) => {
+    const st = String(a.status || "ready").toUpperCase();
+    const isHot = ["LISTENING", "ACTIVE", "CONNECTED", "ONLINE"].includes(st);
+    return `
+      <button type="button" data-agent-dispatch="${escapeHtml(a.id)}" title="${escapeHtml(a.role || a.detail || "")}" class="agent-node-pill text-left px-2.5 py-2 rounded bg-dark-surface-container/90 border border-dark-outline-variant flex flex-col gap-1">
+        <div class="flex items-center justify-between gap-1">
+          <span class="font-headline text-[11px] font-bold text-dark-on-surface truncate">${escapeHtml(shortNames[a.id] || a.name)}</span>
+          <span class="w-2 h-2 rounded-full ${isHot ? "bg-success" : "bg-dark-primary"}"></span>
+        </div>
+        <div class="font-mono text-[10px] ${isHot ? "text-success" : "text-dark-primary"} truncate">${escapeHtml(st)} · ${a.dispatch_count || 0}</div>
+      </button>
+    `;
+  }).join("");
+
+  $$("[data-agent-dispatch]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const aid = btn.dataset.agentDispatch;
+      const sampleMap = {
+        voice_agent: "Confirm voice agent readiness in 1 sentence",
+        code_agent: "Check git workspace status",
+        windows_agent: "Check system CPU and RAM usage",
+        memory_agent: "SARA",
+        web_agent: "Convert 100 USD to INR",
+        boss_brain: "Review open Boss queue status",
+        phone_guild: "Fetch linked phone status",
+      };
+      toast(`Dispatching ${aid}...`, "info");
+      try {
+        const res = await api("/api/agents/dispatch", {
+          method: "POST",
+          body: JSON.stringify({ agent_id: aid, instruction: sampleMap[aid] || "status" }),
+        });
+        appendMessageBubble("assistant", `[${res.agent_name || aid}] ${res.output || "Completed."}`, res.tool_events || [], res.model_used || "");
+        refreshProTelemetry();
+      } catch (err) {
+        toast(err.message, "error");
+      }
+    });
+  });
+}
+
+async function refreshProTelemetry() {
+  try {
+    const [tel, agentsData] = await Promise.all([
+      api("/api/pro/telemetry"),
+      api("/api/agents/status"),
+    ]);
+    renderAgentSwarmMatrix(agentsData.agents || []);
+
+    const modelShort = String(tel.active_model || "qwen2.5:7b").toUpperCase();
+    if ($("#hdrModelBadge")) $("#hdrModelBadge").textContent = modelShort;
+    if ($("#dockModelText")) $("#dockModelText").textContent = modelShort;
+    if ($("#dockTelemetryText")) {
+      $("#dockTelemetryText").textContent = `CPU ${tel.cpu_percent}% · RAM ${tel.ram_used_gb}/${tel.ram_total_gb} GB`;
+    }
+    if ($("#studioL2ModeSelect") && tel.permission_level2_mode) {
+      $("#studioL2ModeSelect").value = tel.permission_level2_mode;
+    }
+    if ($("#proUsdInrValue") && tel.fx_usd_inr) {
+      $("#proUsdInrValue").textContent = `₹${Number(tel.fx_usd_inr).toFixed(2)}`;
+    }
+    if ($("#proBriefCounts")) {
+      $("#proBriefCounts").innerHTML = `
+        <div>Open Tasks: <strong>${(tel.open_tasks || []).length}</strong></div>
+        <div>Reminders: <strong>${(tel.pending_reminders || []).length}</strong></div>
+        <div>Approvals: <strong style="color:var(--tertiary)">${tel.pending_approvals || 0}</strong></div>
+      `;
+    }
+    if ($("#proBriefTodos")) {
+      const items = (tel.open_tasks || []).slice(0, 4);
+      $("#proBriefTodos").innerHTML = items.length
+        ? items.map((t) => `<div class="flex items-center justify-between py-1 border-b border-dark-outline-variant"><span>• ${escapeHtml(t.title)}</span><span class="font-mono text-[10px] text-dark-primary">${escapeHtml(t.priority)}</span></div>`).join("")
+        : `<div class="text-dark-on-surface-variant">All Boss tasks complete.</div>`;
+    }
+    if ($("#daemonCronTimeline")) {
+      const jobs = tel.daemon_jobs || [];
+      const rems = tel.pending_reminders || [];
+      const rows = [
+        ...jobs.map((j) => ({ title: j.name, time: (j.run_at || (j.interval_mins ? `Every ${j.interval_mins}m` : "always-on")).slice(0, 16), state: j.status })),
+        ...rems.map((r) => ({ title: r.title, time: (r.remind_at || "").replace("T", " ").slice(11, 16), state: r.status })),
+      ].slice(0, 5);
+      $("#daemonCronTimeline").innerHTML = rows.length
+        ? rows.map((r) => `<div class="flex items-center justify-between py-1.5 border-b border-dark-outline-variant"><span><span class="text-dark-primary font-mono mr-2">●</span>${escapeHtml(r.title)}</span><span class="font-mono text-[11px] text-dark-tertiary">${escapeHtml(r.time)} · ${escapeHtml(r.state)}</span></div>`).join("")
+        : `<div>Background scheduler armed — add any reminder or cron task to watch live triggers.</div>`;
+    }
+  } catch (_) {}
+}
+
+async function captureScreenVision() {
+  const btn = $("#captureVisionBtn");
+  if (btn) btn.textContent = "Scanning...";
+  try {
+    const res = await api("/api/pro/screen-vision/capture", { method: "POST" });
+    const img = $("#screenVisionPreviewImg");
+    const ph = $("#screenVisionPlaceholder");
+    if (img && res.screenshot_url) {
+      img.src = res.screenshot_url;
+      img.classList.remove("hidden");
+      if (ph) ph.classList.add("hidden");
+    }
+    const box = $("#screenVisionFindings");
+    if (box) {
+      box.innerHTML = (res.findings || []).map((f) => `
+        <div class="flex items-center justify-between px-2 py-1 rounded bg-dark-surface-container border border-dark-outline-variant">
+          <span class="text-dark-primary">${escapeHtml(f.label)}</span>
+          <span class="truncate">${escapeHtml(f.detail)}</span>
+        </div>
+      `).join("") || `<div>Screen captured cleanly.</div>`;
+    }
+    toast("Screen-Vision frame & workspace telemetry updated", "success");
+  } catch (err) {
+    toast(`Screen-Vision error: ${err.message}`, "error");
+  } finally {
+    if (btn) btn.textContent = "Snap & Scan";
+  }
+}
+
+async function autofixScreenVision() {
+  toast("Code Agent diagnosing workspace...", "info");
+  try {
+    const res = await api("/api/pro/screen-vision/autofix", { method: "POST" });
+    appendMessageBubble("assistant", `Screen-Vision Code Agent:\n${res.output || "Diagnostics complete."}`, res.tool_events || [], res.model_used || "");
+    toast("Code Agent diagnostics ready in Chatspace", "success");
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+function renderStudioDag(steps, stateList = []) {
+  const box = $("#studioDagNodes");
+  if (!box) return;
+  box.innerHTML = (steps || []).map((st, idx) => {
+    const nodeState = stateList[idx] || "ready";
+    const cls = nodeState === "done" ? "done" : (nodeState === "running" ? "running" : (nodeState === "gate" ? "gate" : ""));
+    const badgeColor = nodeState === "done" ? "text-success" : (nodeState === "running" ? "text-dark-primary" : "text-dark-on-surface-variant");
+    return `
+      <div class="dag-node ${cls} rounded bg-dark-surface-container border border-dark-outline-variant px-4 py-3 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <span class="w-6 h-6 rounded-full bg-dark-surface-container-highest border border-dark-primary/50 grid place-items-center font-mono text-xs text-dark-primary">${idx + 1}</span>
+          <div>
+            <div class="font-headline text-sm font-bold text-dark-on-surface">${escapeHtml(st.label)}</div>
+            <div class="font-mono text-[11px] text-dark-on-surface-variant">${escapeHtml(st.agent_id)} · ${escapeHtml(st.instruction)}</div>
+          </div>
+        </div>
+        <span class="font-mono text-[11px] uppercase font-bold ${badgeColor}">${escapeHtml(nodeState)}</span>
+      </div>
+    `;
+  }).join("");
+}
+
+let _lastStudioStepStates = [];
+
+async function loadStudioView() {
+  const steps = STUDIO_PRESETS[_activeStudioPreset] || [];
+  renderStudioDag(steps, _lastStudioStepStates.length === steps.length ? _lastStudioStepStates : []);
+  await refreshProTelemetry();
+  try {
+    const pending = await api("/api/approvals?status=pending");
+    const box = $("#studioL3ApprovalsList");
+    if (!box) return;
+    if (!pending.length) {
+      box.innerHTML = `<div class="text-xs text-dark-on-surface-variant">No blocked Level 3 actions awaiting approval.</div>`;
+      return;
+    }
+    box.innerHTML = pending.map((item) => `
+      <div class="rounded bg-dark-surface-container-lowest border border-dark-tertiary/60 p-2.5 flex flex-col gap-2">
+        <div class="text-xs font-bold text-dark-on-surface">${escapeHtml(item.description)}</div>
+        <div class="flex gap-2">
+          <button type="button" class="studio-approve-btn flex-1 px-2.5 py-1 rounded bg-dark-primary-container text-dark-on-primary-container text-xs font-bold" data-id="${item.id}">✓ Approve (Level 3)</button>
+          <button type="button" class="studio-reject-btn px-2.5 py-1 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs font-bold" data-id="${item.id}">✕ Reject</button>
+        </div>
+      </div>
+    `).join("");
+    $$(".studio-approve-btn").forEach((b) => b.addEventListener("click", async () => {
+      await api(`/api/approvals/${b.dataset.id}/approve`, { method: "POST" });
+      toast("Level 3 action approved", "success");
+      loadStudioView();
+      loadApprovals();
+    }));
+    $$(".studio-reject-btn").forEach((b) => b.addEventListener("click", async () => {
+      await api(`/api/approvals/${b.dataset.id}/reject`, { method: "POST" });
+      toast("Level 3 action rejected", "info");
+      loadStudioView();
+      loadApprovals();
+    }));
+  } catch (_) {}
+}
+
+async function runStudioPipeline() {
+  const steps = STUDIO_PRESETS[_activeStudioPreset] || [];
+  const statusEl = $("#studioPipeStatus");
+  const outEl = $("#studioPipeOutput");
+  if (statusEl) statusEl.textContent = "RUNNING...";
+  renderStudioDag(steps, steps.map((_, i) => (i === 0 ? "running" : "pending")));
+  try {
+    const res = await api("/api/agents/pipeline", {
+      method: "POST",
+      body: JSON.stringify({
+        steps: steps.map((s) => ({ agent_id: s.agent_id, instruction: s.instruction })),
+      }),
+    });
+    renderStudioDag(steps, steps.map(() => "done"));
+    _lastStudioStepStates = steps.map(() => "done");
+    if (statusEl) {
+      statusEl.textContent = `${res.pipeline_steps || steps.length}/${steps.length} PASSED`;
+      statusEl.className = "font-mono text-xs font-bold text-success";
+    }
+    if (outEl) {
+      outEl.textContent = (res.results || [])
+        .map((r) => `[Step ${r.step} · ${r.agent_name || r.agent}] (${r.status})\n${r.output}`)
+        .join("\n\n");
+    }
+    toast("Multi-Agent Workflow Pipeline completed", "success");
+    refreshProTelemetry();
+  } catch (err) {
+    if (statusEl) statusEl.textContent = "FAILED";
+    if (outEl) outEl.textContent = err.message;
+    toast(err.message, "error");
+  }
+}
+
+function renderMemoryGraphSvg(graph) {
+  const svg = $("#memoryGraphSvg");
+  if (!svg) return;
+  const nodes = graph.nodes || [];
+  const edges = graph.edges || [];
+  const W = 640;
+  const H = 360;
+  const cx = W / 2;
+  const cy = H / 2;
+
+  const coords = {};
+  nodes.forEach((n, idx) => {
+    if (idx === 0) {
+      coords[n.id] = { x: cx, y: cy };
+    } else {
+      const ring = idx <= 6 ? 112 : 165;
+      const angle = ((idx - 1) / Math.max(1, Math.min(nodes.length - 1, 8))) * Math.PI * 2 - Math.PI / 2;
+      coords[n.id] = {
+        x: Math.round(cx + Math.cos(angle) * (ring * 1.38)),
+        y: Math.round(cy + Math.sin(angle) * (ring * 0.92)),
+      };
+    }
+  });
+
+  const edgeSvg = edges.map((e) => {
+    const a = coords[e.source];
+    const b = coords[e.target];
+    if (!a || !b) return "";
+    const mx = Math.round((a.x + b.x) / 2);
+    const my = Math.round((a.y + b.y) / 2);
+    return `
+      <line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#0055FF" stroke-opacity="0.45" stroke-width="1.6" />
+      <rect x="${mx - 15}" y="${my - 8}" width="30" height="15" rx="4" fill="#051425" stroke="#434656" />
+      <text x="${mx}" y="${my + 3}" text-anchor="middle" fill="#B6C4FF" font-size="9" font-family="Red Hat Mono, monospace">${e.weight}</text>
+    `;
+  }).join("");
+
+  const nodeSvg = nodes.map((n) => {
+    const p = coords[n.id];
+    if (!p) return "";
+    const stroke = n.kind === "project" || n.kind === "schedule" ? "#FFB77D" : "#0055FF";
+    const r = n.kind === "project" ? 28 : 23;
+    return `
+      <g class="mem-graph-node" data-node-id="${escapeHtml(n.id)}" style="cursor:pointer;">
+        <circle cx="${p.x}" cy="${p.y}" r="${r + 5}" fill="${stroke}" fill-opacity="0.14" />
+        <circle cx="${p.x}" cy="${p.y}" r="${r}" fill="#0D1C2E" stroke="${stroke}" stroke-width="2" />
+        <text x="${p.x}" y="${p.y + 3}" text-anchor="middle" fill="#D5E3FC" font-size="9.5" font-weight="700" font-family="PT Sans, sans-serif">${escapeHtml(n.label.slice(0, 14))}</text>
+      </g>
+    `;
+  }).join("");
+
+  svg.innerHTML = edgeSvg + nodeSvg;
+  $$(".mem-graph-node").forEach((g) => {
+    g.addEventListener("click", () => {
+      const node = nodes.find((n) => n.id === g.dataset.nodeId);
+      if (node && $("#memoryNodeDetail")) {
+        $("#memoryNodeDetail").innerHTML = `<strong class="text-dark-primary">[${escapeHtml(node.kind.toUpperCase())} · ${escapeHtml(node.meta || "")}]</strong> ${escapeHtml(node.full || node.label)}`;
+      }
+    });
+  });
+}
+
+async function loadMemoryMatrixView() {
+  const q = ($("#memoryGraphSearch")?.value || "").trim();
+  try {
+    const [graph] = await Promise.all([
+      api(`/api/pro/memory-graph?q=${encodeURIComponent(q)}`),
+      refreshProTelemetry(),
+    ]);
+    renderMemoryGraphSvg(graph);
+  } catch (err) {
+    toast(err.message, "error");
+  }
 }
 
 init();

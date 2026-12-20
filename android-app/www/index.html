@@ -189,13 +189,32 @@
       font-size: 12px; font-weight: 700; z-index: 60; display: none;
       max-width: 92vw; text-align: center;
     }
+    .pro-ticker {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 6px 14px; background: rgba(16, 32, 56, 0.72);
+      border-bottom: 1px solid var(--border); font-size: 11px; color: var(--accent);
+      font-family: 'Orbitron', monospace;
+    }
+    .spec-strip {
+      display: flex; align-items: flex-end; gap: 4px; height: 28px; margin: 4px auto; width: 100%; max-width: 260px;
+    }
+    .spec-bar {
+      flex: 1; border-radius: 2px; background: linear-gradient(to top, #0055FF, #93c5fd); transition: height 150ms ease-out;
+    }
+    .agent-grid {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px;
+    }
+    .agent-pill {
+      background: #030a15; border: 1px solid var(--border); border-radius: 10px;
+      padding: 8px 10px; text-align: left; color: var(--text); cursor: pointer;
+    }
   </style>
 </head>
 <body>
   <div id="splash">
     <div class="splash-ring"><div class="splash-core"></div></div>
     <div class="splash-title">SARA AGENT</div>
-    <div class="splash-sub">PRO MOBILE COMMAND</div>
+    <div class="splash-sub">MK-V PRO MOBILE COMMAND</div>
   </div>
 
   <header>
@@ -211,6 +230,10 @@
       <span id="liveText">OFFLINE</span>
     </div>
   </header>
+  <div id="proTickerBar" class="pro-ticker">
+    <span id="proTickerCpu">PC CPU --% · RAM --</span>
+    <span id="proTickerFx">USD→INR ₹--</span>
+  </div>
 
   <div id="toast" class="toast"></div>
 
@@ -251,10 +274,19 @@
     <!-- 2. VOICE ASSISTANT TAB -->
     <section id="pane-voice" class="pane">
       <div class="card" style="text-align:center;">
-        <div class="card-title">Voice Core Assistant</div>
+        <div class="card-title">MK-V Voice Core Assistant</div>
         <button id="voiceOrbBtn" class="voice-orb-btn" type="button">SPEAK</button>
+        <div id="mobileSpectrumBars" class="spec-strip"></div>
         <div id="voiceStatusText" style="font-weight:700;font-size:15px;">Tap Orb to Command SARA</div>
-        <div id="voiceTranscriptBox" class="reply-box" style="text-align:left;">Say: "System status", "Convert 10 USD to INR", or "Remind me in 15 minutes to check build".</div>
+        <div id="voiceTranscriptBox" class="reply-box" style="text-align:left;">Say: "Open Visual Studio Code", "Convert 10 USD to INR", or Tamil "வணக்கம் SARA".</div>
+        <div class="row">
+          <select id="mobileVoiceLang" style="flex:1;">
+            <option value="en-US" selected>English (EN)</option>
+            <option value="ta-IN">Tamil (தமிழ்)</option>
+            <option value="hi-IN">Hindi (HI)</option>
+          </select>
+          <button id="mobileSnapPcBtn" class="chip" type="button">📸 Snap PC</button>
+        </div>
         <div class="row">
           <button id="handsFreeBtn" class="chip" type="button">∞ Hands-Free: OFF</button>
           <button id="autoSpeakVoiceBtn" class="chip active" type="button">🔊 Voice Reply: ON</button>
@@ -311,6 +343,21 @@
         </div>
         <div id="bossProfileMini" class="brand-host">Loading Boss Profile...</div>
         <div id="todosList" style="display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+
+      <div class="card">
+        <div class="item-top">
+          <div class="card-title">7-Agent Swarm &amp; MK-V Pipeline</div>
+          <button id="mobileRunPipelineBtn" class="chip active" style="flex:0 0 auto;" type="button">⚡ Run Pipeline</button>
+        </div>
+        <div id="mobileAgentGrid" class="agent-grid"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title" style="color:#f59e0b;">Level 3 Security Firewall Vault</div>
+        <div id="mobileApprovalsList" style="display:flex;flex-direction:column;gap:8px;">
+          <div class="brand-host">No Level 3 approvals pending on PC.</div>
+        </div>
       </div>
 
       <div class="card">

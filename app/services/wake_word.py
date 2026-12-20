@@ -101,9 +101,9 @@ def open_sara_app(url: str = "http://127.0.0.1:8000", fullscreen: bool = True) -
     if sys.platform != "win32":
         return {"launched": False, "fullscreen": fullscreen, "url": url, "reason": "Non-Windows OS"}
 
-    flags = [f"--app={url}"]
+    flags = [f"--app={url}", "--start-maximized"]
     if fullscreen:
-        flags.extend(["--start-fullscreen", "--start-maximized"])
+        flags.append("--start-fullscreen")
 
     edge_candidates = [
         shutil.which("msedge"),

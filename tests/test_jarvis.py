@@ -1071,6 +1071,44 @@ class JarvisTestSuite(unittest.TestCase):
         self.assertGreaterEqual(counts["memory_agent"], 1)
         self.assertGreaterEqual(counts["boss_brain"], 1)
 
+    def test_pro_ui_showcase_endpoints_and_hud(self) -> None:
+        # HTML serves all 4 Pro UI showcase components & updated script cache-bust
+        html = self.client.get("/").text
+        for token in (
+            "/static/app.js?v=pro28",
+            'data-view="studio"',
+            'data-view="memory"',
+            "hudAgentMatrix",
+            "screenVisionPreviewImg",
+            "studioDagNodes",
+            "memoryGraphSvg",
+            "floatingMiniDock",
+        ):
+            self.assertIn(token, html)
+
+        # Telemetry endpoint for Mini-Dock, USD->INR ticker & Proactive Briefing
+        tel = self.client.get("/api/pro/telemetry")
+        self.assertEqual(tel.status_code, 200)
+        tbody = tel.json()
+        self.assertIn("cpu_percent", tbody)
+        self.assertIn("ram_used_gb", tbody)
+        self.assertIn("fx_usd_inr", tbody)
+        self.assertGreater(tbody["fx_usd_inr"], 0)
+
+        # Memory graph constellation endpoint
+        mg = self.client.get("/api/pro/memory-graph")
+        self.assertEqual(mg.status_code, 200)
+        mgb = mg.json()
+        self.assertGreaterEqual(len(mgb["nodes"]), 1)
+        self.assertIn("edges", mgb)
+
+        # Screen-Vision capture + diagnostic endpoint
+        with patch("app.services.windows_auto.run_windows_automation", return_value={"ok": True, "path": "data/screenshots/mock.png"}):
+            sv = self.client.post("/api/pro/screen-vision/capture")
+        self.assertEqual(sv.status_code, 200)
+        self.assertTrue(sv.json()["ok"])
+        self.assertIn("screenshot_url", sv.json())
+
 
 if __name__ == "__main__":
     unittest.main()

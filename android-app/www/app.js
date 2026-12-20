@@ -172,6 +172,7 @@ if (typeof window !== "undefined") {
           state._lastDevPush = Date.now();
           reportPhoneDevice();
         }
+        syncProTelemetry();
       } catch (_) {
         setLive(false, "OFFLINE");
         renderSnapshot(state.cachedSnapshot);
@@ -529,7 +530,7 @@ if (typeof window !== "undefined") {
         return toast("Speech recognition unavailable in this WebView; use Chat input.");
       }
       const rec = new SR();
-      rec.lang = "en-US";
+      rec.lang = $("#mobileVoiceLang")?.value || "en-US";
       rec.interimResults = false;
       state.listening = true;
       $("#voiceOrbBtn")?.classList.add("listening");
@@ -803,6 +804,128 @@ if (typeof window !== "undefined") {
       }
     });
 
+    async function syncProTelemetry() {
+      if (!state.phoneToken) return;
+      const check = validateSecureEndpoint(baseUrl());
+      if (!check.ok) return;
+      try {
+        const [telRes, agRes, appRes] = await Promise.all([
+          fetch(`${baseUrl()}/api/pro/telemetry`, { headers: headers() }),
+          fetch(`${baseUrl()}/api/agents/status`, { headers: headers() }),
+          fetch(`${baseUrl()}/api/approvals?status=pending`, { headers: headers() }),
+        ]);
+        if (telRes.ok) {
+          const tel = await telRes.json();
+          if ($("#proTickerCpu")) $("#proTickerCpu").textContent = `PC CPU ${tel.cpu_percent}% · RAM ${tel.ram_used_gb}G`;
+          if ($("#proTickerFx")) $("#proTickerFx").textContent = `USD→INR ₹${Number(tel.fx_usd_inr || 84.5).toFixed(2)}`;
+        }
+        if (agRes.ok) {
+          const ag = await agRes.json();
+          const grid = $("#mobileAgentGrid");
+          if (grid) {
+            grid.innerHTML = (ag.agents || []).map((a) => `
+              <button type="button" class="agent-pill" data-mob-agent="${escapeHtml(a.id)}">
+                <div style="font-size:11px;font-weight:800;color:#e6efff;">${escapeHtml(a.name)}</div>
+                <div style="font-size:10px;color:#60a5fa;text-transform:uppercase;">${escapeHtml(a.status)} · ${a.dispatch_count || 0}</div>
+              </button>
+            `).join("");
+            $$("[data-mob-agent]").forEach((btn) => btn.addEventListener("click", async () => {
+              const aid = btn.dataset.mobAgent;
+              toast(`Running ${aid}...`);
+              const r = await fetch(`${baseUrl()}/api/agents/dispatch`, {
+                method: "POST",
+                headers: headers(),
+                body: JSON.stringify({ agent_id: aid, instruction: "Give quick status summary" }),
+              });
+              if (r.ok) {
+                const d = await r.json();
+                toast(`${aid}: ${String(d.output || "done").slice(0, 70)}`);
+                syncProTelemetry();
+              }
+            }));
+          }
+        }
+        if (appRes.ok) {
+          const items = await appRes.json();
+          const box = $("#mobileApprovalsList");
+          if (box) {
+            if (!items.length) {
+              box.innerHTML = `<div class="brand-host">No Level 3 approvals pending on PC.</div>`;
+            } else {
+              box.innerHTML = items.map((it) => `
+                <div class="item">
+                  <div style="font-size:12px;font-weight:700;">${escapeHtml(it.description)}</div>
+                  <div class="row">
+                    <button type="button" class="chip active mob-approve" data-id="${it.id}">✓ Approve L3</button>
+                    <button type="button" class="chip mob-reject" data-id="${it.id}">✕ Reject</button>
+                  </div>
+                </div>
+              `).join("");
+              $$(".mob-approve").forEach((b) => b.addEventListener("click", async () => {
+                await fetch(`${baseUrl()}/api/approvals/${b.dataset.id}/approve`, { method: "POST", headers: headers() });
+                toast("Level 3 action approved!");
+                syncProTelemetry();
+              }));
+              $$(".mob-reject").forEach((b) => b.addEventListener("click", async () => {
+                await fetch(`${baseUrl()}/api/approvals/${b.dataset.id}/reject`, { method: "POST", headers: headers() });
+                toast("Level 3 action rejected");
+                syncProTelemetry();
+              }));
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    function initMobileSpectrum() {
+      const box = $("#mobileSpectrumBars");
+      if (!box) return;
+      box.innerHTML = Array.from({ length: 16 }, () => `<div class="spec-bar" style="height:22%"></div>`).join("");
+      setInterval(() => {
+        const amp = state.listening ? 0.9 : 0.25;
+        const t = Date.now() / 220;
+        $$("#mobileSpectrumBars .spec-bar").forEach((bar, i) => {
+          const h = Math.round(Math.max(15, Math.min(95, (Math.sin(t + i * 0.6) * 0.5 + 0.5) * 90 * amp + 14)));
+          bar.style.height = `${h}%`;
+        });
+      }, 170);
+    }
+
+    $("#mobileRunPipelineBtn")?.addEventListener("click", async () => {
+      if (!state.phoneToken) return toast("Pair token in Pro tab first");
+      toast("Running MK-V Multi-Agent Pipeline on PC...");
+      try {
+        const res = await fetch(`${baseUrl()}/api/agents/pipeline`, {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify({
+            steps: [
+              { agent_id: "memory_agent", instruction: "SARA" },
+              { agent_id: "code_agent", instruction: "Check git workspace status" },
+              { agent_id: "boss_brain", instruction: "Sync mobile pipeline status" },
+            ],
+          }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d = await res.json();
+        toast(`Pipeline finished (${d.pipeline_steps} steps)!`);
+        syncProTelemetry();
+      } catch (err) {
+        toast(`Pipeline failed: ${err.message}`);
+      }
+    });
+
+    $("#mobileSnapPcBtn")?.addEventListener("click", async () => {
+      if (!state.phoneToken) return toast("Pair token in Pro tab first");
+      try {
+        const res = await fetch(`${baseUrl()}/api/pro/screen-vision/capture`, { method: "POST", headers: headers() });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        toast("Captured PC Screen-Vision frame!");
+      } catch (err) {
+        toast(`Snap failed: ${err.message}`);
+      }
+    });
+
     $("#autoFindBtn")?.addEventListener("click", autoFindPc);
     $("#refreshBtn")?.addEventListener("click", syncSnapshot);
 
@@ -810,6 +933,7 @@ if (typeof window !== "undefined") {
     if ($("#phoneToken")) $("#phoneToken").value = state.phoneToken;
     if ($("#proxyAuth")) $("#proxyAuth").value = state.proxyAuth;
 
+    initMobileSpectrum();
     updateTelemetry();
     syncSnapshot();
     connectWebSocket();
