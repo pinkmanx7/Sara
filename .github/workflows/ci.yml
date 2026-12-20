@@ -84,11 +84,13 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      # No `cache:` on a self-hosted runner: the npm/pip caches already live in
+      # this machine's user profile and survive between runs. The actions/cache
+      # round-trip only re-uploads them, and on this runner the pip cache save
+      # ran longer than the whole rest of the job.
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: ${{ needs.detect.outputs.node_cache }}
-          cache-dependency-path: ${{ needs.detect.outputs.node_cache_path }}
       - name: Install
         run: |
           set -euo pipefail
@@ -131,8 +133,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-          cache: pip
-          cache-dependency-path: ${{ needs.detect.outputs.python_cache_path }}
       - name: Install
         run: |
           set -euo pipefail
