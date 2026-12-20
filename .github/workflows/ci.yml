@@ -124,6 +124,10 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      # On a Windows runner this action runs a bundled setup.ps1. The machine
+      # must allow local scripts, or the job dies here with "running scripts is
+      # disabled on this system":
+      #   powershell -NoProfile -Command "Set-ExecutionPolicy -Scope CurrentUser RemoteSigned -Force"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -171,27 +175,27 @@ jobs:
     steps:
       - name: Summary
         env:
-          DETECT: ${{ needs.detect.result }}
-          NODE: ${{ needs.node.result }}
-          PYTHON: ${{ needs.python.result }}
+          JOB_DETECT: ${{ needs.detect.result }}
+          JOB_NODE: ${{ needs.node.result }}
+          JOB_PYTHON: ${{ needs.python.result }}
         run: |
           {
             echo "## CI — ${{ github.repository }} @ \`${{ github.sha }}\`"
             echo
             echo "| job | result |"
             echo "|---|:---:|"
-            printf '| Detect stack | %s |\n' "$DETECT"
-            printf '| Node | %s |\n' "$NODE"
-            printf '| Python | %s |\n' "$PYTHON"
+            printf '| Detect stack | %s |\n' "${JOB_DETECT:-unknown}"
+            printf '| Node | %s |\n' "${JOB_NODE:-unknown}"
+            printf '| Python | %s |\n' "${JOB_PYTHON:-unknown}"
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Fail if any job was unsuccessful
         env:
-          DETECT: ${{ needs.detect.result }}
-          NODE: ${{ needs.node.result }}
-          PYTHON: ${{ needs.python.result }}
+          JOB_DETECT: ${{ needs.detect.result }}
+          JOB_NODE: ${{ needs.node.result }}
+          JOB_PYTHON: ${{ needs.python.result }}
         run: |
           set -euo pipefail
-          for result in "$DETECT" "$NODE" "$PYTHON"; do
+          for result in "${JOB_DETECT:-unknown}" "${JOB_NODE:-unknown}" "${JOB_PYTHON:-unknown}"; do
             case "$result" in
               success|skipped) ;;
               *) echo "::error title=CI failed::a job ended as '$result'"; exit 1 ;;
