@@ -1025,6 +1025,7 @@ async function sendChatMessage(text, fromVoice = false) {
 /* ---------------- Projects & Tasks ---------------- */
 
 async function loadProjectsAndTasks() {
+  loadPlaneHub();
   await loadProjectFilterOptions();
   const baseParams = new URLSearchParams();
   if (state.activeProjectId) baseParams.set("project_id", String(state.activeProjectId));
@@ -1198,7 +1199,7 @@ async function loadSettings() {
     <div class="spec-row"><span>Stored Memories</span><strong>${cnt.memories ?? 0}</strong></div>
   `;
 
-  await Promise.all([loadGoogleAndReminders(), loadPhoneBridge(), loadWakeStatus()]);
+  await Promise.all([loadGoogleAndReminders(), loadPhoneBridge(), loadWakeStatus(), loadPlaneHub()]);
 }
 
 async function loadWakeStatus() {
@@ -2762,4 +2763,138 @@ async function loadMemoryMatrixView() {
   }
 }
 
+let planeCategoryFilter = "";
+
+async function loadPlaneHub() {
+  const listEl = $("#planeWorksList");
+  const filterEl = $("#planeCategoryFilter");
+  const badgeEl = $("#planeStatusBadge");
+  try {
+    const q = planeCategoryFilter ? `?category=${encodeURIComponent(planeCategoryFilter)}` : "";
+    const [st, works] = await Promise.all([
+      api("/api/plane/status"),
+      api(`/api/plane/works${q}`),
+    ]);
+    if (badgeEl) {
+      badgeEl.textContent = st.connected
+        ? `PLANE LIVE · ${st.workspace_slug || "SYNCED"} (${st.total_works || 0})`
+        : `LOCAL CLONE · ${st.total_works || 0} WORKS`;
+    }
+    if ($("#planeBaseUrlInput") && !$("#planeBaseUrlInput").value) $("#planeBaseUrlInput").value = st.base_url || "https://api.plane.so";
+    if ($("#planeWorkspaceSlugInput") && !$("#planeWorkspaceSlugInput").value) $("#planeWorkspaceSlugInput").value = st.workspace_slug || "";
+    if ($("#planeProjectIdInput") && !$("#planeProjectIdInput").value) $("#planeProjectIdInput").value = st.project_id || "";
+    if ($("#planeConfigStatus")) {
+      $("#planeConfigStatus").textContent = st.connected
+        ? `Connected (${st.workspace_slug}) · API key ${st.has_api_key ? "saved" : "missing"}`
+        : "Offline Local Clone mode active (enter Workspace Slug, Project UUID & API Key to sync remote Plane)";
+    }
+
+    if (filterEl) {
+      const counts = st.counts_by_category || {};
+      const cats = st.categories || Object.keys(counts);
+      filterEl.innerHTML = [
+        `<button type="button" class="pill-filter ${!planeCategoryFilter ? "active" : ""} px-2.5 py-1 rounded-full bg-dark-surface-container border border-dark-outline-variant text-[11px] font-bold" data-plane-cat="">All (${st.total_works || 0})</button>`,
+        ...cats.map((c) => `<button type="button" class="pill-filter ${planeCategoryFilter === c ? "active" : ""} px-2.5 py-1 rounded-full bg-dark-surface-container border border-dark-outline-variant text-[11px] font-bold" data-plane-cat="${escapeHtml(c)}">${escapeHtml(c)} (${counts[c] || 0})</button>`),
+      ].join("");
+      $$("#planeCategoryFilter button[data-plane-cat]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          planeCategoryFilter = btn.dataset.planeCat || "";
+          loadPlaneHub();
+        });
+      });
+    }
+
+    if (listEl) {
+      const states = st.states || ["backlog", "todo", "in_progress", "done"];
+      const cats = st.categories || [];
+      listEl.innerHTML = (Array.isArray(works) && works.length)
+        ? works.map((w) => `
+          <div class="task-row">
+            <div class="task-left">
+              <div>
+                <div class="task-title"><strong class="font-mono text-dark-primary">${escapeHtml(w.sequence_id || "SARA")}</strong> ${escapeHtml(w.title)}</div>
+                <div class="muted" style="font-size:11.5px;">Category: <strong>${escapeHtml(w.category)}</strong> · Source: ${escapeHtml(w.source || "local")}</div>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span class="badge prio-${escapeHtml(w.priority || "medium")}">${escapeHtml(w.priority || "medium")}</span>
+              <select class="input-select" style="padding:3px 6px;font-size:11px;" data-plane-cat-sel="${w.id}">
+                ${cats.map((c) => `<option value="${escapeHtml(c)}" ${w.category === c ? "selected" : ""}>${escapeHtml(c)}</option>`).join("")}
+              </select>
+              <select class="input-select" style="padding:3px 6px;font-size:11px;" data-plane-state-sel="${w.id}">
+                ${states.map((sv) => `<option value="${escapeHtml(sv)}" ${w.state === sv ? "selected" : ""}>${escapeHtml(sv.replace("_", " "))}</option>`).join("")}
+              </select>
+            </div>
+          </div>
+        `).join("")
+        : `<div class="muted text-xs">No categorized Plane works yet. Add one above or click Auto-Categorize to import existing tasks.</div>`;
+
+      $$("#planeWorksList select[data-plane-cat-sel]").forEach((sel) => {
+        sel.addEventListener("change", async () => {
+          await api(`/api/plane/works/${sel.dataset.planeCatSel}`, {
+            method: "PATCH",
+            body: JSON.stringify({ category: sel.value }),
+          });
+          toast(`Re-categorized to ${sel.value}`, "success");
+          loadPlaneHub();
+        });
+      });
+
+      $$("#planeWorksList select[data-plane-state-sel]").forEach((sel) => {
+        sel.addEventListener("change", async () => {
+          await api(`/api/plane/works/${sel.dataset.planeStateSel}`, {
+            method: "PATCH",
+            body: JSON.stringify({ state: sel.value }),
+          });
+          toast(`Work state: ${sel.value.replace("_", " ")}`, "success");
+          loadPlaneHub();
+        });
+      });
+    }
+  } catch (_) {}
+}
+
+function bindPlaneEvents() {
+  $("#planeWorkForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const title = ($("#planeWorkTitleInput")?.value || "").trim();
+    if (!title) return;
+    const priority = $("#planeWorkPrioritySelect")?.value || "medium";
+    const created = await api("/api/plane/works", {
+      method: "POST",
+      body: JSON.stringify({ title, priority }),
+    });
+    $("#planeWorkTitleInput").value = "";
+    toast(`Created ${created.sequence_id} -> [${created.category}]`, "success");
+    loadPlaneHub();
+  });
+
+  $("#planeCategorizeBtn")?.addEventListener("click", async () => {
+    const res = await api("/api/plane/categorize", { method: "POST" });
+    toast(`Categorized ${res.recategorized || 0} works (+${res.imported || 0} imported)`, "success");
+    loadPlaneHub();
+  });
+
+  $("#planeSyncBtn")?.addEventListener("click", async () => {
+    const res = await api("/api/plane/sync", { method: "POST" });
+    toast(`Plane Sync (${res.mode}): ${res.message || "Done"}`, res.ok ? "success" : "error");
+    loadPlaneHub();
+  });
+
+  $("#planeConfigForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const payload = {
+      plane_base_url: ($("#planeBaseUrlInput")?.value || "").trim() || "https://api.plane.so",
+      plane_workspace_slug: ($("#planeWorkspaceSlugInput")?.value || "").trim(),
+      plane_project_id: ($("#planeProjectIdInput")?.value || "").trim(),
+      plane_api_key: ($("#planeApiKeyInput")?.value || "").trim(),
+    };
+    await api("/api/plane/config", { method: "POST", body: JSON.stringify(payload) });
+    const syncRes = await api("/api/plane/sync", { method: "POST" });
+    toast(`Plane config saved (${syncRes.mode})`, "success");
+    loadPlaneHub();
+  });
+}
+
+bindPlaneEvents();
 init();

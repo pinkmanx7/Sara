@@ -364,6 +364,23 @@
       </div>
 
       <div class="card">
+        <div class="item-top">
+          <div class="card-title">Plane Categorized Works</div>
+          <div class="row" style="flex:0 0 auto;">
+            <button id="mobilePlaneCatBtn" class="chip" style="flex:0 0 auto;" type="button">Categorize</button>
+            <button id="mobilePlaneSyncBtn" class="chip active" style="flex:0 0 auto;" type="button">Sync</button>
+          </div>
+        </div>
+        <div class="row">
+          <input id="mobilePlaneInput" type="text" placeholder="Add work item (auto-categorized)..." style="flex:1;margin:0;" />
+          <button id="mobilePlaneAddBtn" class="chip active" style="flex:0 0 auto;" type="button">+ Work</button>
+        </div>
+        <div id="mobilePlaneList" style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
+          <div class="brand-host">Loading Plane categorized works...</div>
+        </div>
+      </div>
+
+      <div class="card">
         <div class="card-title">Synced Reminders</div>
         <div id="remindersList" style="display:flex;flex-direction:column;gap:8px;"></div>
       </div>

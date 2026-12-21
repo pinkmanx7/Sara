@@ -580,6 +580,26 @@ OLLAMA_TOOLS_SCHEMA: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "plane_work_manager",
+            "description": "Manage and auto-categorize Boss works and issues in SARA's Plane Web App bridge / local Plane clone.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {"type": "string", "enum": ["list", "create", "categorize", "update_state", "sync"]},
+                    "title": {"type": "string"},
+                    "description": {"type": "string"},
+                    "category": {"type": "string"},
+                    "state": {"type": "string", "enum": ["backlog", "todo", "in_progress", "review", "done", "cancelled"]},
+                    "priority": {"type": "string", "enum": ["urgent", "high", "medium", "low"]},
+                    "item_id": {"type": "integer"},
+                },
+                "required": ["action"],
+            },
+        },
+    },
 ]
 
 CONFIRM_REQUIRED_TOOLS = {
@@ -601,7 +621,7 @@ LEVEL1_WIN_ACTIONS = {
 LEVEL2_TOOLS = {
     "open_sara_app", "create_project", "create_task", "update_task",
     "create_reminder", "save_memory", "create_custom_section",
-    "add_section_item", "create_local_file",
+    "add_section_item", "create_local_file", "plane_work_manager",
 }
 LEVEL3_WIN_ACTIONS = {
     "delete_files", "delete_file", "close_app", "close", "quit_app",
@@ -1327,6 +1347,43 @@ class ToolExecutor:
             convs = self.memory_service.search_past_conversations(q, project_id=pid, limit=5)
             mems = self.memory_service.search(q, project_id=pid, limit=5)
             return {"query": q, "conversation_matches": convs, "memory_matches": mems}
+
+        if tool_name == "plane_work_manager":
+            from app.services.plane_bridge import (
+                auto_categorize_all,
+                create_work_item,
+                get_plane_status,
+                list_work_items,
+                sync_with_plane_api,
+                update_work_item,
+            )
+
+            act = str(args.get("action") or "list").strip().lower()
+            if act == "create":
+                return create_work_item(
+                    self.db,
+                    title=str(args.get("title") or "Untitled Work"),
+                    description=str(args.get("description") or ""),
+                    category=str(args.get("category") or ""),
+                    state=str(args.get("state") or "todo"),
+                    priority=str(args.get("priority") or ""),
+                )
+            if act == "categorize":
+                return auto_categorize_all(self.db)
+            if act == "update_state":
+                return update_work_item(
+                    self.db,
+                    item_id=int(args.get("item_id") or 0),
+                    state=args.get("state"),
+                    category=args.get("category"),
+                    priority=args.get("priority"),
+                )
+            if act == "sync":
+                return sync_with_plane_api(self.db)
+            return {
+                "status": get_plane_status(self.db),
+                "works": list_work_items(self.db, category=args.get("category"), state=args.get("state")),
+            }
 
         raise ValueError(f"Unknown tool: {tool_name}")
 

@@ -217,6 +217,25 @@ CREATE TABLE IF NOT EXISTS scheduled_jobs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_scheduled_jobs_due ON scheduled_jobs(status, run_at);
+
+CREATE TABLE IF NOT EXISTS plane_work_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    remote_id TEXT NOT NULL DEFAULT '',
+    sequence_id TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    category TEXT NOT NULL DEFAULT 'Engineering',
+    state TEXT NOT NULL DEFAULT 'todo' CHECK (state IN ('backlog', 'todo', 'in_progress', 'review', 'done', 'cancelled')),
+    priority TEXT NOT NULL DEFAULT 'medium' CHECK (priority IN ('urgent', 'high', 'medium', 'low')),
+    project_slug TEXT NOT NULL DEFAULT 'SARA',
+    labels_json TEXT NOT NULL DEFAULT '[]',
+    source TEXT NOT NULL DEFAULT 'local' CHECK (source IN ('local', 'plane_cloud', 'plane_self_hosted')),
+    synced_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_plane_work_cat_state ON plane_work_items(category, state, id);
 """
 
 

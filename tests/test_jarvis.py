@@ -1103,7 +1103,7 @@ class JarvisTestSuite(unittest.TestCase):
         # HTML serves all 4 Pro UI showcase components & updated script cache-bust
         html = self.client.get("/").text
         for token in (
-            "/static/app.js?v=pro31",
+            "/static/app.js?v=pro32",
             'data-view="studio"',
             'data-view="memory"',
             "hudAgentMatrix",
@@ -1188,6 +1188,78 @@ class JarvisTestSuite(unittest.TestCase):
             with app2.state.db.connect() as conn:
                 healed_rp = conn.execute("SELECT repo_path FROM projects WHERE name = 'SARA AGENT Core'").fetchone()["repo_path"]
             self.assertTrue(Path(healed_rp).exists())
+
+    def test_plane_bridge_work_categorizer_and_api(self) -> None:
+        html = self.client.get("/").text
+        self.assertIn("/static/app.js?v=pro32", html)
+        self.assertIn("planeWorkHub", html)
+        self.assertIn("stab-plane", html)
+
+        # Create works with automatic categorization (local clone mode)
+        w1 = self.client.post("/api/plane/works", json={"title": "Fix Android APK hotspot websocket crash", "priority": "high"})
+        self.assertEqual(w1.status_code, 201)
+        b1 = w1.json()
+        self.assertIn(b1["category"], ("Mobile & APK", "Bug & Fixes"))
+
+        w2 = self.client.post("/api/plane/works", json={"title": "Harden firewall proxy SSRF checks", "priority": "urgent"})
+        self.assertEqual(w2.status_code, 201)
+        self.assertEqual(w2.json()["category"], "Security & Firewall")
+
+        # Update work state & category
+        upd = self.client.patch(f"/api/plane/works/{b1['id']}", json={"state": "in_progress", "category": "Mobile & APK"})
+        self.assertEqual(upd.status_code, 200)
+        self.assertEqual(upd.json()["state"], "in_progress")
+        self.assertEqual(upd.json()["category"], "Mobile & APK")
+
+        # Auto-categorize imports existing SARA tasks + refreshes counts
+        self.client.post("/api/tasks", json={"title": "Improve voice TTS latency", "priority": "medium"})
+        cat_res = self.client.post("/api/plane/categorize")
+        self.assertEqual(cat_res.status_code, 200)
+        self.assertTrue(cat_res.json()["ok"])
+        self.assertGreaterEqual(cat_res.json()["status"]["total_works"], 3)
+
+        # Deterministic LLM fast-path for Plane works & categorization
+        c1 = self.client.post("/api/chat", json={"message": "add plane work Deploy release APK build"})
+        self.assertEqual(c1.status_code, 200)
+        self.assertTrue(any(cat in c1.json()["reply"] for cat in ("Ops & Release", "Mobile & APK")), c1.json()["reply"])
+        c2 = self.client.post("/api/chat", json={"message": "categorize my works"})
+        self.assertEqual(c2.status_code, 200)
+        self.assertTrue("categoriz" in c2.json()["reply"].lower() or "plane" in c2.json()["reply"].lower(), c2.json()["reply"])
+
+        # Mocked remote Plane sync pull + config
+        cfg = self.client.post(
+            "/api/plane/config",
+            json={
+                "plane_base_url": "https://api.plane.so",
+                "plane_workspace_slug": "sara-hq",
+                "plane_project_id": "proj-uuid-1",
+                "plane_api_key": "plane_api_test_key",
+            },
+        )
+        self.assertEqual(cfg.status_code, 200)
+        self.assertTrue(cfg.json()["connected"])
+
+        mock_get_resp = type("Resp", (), {
+            "status_code": 200,
+            "raise_for_status": lambda self: None,
+            "json": lambda self: {"results": [{"id": "rem-99", "sequence_id": 99, "name": "Tune Piper neural voice", "description_stripped": "low latency"}]},
+        })()
+        mock_post_resp = type("PostResp", (), {
+            "status_code": 201,
+            "json": lambda self: {"id": "rem-pushed-1"},
+        })()
+        mock_http = type("Client", (), {
+            "get": lambda self, *a, **kw: mock_get_resp,
+            "post": lambda self, *a, **kw: mock_post_resp,
+        })()
+        with patch("app.services.plane_bridge.get_client", return_value=mock_http):
+            sres = self.client.post("/api/plane/sync")
+        self.assertEqual(sres.status_code, 200)
+        sbody = sres.json()
+        self.assertTrue(sbody["ok"])
+        self.assertEqual(sbody["mode"], "plane_cloud")
+        self.assertGreaterEqual(sbody["pulled"], 1)
+        self.assertGreaterEqual(sbody["pushed"], 1)
 
 
 if __name__ == "__main__":

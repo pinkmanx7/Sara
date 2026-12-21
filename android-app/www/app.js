@@ -939,8 +939,82 @@ if (typeof window !== "undefined") {
       }
     });
 
+    async function syncPlaneWorks() {
+      const box = $("#mobilePlaneList");
+      if (!box || !state.phoneToken) return;
+      try {
+        const [stRes, wRes] = await Promise.all([
+          fetch(`${baseUrl()}/api/plane/status`, { headers: headers() }),
+          fetch(`${baseUrl()}/api/plane/works`, { headers: headers() }),
+        ]);
+        if (!wRes.ok) return;
+        const st = stRes.ok ? await stRes.json() : { mode: "local_clone" };
+        const works = await wRes.json();
+        if (!Array.isArray(works) || !works.length) {
+          box.innerHTML = `<div class="brand-host">No Plane works yet (${escapeHtml(st.mode || "local_clone")}). Add one above!</div>`;
+          return;
+        }
+        box.innerHTML = works.slice(0, 8).map((w) => `
+          <div class="item">
+            <div class="item-top">
+              <strong>${escapeHtml(w.sequence_id || "SARA")} · ${escapeHtml(w.title)}</strong>
+              <span class="badge">${escapeHtml(w.category || "Engineering")}</span>
+            </div>
+            <div class="muted">${escapeHtml(w.state || "backlog")} · ${escapeHtml(w.priority || "medium")}</div>
+          </div>
+        `).join("");
+      } catch (_) {}
+    }
+
+    $("#mobilePlaneAddBtn")?.addEventListener("click", async () => {
+      if (!state.phoneToken) return toast("Pair token in Node tab first");
+      const inp = $("#mobilePlaneInput");
+      const title = (inp?.value || "").trim();
+      if (!title) return;
+      inp.value = "";
+      try {
+        const res = await fetch(`${baseUrl()}/api/plane/works`, {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify({ title, priority: "medium" }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d = await res.json();
+        toast(`Added [${d.category}] ${d.sequence_id}`);
+        syncPlaneWorks();
+      } catch (err) {
+        toast(`Add work failed: ${err.message}`);
+      }
+    });
+
+    $("#mobilePlaneCatBtn")?.addEventListener("click", async () => {
+      if (!state.phoneToken) return toast("Pair token in Node tab first");
+      try {
+        const res = await fetch(`${baseUrl()}/api/plane/categorize`, { method: "POST", headers: headers() });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d = await res.json();
+        toast(`Categorized ${d.recategorized || 0} works (+${d.imported || 0} imported)`);
+        syncPlaneWorks();
+      } catch (err) {
+        toast(`Categorize failed: ${err.message}`);
+      }
+    });
+
+    $("#mobilePlaneSyncBtn")?.addEventListener("click", async () => {
+      if (!state.phoneToken) return toast("Pair token in Node tab first");
+      try {
+        const res = await fetch(`${baseUrl()}/api/plane/sync`, { method: "POST", headers: headers() });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d = await res.json();
+        toast(`Plane sync (${d.mode}): ${d.message || "OK"}`);
+        syncPlaneWorks();
+      } catch (err) {
+        toast(`Plane sync failed: ${err.message}`);
+      }
+    });
+
     $("#autoFindBtn")?.addEventListener("click", autoFindPc);
-    $("#refreshBtn")?.addEventListener("click", syncSnapshot);
+    $("#refreshBtn")?.addEventListener("click", () => { syncSnapshot(); syncPlaneWorks(); });
 
     if ($("#serverUrl")) $("#serverUrl").value = state.serverUrl;
     if ($("#phoneToken")) $("#phoneToken").value = state.phoneToken;
@@ -949,9 +1023,11 @@ if (typeof window !== "undefined") {
     initMobileSpectrum();
     updateTelemetry();
     syncSnapshot();
+    syncPlaneWorks();
     connectWebSocket();
     setInterval(() => {
       if (!state.ws || state.ws.readyState !== 1) syncSnapshot();
+      syncPlaneWorks();
     }, 30000);
   })();
 }

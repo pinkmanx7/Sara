@@ -891,6 +891,32 @@ class JarvisAgent:
             lines = "\n".join(f"- **#{r['id']}** {r['title']} (`{r['remind_at']}`)" for r in rems)
             return f"**Upcoming Reminders:**\n{lines}", events
 
+        if lower.startswith(("add|create", "add task", "create task")) is False and re.match(r"^(?:add|create)\s+plane\s+(?:work|issue|task)\s+(.+)$", text, flags=re.IGNORECASE):
+            m_pl = re.match(r"^(?:add|create)\s+plane\s+(?:work|issue|task)\s+(.+)$", text, flags=re.IGNORECASE)
+            res = self.tool_executor.invoke("plane_work_manager", {"action": "create", "title": m_pl.group(1).strip()}, conversation_id=conv_id)
+            events.append(res)
+            w = res.get("output") or {}
+            return f"Added Plane work **{w.get('sequence_id', '')}** under category **`{w.get('category', 'Engineering')}`** (`{w.get('priority', 'medium')}`): _{w.get('title', '')}_", events
+
+        if any(k in lower for k in ("categorize my works", "categorize works", "auto categorize", "categorize tasks")):
+            res = self.tool_executor.invoke("plane_work_manager", {"action": "categorize"}, conversation_id=conv_id)
+            events.append(res)
+            out = res.get("output") or {}
+            cats = (out.get("status") or {}).get("counts_by_category") or {}
+            summary = ", ".join(f"{k}: {v}" for k, v in cats.items()) or "Ready"
+            return f"Categorized your works in **Plane Hub** ({out.get('imported', 0)} imported, {out.get('recategorized', 0)} refined): {summary}.", events
+
+        if lower in ("sync plane", "list plane works", "show plane works", "plane status", "plane works"):
+            act = "sync" if "sync" in lower else "list"
+            res = self.tool_executor.invoke("plane_work_manager", {"action": act}, conversation_id=conv_id)
+            events.append(res)
+            out = res.get("output") or {}
+            if act == "sync":
+                return out.get("message") or f"Synced Plane ({out.get('mode', 'local')}): pulled {out.get('pulled', 0)}, pushed {out.get('pushed', 0)}.", events
+            works = out.get("works") or []
+            lines = "\n".join(f"- **{w['sequence_id']}** [{w['category']} · `{w['state']}`] {w['title']}" for w in works[:8]) or "No Plane works yet."
+            return f"**Plane Work Hub:**\n{lines}", events
+
         if lower.startswith(("schedule task", "schedule job", "run in background")):
             cmd = re.sub(r"^(?:schedule task|schedule job|run in background)\s*:?\s*", "", text, flags=re.IGNORECASE).strip()
             res = self.tool_executor.invoke(

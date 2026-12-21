@@ -795,3 +795,77 @@ def undo_pro_action(payload: dict[str, str], request: Request) -> dict[str, Any]
         return {"ok": True, "undone": kind, "target": str(resolved)}
 
     raise HTTPException(status_code=400, detail=f"Unsupported undo kind: {kind}")
+
+
+@router.get("/plane/status")
+def plane_status(request: Request) -> dict[str, Any]:
+    from app.services.plane_bridge import get_plane_status
+
+    return get_plane_status(request.app.state.db)
+
+
+@router.post("/plane/config")
+def save_plane_config(payload: dict[str, str], request: Request) -> dict[str, Any]:
+    from app.services.plane_bridge import get_plane_status
+
+    db = request.app.state.db
+    for field in ("plane_base_url", "plane_workspace_slug", "plane_project_id", "plane_api_key"):
+        if field in payload and payload[field] is not None:
+            db.set_setting(field, str(payload[field]).strip())
+    db.log_activity("plane.config", "Updated Plane Web App connection configuration")
+    return get_plane_status(db)
+
+
+@router.get("/plane/works")
+def plane_list_works(request: Request, category: str | None = None, state: str | None = None) -> list[dict[str, Any]]:
+    from app.services.plane_bridge import list_work_items
+
+    return list_work_items(request.app.state.db, category=category, state=state)
+
+
+@router.post("/plane/works", status_code=201)
+def plane_create_work(payload: dict[str, Any], request: Request) -> dict[str, Any]:
+    from app.services.plane_bridge import create_work_item
+
+    title = str(payload.get("title") or "").strip()
+    if not title:
+        raise HTTPException(status_code=400, detail="title is required")
+    return create_work_item(
+        request.app.state.db,
+        title=title,
+        description=str(payload.get("description") or ""),
+        category=str(payload.get("category") or ""),
+        state=str(payload.get("state") or "todo"),
+        priority=str(payload.get("priority") or ""),
+        push_remote=bool(payload.get("push_remote", True)),
+    )
+
+
+@router.patch("/plane/works/{item_id}")
+def plane_update_work(item_id: int, payload: dict[str, Any], request: Request) -> dict[str, Any]:
+    from app.services.plane_bridge import update_work_item
+
+    try:
+        return update_work_item(
+            request.app.state.db,
+            item_id=item_id,
+            state=payload.get("state"),
+            category=payload.get("category"),
+            priority=payload.get("priority"),
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.post("/plane/categorize")
+def plane_auto_categorize(request: Request) -> dict[str, Any]:
+    from app.services.plane_bridge import auto_categorize_all
+
+    return auto_categorize_all(request.app.state.db)
+
+
+@router.post("/plane/sync")
+def plane_sync_remote(request: Request) -> dict[str, Any]:
+    from app.services.plane_bridge import sync_with_plane_api
+
+    return sync_with_plane_api(request.app.state.db)

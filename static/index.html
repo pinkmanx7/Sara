@@ -644,6 +644,37 @@ globalThis.tailwind.config = {
 
       <div id="projectsGrid" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
 
+      <!-- Plane Work Clone & Auto-Categorization Hub -->
+      <div id="planeWorkHub" class="bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-5 flex flex-col gap-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <h3 class="font-display text-lg font-bold">Plane Work Clone &amp; Categorizer</h3>
+              <span id="planeStatusBadge" class="px-2 py-0.5 rounded-full bg-dark-surface-container-high border border-dark-outline-variant font-mono text-[11px] text-dark-primary">LOCAL CLONE</span>
+            </div>
+            <p class="text-xs text-dark-on-surface-variant">Auto-categorizes works across Engineering, Bug &amp; Fixes, Voice &amp; AI, Mobile &amp; APK, UI &amp; Design, Security &amp; Firewall, Ops &amp; Release, and Personal — synced with Plane.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="planeCategorizeBtn" type="button" class="px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs font-bold">Auto-Categorize</button>
+            <button id="planeSyncBtn" type="button" class="px-3 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container text-xs font-bold">Sync Plane</button>
+          </div>
+        </div>
+
+        <form id="planeWorkForm" class="flex flex-wrap gap-2">
+          <input id="planeWorkTitleInput" type="text" placeholder="Add work item (auto-categorized by SARA, e.g. 'Fix Android APK sync bug')..." class="flex-1 min-w-[220px] rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-3 py-2 text-sm text-dark-on-surface">
+          <select id="planeWorkPrioritySelect" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-3 py-2 text-sm text-dark-on-surface">
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="urgent">Urgent</option>
+            <option value="low">Low</option>
+          </select>
+          <button type="submit" class="px-4 py-2 rounded bg-dark-primary-container text-dark-on-primary-container text-sm font-bold">+ Add Work</button>
+        </form>
+
+        <div id="planeCategoryFilter" class="flex flex-wrap gap-1.5"></div>
+        <div id="planeWorksList" class="flex flex-col gap-2"></div>
+      </div>
+
       <div class="flex flex-col gap-3">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <h3 class="font-display text-lg font-bold">Tasks</h3>
@@ -705,6 +736,7 @@ globalThis.tailwind.config = {
         <button type="button" class="pill-filter px-3 py-1.5 rounded-full bg-dark-surface-container-low border border-dark-outline-variant text-xs font-bold" data-stab="model">AI Model</button>
         <button type="button" class="pill-filter px-3 py-1.5 rounded-full bg-dark-surface-container-low border border-dark-outline-variant text-xs font-bold" data-stab="google">Google &amp; Reminders</button>
         <button type="button" class="pill-filter px-3 py-1.5 rounded-full bg-dark-surface-container-low border border-dark-outline-variant text-xs font-bold" data-stab="phone">Phone Sync</button>
+        <button type="button" class="pill-filter px-3 py-1.5 rounded-full bg-dark-surface-container-low border border-dark-outline-variant text-xs font-bold" data-stab="plane">Plane Link</button>
         <button type="button" class="pill-filter px-3 py-1.5 rounded-full bg-dark-surface-container-low border border-dark-outline-variant text-xs font-bold" data-stab="specs">System &amp; Security</button>
       </div>
 
@@ -972,6 +1004,37 @@ globalThis.tailwind.config = {
           </div>
         </div>
       </div>
+
+      <div class="settings-pane" id="stab-plane">
+        <div class="bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-5 flex flex-col gap-4 max-w-2xl">
+          <div>
+            <h3 class="font-display text-lg font-bold text-dark-primary">Plane Web App Bridge</h3>
+            <p class="text-xs text-dark-on-surface-variant">Connect SARA to Plane Cloud (https://api.plane.so) or self-hosted Plane Docker, or stay in offline local clone mode.</p>
+          </div>
+          <form id="planeConfigForm" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <label class="flex flex-col gap-1 text-xs">
+              <span class="text-dark-on-surface-variant">Plane Base URL</span>
+              <input id="planeBaseUrlInput" type="url" placeholder="https://api.plane.so" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-3 py-2 text-sm text-dark-on-surface">
+            </label>
+            <label class="flex flex-col gap-1 text-xs">
+              <span class="text-dark-on-surface-variant">Workspace Slug</span>
+              <input id="planeWorkspaceSlugInput" type="text" placeholder="e.g. sara-workspace" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-3 py-2 text-sm text-dark-on-surface">
+            </label>
+            <label class="flex flex-col gap-1 text-xs">
+              <span class="text-dark-on-surface-variant">Project UUID</span>
+              <input id="planeProjectIdInput" type="text" placeholder="Plane project id" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-3 py-2 text-sm text-dark-on-surface">
+            </label>
+            <label class="flex flex-col gap-1 text-xs">
+              <span class="text-dark-on-surface-variant">Plane API Key (X-API-Key)</span>
+              <input id="planeApiKeyInput" type="password" placeholder="plane_api_..." class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-3 py-2 text-sm text-dark-on-surface">
+            </label>
+            <div class="md:col-span-2 flex flex-wrap items-center gap-3 pt-1">
+              <button id="planeSaveSyncBtn" type="submit" class="px-4 py-2 rounded bg-dark-primary-container text-dark-on-primary-container text-sm font-bold">Save &amp; Sync Plane</button>
+              <span id="planeConfigStatus" class="font-mono text-xs text-dark-on-surface-variant"></span>
+            </div>
+          </form>
+        </div>
+      </div>
     </section>
 
   </div>
@@ -1022,6 +1085,6 @@ globalThis.tailwind.config = {
   <button id="selectionReadPopup" class="selection-read-popup hidden" type="button">Read Aloud</button>
   <div id="toastContainer" class="toast-container"></div>
   <script src="/static/vendor/marked.min.js"></script>
-  <script src="/static/app.js?v=pro31"></script>
+  <script src="/static/app.js?v=pro32"></script>
 </body>
 </html>
