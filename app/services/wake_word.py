@@ -145,6 +145,7 @@ def get_system_audio_peak() -> float:
         from pycaw.pycaw import AudioUtilities, IAudioMeterInformation
 
         pythoncom.CoInitialize()
+        dev = raw = iface = meter = None
         try:
             dev = AudioUtilities.GetSpeakers()
             raw = getattr(dev, "_dev", dev)
@@ -152,6 +153,7 @@ def get_system_audio_peak() -> float:
             meter = iface.QueryInterface(IAudioMeterInformation)
             return float(meter.GetPeakValue())
         finally:
+            meter = iface = raw = dev = None
             pythoncom.CoUninitialize()
     except Exception:
         return 0.0
