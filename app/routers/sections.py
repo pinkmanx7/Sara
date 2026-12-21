@@ -722,11 +722,11 @@ def run_pro_harness_endpoint(payload: dict[str, Any] | None = None, request: Req
         tmp_db = Database(td_path / "harness.db")
         tmp_db.seed_defaults(live_db.get_settings_map())
         with live_db.connect() as lconn, tmp_db.connect() as tconn:
-            for proj in lconn.execute("SELECT name, description, repo_path, goals, status, priority FROM projects").fetchall():
+            for proj in lconn.execute("SELECT name, slug, description, repo_path, goals, status, priority FROM projects").fetchall():
                 tconn.execute(
-                    "INSERT INTO projects (name, description, repo_path, goals, status, priority, created_at, updated_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))",
-                    (proj["name"], proj["description"], proj["repo_path"], proj["goals"], proj["status"], proj["priority"]),
+                    "INSERT INTO projects (name, slug, description, repo_path, goals, status, priority, created_at, updated_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))",
+                    (proj["name"], proj["slug"], proj["description"], proj["repo_path"], proj["goals"], proj["status"], proj["priority"]),
                 )
         boss = BossBrainService(td_path / "harness_boss.db", main_db=tmp_db)
         mem = MemoryService(tmp_db)

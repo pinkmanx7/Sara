@@ -84,6 +84,20 @@ def create_app(db_path: Path | None = None) -> FastAPI:
         }
     )
 
+    # Auto-heal stale workspace_root or project repo_path if the repository folder moved (e.g. D:\Jarvis -> D:\SARA)
+    saved_ws = db.get_settings_map().get("workspace_root", "")
+    if saved_ws and not Path(saved_ws).exists() and settings.workspace_root.exists():
+        db.set_setting("workspace_root", str(settings.workspace_root))
+    with db.connect() as conn:
+        for row in conn.execute("SELECT id, name, repo_path FROM projects").fetchall():
+            rp = str(row["repo_path"] or "").strip()
+            if rp and not Path(rp).exists() and settings.workspace_root.exists():
+                if row["name"] == "SARA AGENT Core" or Path(rp).name.lower() in ("jarvis", "sara"):
+                    conn.execute(
+                        "UPDATE projects SET repo_path = ? WHERE id = ?",
+                        (str(settings.workspace_root), row["id"]),
+                    )
+
     memory_service = MemoryService(db)
     boss_db_path = (
         resolved_db.parent / f"{resolved_db.stem}_boss.db"
