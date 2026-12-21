@@ -1098,7 +1098,7 @@ class JarvisTestSuite(unittest.TestCase):
         # HTML serves all 4 Pro UI showcase components & updated script cache-bust
         html = self.client.get("/").text
         for token in (
-            "/static/app.js?v=pro28",
+            "/static/app.js?v=pro29",
             'data-view="studio"',
             'data-view="memory"',
             "hudAgentMatrix",
