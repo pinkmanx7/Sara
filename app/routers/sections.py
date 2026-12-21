@@ -698,3 +698,52 @@ def get_pro_memory_graph(request: Request, q: str = "") -> dict[str, Any]:
             edges.append({"source": nodes[i]["id"], "target": nodes[j]["id"], "weight": score})
 
     return {"nodes": nodes[:14], "edges": edges[:24], "total_nodes": len(nodes)}
+
+
+@router.post("/pro/harness/run")
+def run_pro_harness_endpoint(payload: dict[str, Any] | None = None, request: Request = None) -> dict[str, Any]:
+    """Run the SARA Agent & Model evaluation harness across replying, generation, context, and safety."""
+    import tempfile
+    from app.db import Database
+    from app.llm import JarvisAgent
+    from app.services.boss_brain import BossBrainService
+    from app.services.harness import format_harness_markdown, run_sara_harness
+    from app.services.memory import MemoryService
+    from app.tools import ToolExecutor
+
+    body = payload or {}
+    include_live = bool(body.get("include_live_llm", False))
+    models = body.get("models")
+
+    # Validate live configured workspace & projects read-only, while running chat/memory mutations in isolated temp DB
+    live_db = request.app.state.db
+    with tempfile.TemporaryDirectory() as td:
+        td_path = Path(td)
+        tmp_db = Database(td_path / "harness.db")
+        tmp_db.seed_defaults(live_db.get_settings_map())
+        with live_db.connect() as lconn, tmp_db.connect() as tconn:
+            for proj in lconn.execute("SELECT name, slug, description, repo_path, goals, status, priority FROM projects").fetchall():
+                tconn.execute(
+                    "INSERT INTO projects (name, slug, description, repo_path, goals, status, priority, created_at, updated_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))",
+                    (proj["name"], proj["slug"], proj["description"], proj["repo_path"], proj["goals"], proj["status"], proj["priority"]),
+                )
+        boss = BossBrainService(td_path / "harness_boss.db", main_db=tmp_db)
+        mem = MemoryService(tmp_db)
+        tools = ToolExecutor(tmp_db, mem, boss_brain=boss)
+        agent = JarvisAgent(tmp_db, mem, tools, boss_brain=boss)
+        report = run_sara_harness(tmp_db, mem, agent, tools, include_live_llm=include_live, models=models)
+    live_db.log_activity("harness.run", f"Pro Harness check: {report['passed']}/{report['total']} passed ({report['pass_rate']}%)")
+    report["markdown"] = format_harness_markdown(report)
+    return report
+
+
+@router.get("/pro/harness/latest")
+def get_latest_pro_harness() -> dict[str, Any]:
+    """Return the latest SARA evaluation harness report if one has run."""
+    from app.services.harness import format_harness_markdown, get_latest_harness_report
+
+    rep = get_latest_harness_report()
+    if rep is None:
+        return {"has_report": False}
+    return {"has_report": True, "report": rep, "markdown": format_harness_markdown(rep)}

@@ -1098,7 +1098,7 @@ class JarvisTestSuite(unittest.TestCase):
         # HTML serves all 4 Pro UI showcase components & updated script cache-bust
         html = self.client.get("/").text
         for token in (
-            "/static/app.js?v=pro28",
+            "/static/app.js?v=pro29",
             'data-view="studio"',
             'data-view="memory"',
             "hudAgentMatrix",
@@ -1131,6 +1131,42 @@ class JarvisTestSuite(unittest.TestCase):
         self.assertEqual(sv.status_code, 200)
         self.assertTrue(sv.json()["ok"])
         self.assertIn("screenshot_url", sv.json())
+
+    def test_sara_evaluation_harness_and_workspace_autofix(self) -> None:
+        from app.main import create_app
+
+        # 1. Verify Pro Studio HTML button & Harness run/latest endpoints pass cleanly even with projects present
+        self.client.post("/api/projects", json={"name": "Harness Check Project", "priority": "high"})
+        html = self.client.get("/").text
+        self.assertIn("runHarnessBtn", html)
+
+        hr = self.client.post("/api/pro/harness/run", json={"include_live_llm": False})
+        self.assertEqual(hr.status_code, 200)
+        rep = hr.json()
+        self.assertEqual(rep["failed"], 0, f"Harness issues: {rep.get('issues')}")
+        self.assertEqual(rep["pass_rate"], 100.0)
+        self.assertIn("## SARA Agent & Model Harness Report", rep["markdown"])
+
+        latest = self.client.get("/api/pro/harness/latest")
+        self.assertEqual(latest.status_code, 200)
+        self.assertTrue(latest.json()["has_report"])
+
+        # 2. Verify create_app auto-heals stale non-existent workspace_root and project repo_path
+        with tempfile.TemporaryDirectory() as td:
+            db_p = Path(td) / "stale.db"
+            app1 = create_app(db_p)
+            app1.state.db.set_setting("workspace_root", r"D:\NonExistentOldJarvisDir")
+            with app1.state.db.connect() as conn:
+                conn.execute(
+                    "UPDATE projects SET repo_path = ? WHERE name = 'SARA AGENT Core'",
+                    ("D:\\NonExistentOldRepo\\Jarvis",),
+                )
+            app2 = create_app(db_p)
+            healed_ws = app2.state.db.get_settings_map()["workspace_root"]
+            self.assertTrue(Path(healed_ws).exists())
+            with app2.state.db.connect() as conn:
+                healed_rp = conn.execute("SELECT repo_path FROM projects WHERE name = 'SARA AGENT Core'").fetchone()["repo_path"]
+            self.assertTrue(Path(healed_rp).exists())
 
 
 if __name__ == "__main__":

@@ -1501,6 +1501,7 @@ function bindEvents() {
     });
   });
   $("#runStudioPipelineBtn")?.addEventListener("click", runStudioPipeline);
+  $("#runHarnessBtn")?.addEventListener("click", runStudioHarness);
   $("#studioL2ModeSelect")?.addEventListener("change", async (e) => {
     try {
       await api("/api/settings", {
@@ -2533,6 +2534,39 @@ async function runStudioPipeline() {
     if (statusEl) statusEl.textContent = "FAILED";
     if (outEl) outEl.textContent = err.message;
     toast(err.message, "error");
+  }
+}
+
+async function runStudioHarness() {
+  const statusEl = $("#studioPipeStatus");
+  const outEl = $("#studioPipeOutput");
+  const btn = $("#runHarnessBtn");
+  if (btn) btn.textContent = "🛡 Auditing Models...";
+  if (statusEl) {
+    statusEl.textContent = "HARNESS RUNNING...";
+    statusEl.className = "font-mono text-xs text-dark-primary";
+  }
+  try {
+    const res = await api("/api/pro/harness/run", {
+      method: "POST",
+      body: JSON.stringify({ include_live_llm: true }),
+    });
+    if (statusEl) {
+      statusEl.textContent = `HARNESS ${res.passed}/${res.total} (${res.pass_rate}%)`;
+      statusEl.className = `font-mono text-xs font-bold ${res.failed === 0 ? "text-success" : "text-dark-tertiary"}`;
+    }
+    if (outEl) {
+      outEl.textContent = (res.checks || [])
+        .map((c) => `${c.passed ? "[PASS]" : "[ISSUE]"} (${c.category}) ${c.name} [${c.latency_ms}ms] -> ${c.detail}`)
+        .join("\n");
+    }
+    toast(`Harness completed: ${res.passed}/${res.total} passed`, res.failed === 0 ? "success" : "error");
+  } catch (err) {
+    if (statusEl) statusEl.textContent = "HARNESS ERROR";
+    if (outEl) outEl.textContent = err.message;
+    toast(err.message, "error");
+  } finally {
+    if (btn) btn.textContent = "🛡 Run Model Harness";
   }
 }
 
