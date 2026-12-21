@@ -1059,6 +1059,11 @@ class JarvisTestSuite(unittest.TestCase):
             self.assertTrue(r3.json()["tool_events"][0]["requires_approval"])
             self.assertEqual(r3.json()["tool_events"][0]["tool_name"], expected_tool)
 
+        clr = self.client.post("/api/approvals/clear")
+        self.assertEqual(clr.status_code, 200)
+        self.assertGreaterEqual(clr.json()["cleared"], 4)
+        self.assertEqual(self.client.get("/api/approvals?status=pending").json(), [])
+
     def test_multi_agent_specialists_and_pipeline(self) -> None:
         st = self.client.get("/api/agents/status")
         self.assertEqual(st.status_code, 200)
@@ -1098,7 +1103,7 @@ class JarvisTestSuite(unittest.TestCase):
         # HTML serves all 4 Pro UI showcase components & updated script cache-bust
         html = self.client.get("/").text
         for token in (
-            "/static/app.js?v=pro29",
+            "/static/app.js?v=pro30",
             'data-view="studio"',
             'data-view="memory"',
             "hudAgentMatrix",

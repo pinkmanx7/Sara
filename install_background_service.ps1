@@ -6,10 +6,14 @@ if (-not (Test-Path $PythonW)) { $PythonW = "pythonw.exe" }
 # 1. Headless Windows Startup folder VBScript (works without Administrator privilege on every login)
 $StartupDir = [Environment]::GetFolderPath("Startup")
 $VbsPath = Join-Path $StartupDir "SARA_Agent_AutoStart.vbs"
+$DataDir = Join-Path $Root "data"
+New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
+$OutLog = Join-Path $DataDir "autostart.log"
+$ErrLog = Join-Path $DataDir "autostart.err.log"
 $VbsContent = @"
 Set sh = CreateObject("WScript.Shell")
 sh.CurrentDirectory = "$Root"
-cmd = "powershell -NoProfile -WindowStyle Hidden -Command ""if (-not (Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue)) { Start-Process -FilePath '$PythonW' -ArgumentList '-m','uvicorn','app.main:app','--host','0.0.0.0','--port','8000' -WorkingDirectory '$Root' -WindowStyle Hidden }"""
+cmd = "powershell -NoProfile -WindowStyle Hidden -Command ""if (-not (Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue)) { Start-Process -FilePath '$PythonW' -ArgumentList '-m','uvicorn','app.main:app','--host','0.0.0.0','--port','8000' -WorkingDirectory '$Root' -WindowStyle Hidden -RedirectStandardOutput '$OutLog' -RedirectStandardError '$ErrLog' }"""
 sh.Run cmd, 0, False
 "@
 Set-Content -Path $VbsPath -Value $VbsContent -Encoding ASCII

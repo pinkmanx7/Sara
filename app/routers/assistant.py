@@ -258,6 +258,21 @@ def reject_proposal(proposal_id: int, request: Request, decision: ApprovalDecisi
     return result
 
 
+@router.post("/approvals/clear")
+def clear_pending_approvals(request: Request) -> dict[str, Any]:
+    """Safely dismiss/reject all currently pending approvals in the chatbox without executing them."""
+    now = utc_now()
+    with request.app.state.db.connect() as conn:
+        cur = conn.execute(
+            "UPDATE action_proposals SET status = 'rejected', resolved_at = ? WHERE status = 'pending'",
+            (now,),
+        )
+        cleared = int(cur.rowcount or 0)
+    if cleared:
+        request.app.state.db.log_activity("approval.clear", f"Cleared {cleared} pending approval(s) from chatbox")
+    return {"cleared": cleared}
+
+
 @router.get("/habits")
 def list_habits(request: Request) -> list[dict[str, Any]]:
     today = datetime.now(IST).date().isoformat()

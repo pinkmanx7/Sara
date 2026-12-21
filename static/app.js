@@ -841,7 +841,12 @@ async function loadApprovals() {
     return;
   }
   bar.classList.remove("hidden");
-  bar.innerHTML = approvals.map((a) => `
+  bar.innerHTML = (approvals.length ? `
+    <div class="flex items-center justify-between text-xs pb-1">
+      <span class="font-mono text-dark-tertiary uppercase tracking-wider">Pending Approvals (${approvals.length})</span>
+      <button id="clearAllApprovalsBtn" type="button" class="px-2.5 py-0.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-[11px] hover:border-dark-primary">Clear All</button>
+    </div>
+  ` : "") + approvals.map((a) => `
     <div class="approval-card">
       <div><strong>Approval Required:</strong> ${escapeHtml(a.summary)}</div>
       <div class="approval-actions">
@@ -850,6 +855,12 @@ async function loadApprovals() {
       </div>
     </div>
   `).join("");
+
+  $("#clearAllApprovalsBtn")?.addEventListener("click", async () => {
+    const r = await api("/api/approvals/clear", { method: "POST", body: "{}" });
+    toast(`Cleared ${r.cleared || 0} pending approval(s)`, "info");
+    await Promise.all([loadApprovals(), refreshHealth(), loadProjectsAndTasks()]);
+  });
 
   bar.querySelectorAll("button[data-act]").forEach((btn) => {
     btn.addEventListener("click", async () => {
@@ -2482,7 +2493,7 @@ async function loadStudioView() {
     }
     box.innerHTML = pending.map((item) => `
       <div class="rounded bg-dark-surface-container-lowest border border-dark-tertiary/60 p-2.5 flex flex-col gap-2">
-        <div class="text-xs font-bold text-dark-on-surface">${escapeHtml(item.description)}</div>
+        <div class="text-xs font-bold text-dark-on-surface">${escapeHtml(item.summary || item.description || item.tool_name)}</div>
         <div class="flex gap-2">
           <button type="button" class="studio-approve-btn flex-1 px-2.5 py-1 rounded bg-dark-primary-container text-dark-on-primary-container text-xs font-bold" data-id="${item.id}">✓ Approve (Level 3)</button>
           <button type="button" class="studio-reject-btn px-2.5 py-1 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs font-bold" data-id="${item.id}">✕ Reject</button>
