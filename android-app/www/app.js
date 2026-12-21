@@ -816,9 +816,22 @@ if (typeof window !== "undefined") {
         ]);
         if (telRes.ok) {
           const tel = await telRes.json();
-          if ($("#proTickerCpu")) $("#proTickerCpu").textContent = `PC CPU ${tel.cpu_percent}% · RAM ${tel.ram_used_gb}G`;
+          const gpuTxt = tel.gpu?.available ? ` · RTX ${tel.gpu.utilization_percent}%` : "";
+          if ($("#proTickerCpu")) $("#proTickerCpu").textContent = `CPU ${tel.cpu_percent}%${gpuTxt} · RAM ${tel.ram_used_gb}G`;
           if ($("#proTickerFx")) $("#proTickerFx").textContent = `USD→INR ₹${Number(tel.fx_usd_inr || 84.5).toFixed(2)}`;
+          if ($("#mobileGpuSummary")) {
+            $("#mobileGpuSummary").textContent = tel.gpu?.available
+              ? `RTX 4050 ${tel.gpu.utilization_percent}% · ${tel.gpu.temperature_c}°C`
+              : `CPU ${tel.cpu_percent}%`;
+          }
         }
+        try {
+          const finRes = await fetch(`${baseUrl()}/api/finance/summary`, { headers: headers() });
+          if (finRes.ok && $("#mobileFinanceBalance")) {
+            const fin = await finRes.json();
+            $("#mobileFinanceBalance").textContent = `Income ₹${Number(fin.total_income || 0).toFixed(0)} · Expense ₹${Number(fin.total_expense || 0).toFixed(0)} · Net ₹${Number(fin.net_balance || 0).toFixed(0)}`;
+          }
+        } catch (_) {}
         if (agRes.ok) {
           const ag = await agRes.json();
           const grid = $("#mobileAgentGrid");
@@ -1010,6 +1023,27 @@ if (typeof window !== "undefined") {
         syncPlaneWorks();
       } catch (err) {
         toast(`Plane sync failed: ${err.message}`);
+      }
+    });
+
+    $("#mobileFinLogBtn")?.addEventListener("click", async () => {
+      if (!state.phoneToken) return toast("Pair token in Node tab first");
+      const amount = Number($("#mobileFinAmount")?.value || 0);
+      const description = ($("#mobileFinDesc")?.value || "").trim();
+      if (amount <= 0 || !description) return toast("Enter amount and note");
+      try {
+        const res = await fetch(`${baseUrl()}/api/finance/transactions`, {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify({ kind: "expense", amount, description }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        $("#mobileFinAmount").value = "";
+        $("#mobileFinDesc").value = "";
+        toast("Logged expense on PC ledger!");
+        syncProTelemetry();
+      } catch (err) {
+        toast(`Finance log failed: ${err.message}`);
       }
     });
 

@@ -9,16 +9,16 @@
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Cinzel:wght@700;900&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #040d1a;
-      --surface: #0a1729;
-      --card: #102038;
-      --border: rgba(182, 196, 255, 0.14);
-      --primary: #0055FF;
-      --accent: #60a5fa;
-      --text: #e6efff;
-      --muted: #8b9bb4;
-      --ok: #22c55e;
-      --warn: #f59e0b;
+      --bg: #050914;
+      --surface: #0c1423;
+      --card: #121f32;
+      --border: rgba(57, 217, 255, 0.22);
+      --primary: #247bff;
+      --accent: #39d9ff;
+      --text: #f4f8ff;
+      --muted: #8d9bb1;
+      --ok: #38d996;
+      --warn: #ffb547;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
@@ -377,6 +377,19 @@
         </div>
         <div id="mobilePlaneList" style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
           <div class="brand-host">Loading Plane categorized works...</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="item-top">
+          <div class="card-title">PC RTX 4050 &amp; Finance Snapshot</div>
+          <span id="mobileGpuSummary" class="badge">GPU --%</span>
+        </div>
+        <div id="mobileFinanceBalance" class="brand-host" style="margin-bottom:8px;">Finance Net: loading...</div>
+        <div class="row" style="flex-wrap:nowrap;">
+          <input id="mobileFinAmount" type="number" step="1" min="1" placeholder="₹ Amt" style="width:90px;margin:0;" />
+          <input id="mobileFinDesc" type="text" placeholder="Expense note (e.g. Coffee)..." style="flex:1;margin:0;" />
+          <button id="mobileFinLogBtn" class="chip active" style="flex:0 0 auto;" type="button">Log</button>
         </div>
       </div>
 

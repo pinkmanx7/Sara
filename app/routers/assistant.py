@@ -179,6 +179,25 @@ def create_memory(payload: MemoryCreate, request: Request) -> dict[str, Any]:
     )
 
 
+@router.patch("/memories/{memory_id}")
+def update_memory(memory_id: int, payload: dict[str, Any], request: Request) -> dict[str, Any]:
+    tags = payload.get("tags") if isinstance(payload.get("tags"), list) else None
+    updated = request.app.state.memory_service.update_memory(
+        memory_id,
+        content=payload.get("content"),
+        kind=payload.get("kind"),
+        tags=tags,
+    )
+    if updated is None:
+        raise HTTPException(status_code=404, detail="Memory not found")
+    return updated
+
+
+@router.get("/memories/export")
+def export_memories(request: Request, limit: int = 500) -> dict[str, Any]:
+    return request.app.state.memory_service.export_memories(limit=limit)
+
+
 @router.delete("/memories/{memory_id}")
 def delete_memory(memory_id: int, request: Request) -> dict[str, Any]:
     if not request.app.state.memory_service.delete_memory(memory_id):
@@ -448,6 +467,17 @@ def dispatch_agent_pipeline(payload: dict[str, Any], request: Request) -> dict[s
     if not isinstance(steps, list) or not steps:
         raise HTTPException(status_code=400, detail="steps list is required")
     return request.app.state.agents_hub.dispatch_pipeline(steps)
+
+
+@router.post("/agents/stop")
+def stop_agent_tasks(payload: dict[str, Any] = Body(default_factory=dict), request: Request = None) -> dict[str, Any]:
+    aid = str((payload or {}).get("agent_id") or "all").strip()
+    return request.app.state.agents_hub.stop_agent(aid)
+
+
+@router.post("/agents/{agent_id}/retry")
+def retry_agent_task(agent_id: str, request: Request) -> dict[str, Any]:
+    return request.app.state.agents_hub.retry_agent(agent_id)
 
 
 @router.post("/windows/run")

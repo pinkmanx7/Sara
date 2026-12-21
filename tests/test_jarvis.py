@@ -1068,11 +1068,11 @@ class JarvisTestSuite(unittest.TestCase):
         st = self.client.get("/api/agents/status")
         self.assertEqual(st.status_code, 200)
         body = st.json()
-        self.assertEqual(body["trained_agents"], 7)
+        self.assertEqual(body["trained_agents"], 8)
         agent_ids = {a["id"] for a in body["agents"]}
         self.assertEqual(
             agent_ids,
-            {"voice_agent", "boss_brain", "memory_agent", "windows_agent", "code_agent", "web_agent", "phone_guild"},
+            {"voice_agent", "boss_brain", "memory_agent", "windows_agent", "code_agent", "web_agent", "phone_guild", "finance_agent"},
         )
         for a in body["agents"]:
             self.assertTrue(a.get("role"))
@@ -1103,7 +1103,7 @@ class JarvisTestSuite(unittest.TestCase):
         # HTML serves all 4 Pro UI showcase components & updated script cache-bust
         html = self.client.get("/").text
         for token in (
-            "/static/app.js?v=pro32",
+            "/static/app.js?v=pro33",
             'data-view="studio"',
             'data-view="memory"',
             "hudAgentMatrix",
@@ -1191,7 +1191,7 @@ class JarvisTestSuite(unittest.TestCase):
 
     def test_plane_bridge_work_categorizer_and_api(self) -> None:
         html = self.client.get("/").text
-        self.assertIn("/static/app.js?v=pro32", html)
+        self.assertIn("/static/app.js?v=pro33", html)
         self.assertIn("planeWorkHub", html)
         self.assertIn("stab-plane", html)
 
@@ -1260,6 +1260,79 @@ class JarvisTestSuite(unittest.TestCase):
         self.assertEqual(sbody["mode"], "plane_cloud")
         self.assertGreaterEqual(sbody["pulled"], 1)
         self.assertGreaterEqual(sbody["pushed"], 1)
+
+    def test_holographic_6_screens_gpu_finance_memory_and_agents(self) -> None:
+        html = self.client.get("/").text
+        for token in (
+            "sarah-orb-outer",
+            "data-orb-state=\"idle\"",
+            "agentCommandCards",
+            "view-monitor",
+            "gpuMonitorCard",
+            "view-devstudio",
+            "lifeFinancePanel",
+            "financeTxForm",
+            "memoryVaultList",
+        ):
+            self.assertIn(token, html)
+
+        # Real System Monitor telemetry + Pro telemetry GPU structure
+        sys_res = self.client.get("/api/system/telemetry")
+        self.assertEqual(sys_res.status_code, 200)
+        sb = sys_res.json()
+        self.assertIn("cpu", sb)
+        self.assertIn("gpu", sb)
+        self.assertIn("ram", sb)
+        self.assertIn("storage", sb)
+        self.assertIn("network", sb)
+        self.assertIn("ai_engine", sb)
+
+        # Finance module: transaction creation, CSV import, budget alerts & summary
+        tx1 = self.client.post(
+            "/api/finance/transactions",
+            json={"kind": "expense", "amount": 450, "description": "Swiggy lunch & coffee"},
+        )
+        self.assertEqual(tx1.status_code, 201)
+        self.assertEqual(tx1.json()["transaction"]["category"], "Food & Dining")
+
+        csv_res = self.client.post(
+            "/api/finance/import-csv",
+            json={"csv_text": "date,description,amount,kind\n2026-12-20,Salary Deposit,50000,income\n2026-12-21,AWS Cloud GPU,1200,expense"},
+        )
+        self.assertEqual(csv_res.status_code, 200)
+        self.assertEqual(csv_res.json()["imported_count"], 2)
+
+        bud = self.client.post("/api/finance/budgets", json={"category": "Food & Dining", "monthly_limit": 300})
+        self.assertEqual(bud.status_code, 200)
+        fin = self.client.get("/api/finance/summary").json()
+        self.assertEqual(fin["total_income"], 50000.0)
+        self.assertEqual(fin["total_expense"], 1650.0)
+        self.assertTrue(len(fin["alerts"]) >= 1)
+
+        # Memory inspect/update/export governance
+        mem_res = self.client.post("/api/memories", json={"content": "Boss prefers dark cyan JARVIS UI", "kind": "fact"})
+        self.assertEqual(mem_res.status_code, 201)
+        mem = mem_res.json()
+        upd = self.client.patch(f"/api/memories/{mem['id']}", json={"content": "Boss prefers Electric Cyan #39D9FF JARVIS UI"})
+        self.assertEqual(upd.status_code, 200)
+        self.assertIn("#39D9FF", upd.json()["content"])
+        exp = self.client.get("/api/memories/export").json()
+        self.assertGreaterEqual(exp["count"], 1)
+
+        # Multi-Agent Stop / Retry & Dev Studio GitHub Repos + Research
+        st_res = self.client.post("/api/agents/stop", json={"agent_id": "all"})
+        self.assertEqual(st_res.status_code, 200)
+        rt_res = self.client.post("/api/agents/finance_agent/retry")
+        self.assertEqual(rt_res.status_code, 200)
+        self.assertEqual(rt_res.json()["agent"], "finance_agent")
+
+        gh = self.client.get("/api/github/repos")
+        self.assertEqual(gh.status_code, 200)
+        self.assertGreaterEqual(len(gh.json()["repos"]), 1)
+
+        rep = self.client.post("/api/github/research-report", json={"topic": "RTX 4050 local LLM inference", "save_memory": True})
+        self.assertEqual(rep.status_code, 200)
+        self.assertTrue(len(rep.json()["report"]) > 0)
 
 
 if __name__ == "__main__":

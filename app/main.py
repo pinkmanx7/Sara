@@ -17,7 +17,7 @@ from app.config import BASE_DIR, settings
 from app.db import Database
 from app.llm import DEFAULT_PERSONA, JarvisAgent, OllamaClient
 from app.net import close_client
-from app.routers import assistant, boss, google, phone, projects, sections
+from app.routers import assistant, boss, finance, google, phone, projects, sections
 from app.security import ALLOWED_LOCAL_ORIGINS, SecurityShieldMiddleware
 from app.services.agents_hub import AgentsHub
 from app.services.boss_brain import BossBrainService
@@ -185,6 +185,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
     application.include_router(sections.router)
     application.include_router(google.router)
     application.include_router(phone.router)
+    application.include_router(finance.router)
 
     static_dir = BASE_DIR / "static"
     if static_dir.exists():

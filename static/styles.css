@@ -1,28 +1,29 @@
-/* SARA — Precision Voice & Agentic HUD (Google Stitch Design System + Full SARA Backend) */
+/* SARAH — Iron Man JARVIS-Inspired Holographic Interface */
 :root {
-  --bg: #051425;
-  --surface-lowest: #010f20;
-  --surface-low: #0d1c2e;
-  --surface: #122032;
-  --surface-high: #1d2b3d;
-  --surface-highest: #283648;
-  --primary: #b6c4ff;
-  --primary-container: #0055ff;
-  --on-primary-container: #e3e6ff;
-  --tertiary: #ffb77d;
-  --success: #15803d;
+  --bg: #050914;
+  --surface-lowest: #040711;
+  --surface-low: #0c1423;
+  --surface: #0c1423;
+  --surface-high: #121f32;
+  --surface-highest: #182942;
+  --primary: #39d9ff;
+  --primary-container: #247bff;
+  --on-primary-container: #f4f8ff;
+  --violet: #9275ff;
+  --tertiary: #ffb547;
+  --success: #38d996;
   --danger: #ef4444;
-  --on-surface: #d5e3fc;
-  --on-surface-variant: #c3c5d9;
-  --outline: #8d90a2;
-  --outline-variant: #434656;
-  --font-display: "Titillium Web", "Segoe UI", system-ui, sans-serif;
-  --font-body: "PT Sans", "Segoe UI", system-ui, sans-serif;
-  --font-mono: "Red Hat Mono", "Cascadia Code", Consolas, monospace;
-  --radius-sm: 4px;
-  --radius: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
+  --on-surface: #f4f8ff;
+  --on-surface-variant: #8d9bb1;
+  --outline: rgba(57, 217, 255, 0.35);
+  --outline-variant: rgba(57, 217, 255, 0.18);
+  --font-display: "Space Grotesk", "Titillium Web", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "PT Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Red Hat Mono", "Cascadia Code", Consolas, monospace;
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
 }
 
 * { box-sizing: border-box; }
@@ -775,59 +776,106 @@ input:focus, textarea:focus, select:focus { border-color: var(--primary); }
   .hud-telemetry-strip { display: none; }
 }
 
-/* MK-V PRO HUD Visual Enhancements (Concepts 1-4) */
+/* Holographic JARVIS Theme Utilities */
 .pro-grid-bg {
   background-image:
-    radial-gradient(circle at 50% 20%, rgba(0, 85, 255, 0.14), transparent 62%),
-    linear-gradient(to right, rgba(182, 196, 255, 0.04) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(182, 196, 255, 0.04) 1px, transparent 1px);
-  background-size: 100% 100%, 28px 28px, 28px 28px;
+    radial-gradient(circle at 50% 20%, rgba(57, 217, 255, 0.14), transparent 60%),
+    radial-gradient(circle at 82% 15%, rgba(146, 117, 255, 0.10), transparent 45%),
+    linear-gradient(to right, rgba(57, 217, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(57, 217, 255, 0.045) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 28px 28px, 28px 28px;
 }
 
 .spectrum-bar {
   width: 4px;
   border-radius: 2px;
-  background: linear-gradient(to top, #0055ff, #b6c4ff);
+  background: linear-gradient(to top, #247bff, #39d9ff);
   transition: height 140ms ease-out;
 }
 .spectrum-bar.tamil {
-  background: linear-gradient(to top, #0055ff, #60a5fa);
+  background: linear-gradient(to top, #9275ff, #39d9ff);
 }
 
 .agent-node-pill {
-  transition: transform 120ms ease-out, border-color 140ms ease-out, background-color 140ms ease-out;
+  transition: transform 150ms ease-out, border-color 180ms ease-out, background-color 180ms ease-out;
 }
 .agent-node-pill:hover {
   transform: translateY(-2px);
-  border-color: var(--primary);
+  border-color: #39d9ff;
 }
 
 .dag-node {
-  transition: border-color 180ms ease, box-shadow 180ms ease;
+  transition: border-color 220ms ease, box-shadow 220ms ease;
 }
 .dag-node.running {
-  border-color: #0055ff;
-  box-shadow: 0 0 18px rgba(0, 85, 255, 0.35);
+  border-color: #39d9ff;
+  box-shadow: 0 0 18px rgba(57, 217, 255, 0.32);
 }
 .dag-node.done {
-  border-color: #22c55e;
-  box-shadow: 0 0 14px rgba(34, 197, 94, 0.25);
+  border-color: #38d996;
+  box-shadow: 0 0 14px rgba(56, 217, 150, 0.25);
 }
 .dag-node.gate {
-  border-color: #ffb77d;
-  box-shadow: 0 0 18px rgba(217, 119, 7, 0.35);
+  border-color: #ffb547;
+  box-shadow: 0 0 18px rgba(255, 181, 71, 0.32);
 }
 
 .mini-dock-pill {
   backdrop-filter: blur(12px);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(182, 196, 255, 0.14);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(57, 217, 255, 0.22);
 }
 
-/* Minimal Pro HUD Refinements */
+/* Holographic Glass Panels */
 .minimal-card {
-  background: rgba(11, 22, 38, 0.88);
-  border: 1px solid rgba(141, 144, 162, 0.22);
-  border-radius: 10px;
+  background: rgba(12, 20, 35, 0.84);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(57, 217, 255, 0.22);
+  border-radius: 12px;
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.35);
+}
+
+.holo-panel {
+  background: linear-gradient(180deg, rgba(18, 31, 50, 0.82) 0%, rgba(12, 20, 35, 0.90) 100%);
+  border: 1px solid rgba(57, 217, 255, 0.24);
+  border-radius: 12px;
+}
+
+/* Animated 5-State SarahCore Orb */
+@keyframes holoSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes holoSpinRev { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+@keyframes orbBreath { 0%, 100% { transform: scale(1); opacity: 0.92; } 50% { transform: scale(1.06); opacity: 1; } }
+@keyframes orbListenPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.16); } }
+
+.sarah-orb-outer { animation: holoSpin 18s linear infinite; }
+.sarah-orb-inner { animation: holoSpinRev 12s linear infinite; }
+.sarah-orb-core { animation: orbBreath 2.8s ease-in-out infinite; transition: box-shadow 220ms ease, background 220ms ease; }
+
+#voice-core-btn[data-orb-state="idle"] .sarah-orb-core {
+  background: radial-gradient(circle, #f4f8ff 0%, #39d9ff 48%, #06111f 100%);
+  box-shadow: 0 0 38px rgba(57, 217, 255, 0.55);
+}
+#voice-core-btn[data-orb-state="listening"] .sarah-orb-core {
+  background: radial-gradient(circle, #f4f8ff 0%, #38d996 52%, #062119 100%);
+  box-shadow: 0 0 54px rgba(56, 217, 150, 0.72);
+  animation: orbListenPulse 0.85s ease-in-out infinite;
+}
+#voice-core-btn[data-orb-state="processing"] .sarah-orb-core {
+  background: radial-gradient(circle, #f4f8ff 0%, #9275ff 52%, #130b2e 100%);
+  box-shadow: 0 0 50px rgba(146, 117, 255, 0.72);
+}
+#voice-core-btn[data-orb-state="processing"] .sarah-orb-outer { animation-duration: 5s; }
+#voice-core-btn[data-orb-state="speaking"] .sarah-orb-core {
+  background: radial-gradient(circle, #f4f8ff 0%, #247bff 52%, #071936 100%);
+  box-shadow: 0 0 58px rgba(36, 123, 255, 0.82);
+  animation: orbListenPulse 0.7s ease-in-out infinite;
+}
+#voice-core-btn[data-orb-state="error"] .sarah-orb-core {
+  background: radial-gradient(circle, #f4f8ff 0%, #ffb547 52%, #2e1107 100%);
+  box-shadow: 0 0 46px rgba(255, 181, 71, 0.75);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sarah-orb-outer, .sarah-orb-inner, .sarah-orb-core { animation: none !important; }
 }
 
 .hud-deck-pane { display: none; }

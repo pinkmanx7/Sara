@@ -68,6 +68,15 @@ AGENT_SPECIALIZATIONS: dict[str, dict[str, Any]] = {
             "[SPECIALIST: PHONE_GUILD] Bridge PC and Android phone securely; surface live device metrics and push notifications."
         ),
     },
+    "finance_agent": {
+        "name": "Personal Finance & Budget Agent",
+        "role": "Expenses, income ledger, CSV import, budget alerts, and Plane/cost analytics.",
+        "preferred_tools": ["calculate", "convert_currency"],
+        "directive": (
+            "[SPECIALIST: FINANCE_AGENT] Summarize spending, categorize transactions cleanly, calculate budgets accurately, "
+            "and never trigger external money transfers automatically."
+        ),
+    },
 }
 
 
@@ -90,9 +99,20 @@ class AgentsHub:
         self.agent = agent
         self.wake_listener = wake_listener
         self._runtime_stats: dict[str, dict[str, Any]] = {
-            aid: {"dispatch_count": 0, "last_run_at": None, "last_status": "trained_ready"}
+            aid: {
+                "dispatch_count": 0,
+                "last_run_at": None,
+                "last_status": "trained_ready",
+                "current_task": "Standing by",
+                "progress_pct": 100,
+                "last_instruction": "",
+                "last_output": "",
+                "last_tools": [],
+            }
             for aid in AGENT_SPECIALIZATIONS
         }
+        self._execution_history: list[dict[str, Any]] = []
+        self._stopped_agents: set[str] = set()
 
     def get_agents_status(self) -> dict[str, Any]:
         from app.services.live_sync import live_sync
@@ -107,6 +127,7 @@ class AgentsHub:
             "code_agent": "Git, Workspace Scan, Verification",
             "web_agent": "Live Web Search & FX Currency",
             "phone_guild": "WebSocket + APK + Termux Sync",
+            "finance_agent": "Income, Expenses, CSV & Budget Alerts",
         }
         statuses = {
             "voice_agent": "listening" if wake_st.get("running") else "ready",
@@ -116,48 +137,115 @@ class AgentsHub:
             "code_agent": "armed",
             "web_agent": "online",
             "phone_guild": "connected" if live_sync.phone_count() > 0 else "standby",
+            "finance_agent": "ready",
         }
         agents_out = []
         for aid, spec in AGENT_SPECIALIZATIONS.items():
             stats = self._runtime_stats.get(aid, {})
+            live_status = "stopped" if aid in self._stopped_agents else statuses.get(aid, "ready")
             agents_out.append(
                 {
                     "id": aid,
                     "name": spec["name"],
                     "role": spec["role"],
                     "preferred_tools": spec["preferred_tools"],
-                    "status": statuses.get(aid, "ready"),
+                    "status": live_status,
                     "detail": details.get(aid, spec["role"]),
                     "dispatch_count": int(stats.get("dispatch_count", 0)),
                     "last_run_at": stats.get("last_run_at"),
                     "last_status": stats.get("last_status", "trained_ready"),
+                    "current_task": stats.get("current_task", "Standing by"),
+                    "progress_pct": int(stats.get("progress_pct", 100)),
+                    "last_instruction": stats.get("last_instruction", ""),
+                    "last_output": stats.get("last_output", ""),
+                    "last_tools": stats.get("last_tools", []),
                 }
             )
         return {
             "orchestrator": "SARA // MK-V PRO MULTI-AGENT HUB",
             "trained_agents": len(agents_out),
             "agents": agents_out,
+            "history": self._execution_history[:20],
         }
 
-    def _record_run(self, agent_id: str, status: str) -> None:
-        entry = self._runtime_stats.setdefault(agent_id, {"dispatch_count": 0, "last_run_at": None, "last_status": "ready"})
+    def stop_agent(self, agent_id: str | None = None) -> dict[str, Any]:
+        if not agent_id or agent_id == "all":
+            self._stopped_agents = set(AGENT_SPECIALIZATIONS.keys())
+            for aid in AGENT_SPECIALIZATIONS:
+                self._runtime_stats.setdefault(aid, {})["last_status"] = "stopped"
+                self._runtime_stats[aid]["current_task"] = "Halted by Boss"
+            self.db.log_activity("agents.stopped", "Halted all specialist agents immediately")
+            return {"stopped": "all", "count": len(self._stopped_agents)}
+        aid = agent_id.strip().lower()
+        self._stopped_agents.add(aid)
+        st = self._runtime_stats.setdefault(aid, {})
+        st["last_status"] = "stopped"
+        st["current_task"] = "Halted by Boss"
+        self.db.log_activity("agents.stopped", f"Halted agent {aid}")
+        return {"stopped": aid}
+
+    def retry_agent(self, agent_id: str) -> dict[str, Any]:
+        aid = agent_id.strip().lower()
+        self._stopped_agents.discard(aid)
+        last_instr = (self._runtime_stats.get(aid) or {}).get("last_instruction") or f"Run health check for {aid}"
+        return self.dispatch(aid, last_instr)
+
+    def _record_run(
+        self,
+        agent_id: str,
+        status: str,
+        instruction: str = "",
+        output: str = "",
+        tools: list[str] | None = None,
+    ) -> None:
+        now = datetime.now(timezone.utc).isoformat()
+        entry = self._runtime_stats.setdefault(agent_id, {"dispatch_count": 0})
         entry["dispatch_count"] = int(entry.get("dispatch_count", 0)) + 1
-        entry["last_run_at"] = datetime.now(timezone.utc).isoformat()
+        entry["last_run_at"] = now
         entry["last_status"] = status
+        entry["current_task"] = (instruction or "Completed")[:80]
+        entry["progress_pct"] = 100
+        if instruction:
+            entry["last_instruction"] = instruction[:300]
+        entry["last_output"] = (output or "")[:240]
+        entry["last_tools"] = tools or []
+        self._execution_history.insert(
+            0,
+            {
+                "agent": agent_id,
+                "agent_name": AGENT_SPECIALIZATIONS.get(agent_id, {}).get("name", agent_id),
+                "status": status,
+                "instruction": (instruction or "")[:120],
+                "output": (output or "")[:160],
+                "tools": tools or [],
+                "ts": now,
+            },
+        )
+        del self._execution_history[30:]
 
     def dispatch(self, agent_id: str, instruction: str) -> dict[str, Any]:
         """Route an instruction to a trained specialist agent or the core JarvisAgent."""
         aid = agent_id.strip().lower()
         if aid not in AGENT_SPECIALIZATIONS:
             aid = "boss_brain"
+        self._stopped_agents.discard(aid)
         spec = AGENT_SPECIALIZATIONS[aid]
         cmd = instruction.strip()
+        self._runtime_stats.setdefault(aid, {})["current_task"] = cmd[:80]
+        self._runtime_stats[aid]["progress_pct"] = 45
+
+        if aid == "finance_agent":
+            from app.services.finance import get_finance_summary
+            summary = get_finance_summary(self.db)
+            out_txt = f"Balance: {summary['net_balance']:.2f} (Income {summary['total_income']:.2f}, Expense {summary['total_expense']:.2f})."
+            self._record_run(aid, "completed", cmd, out_txt, ["finance_summary"])
+            return {"agent": aid, "agent_name": spec["name"], "status": "completed", "output": out_txt, "summary": summary}
 
         if aid == "boss_brain" and self.boss_brain is not None:
             todo = self.boss_brain.assign_todo(title=cmd[:120], instruction=cmd, category="agent_hub", priority="high")
             executed = self.boss_brain.execute_todo(int(todo["id"]))
             status = executed.get("status", "completed")
-            self._record_run(aid, status)
+            self._record_run(aid, status, cmd, executed["result_summary"], ["boss_brain"])
             self.db.log_activity("agents.dispatch", f"{spec['name']} executed todo #{todo['id']} ({status})")
             return {
                 "agent": aid,
@@ -169,19 +257,21 @@ class AgentsHub:
 
         if aid == "memory_agent" and self.memory_service is not None:
             mems = self.memory_service.search(cmd, limit=5)
-            self._record_run(aid, "ok")
+            out_txt = f"Found {len(mems)} relevant memories." if mems else "No matching memories found yet."
+            self._record_run(aid, "completed", cmd, out_txt, ["search_memory"])
             self.db.log_activity("agents.dispatch", f"{spec['name']} searched '{cmd[:60]}' ({len(mems)} hits)")
             return {
                 "agent": aid,
                 "agent_name": spec["name"],
                 "status": "ok",
                 "memories": mems,
-                "output": f"Found {len(mems)} relevant memories." if mems else "No matching memories found yet.",
+                "output": out_txt,
             }
 
         directed_prompt = f"{spec['directive']}\n\nBoss Request: {cmd}"
         res = self.agent.handle_chat(user_message=directed_prompt, voice_fast_path=(aid == "voice_agent"))
-        self._record_run(aid, "ok")
+        tool_names = [str(ev.get("tool") or "") for ev in (res.get("tool_events") or []) if ev.get("tool")]
+        self._record_run(aid, "completed", cmd, res.get("reply", ""), tool_names)
         self.db.log_activity("agents.dispatch", f"{spec['name']} handled '{cmd[:60]}'")
         return {
             "agent": aid,

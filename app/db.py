@@ -236,6 +236,26 @@ CREATE TABLE IF NOT EXISTS plane_work_items (
 );
 
 CREATE INDEX IF NOT EXISTS idx_plane_work_cat_state ON plane_work_items(category, state, id);
+
+CREATE TABLE IF NOT EXISTS finance_transactions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL DEFAULT 'expense' CHECK (kind IN ('expense', 'income')),
+    amount REAL NOT NULL,
+    category TEXT NOT NULL DEFAULT 'General',
+    description TEXT NOT NULL,
+    tx_date TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual', 'csv')),
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_finance_tx_date ON finance_transactions(tx_date, kind, id);
+
+CREATE TABLE IF NOT EXISTS finance_budgets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    category TEXT NOT NULL UNIQUE,
+    monthly_limit REAL NOT NULL,
+    updated_at TEXT NOT NULL
+);
 """
 
 

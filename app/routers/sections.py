@@ -513,16 +513,12 @@ def alexa_unified_turn(
 
 @router.get("/pro/telemetry")
 def get_pro_telemetry(request: Request) -> dict[str, Any]:
-    """Unified telemetry for Mini-Dock Pill, Proactive Daily Briefing, FX Ticker, and Always-On Daemon."""
-    import psutil
+    """Unified telemetry for Mini-Dock Pill, System Monitor (RTX 4050 GPU), FX Ticker, and Daemon."""
     from app.services.live_sync import live_sync
-
-    vm = psutil.virtual_memory()
-    cpu_pct = round(float(psutil.cpu_percent(interval=None)), 1)
-    ram_used_gb = round(vm.used / (1024**3), 1)
-    ram_total_gb = round(vm.total / (1024**3), 1)
+    from app.services.system_monitor import collect_hardware_telemetry
 
     db = request.app.state.db
+    hw = collect_hardware_telemetry(str(db.db_path.anchor or "/"))
     settings_map = db.get_settings_map()
     try:
         fx_call = request.app.state.tool_executor.invoke(
@@ -547,11 +543,16 @@ def get_pro_telemetry(request: Request) -> dict[str, Any]:
 
     wl = getattr(request.app.state, "wake_listener", None)
     return {
-        "cpu_percent": cpu_pct,
-        "ram_percent": round(float(vm.percent), 1),
-        "ram_used_gb": ram_used_gb,
-        "ram_total_gb": ram_total_gb,
+        "cpu_percent": hw["cpu"]["percent"],
+        "cpu": hw["cpu"],
+        "gpu": hw["gpu"],
+        "ram_percent": hw["ram"]["percent"],
+        "ram_used_gb": hw["ram"]["used_gb"],
+        "ram_total_gb": hw["ram"]["total_gb"],
+        "storage": hw["storage"],
+        "network": hw["network"],
         "active_model": settings_map.get("ollama_model", "qwen2.5:7b"),
+        "cloud_model": settings_map.get("cloud_model", "") or "Ollama Local Primary",
         "permission_level2_mode": settings_map.get("permission_level2_mode", "auto"),
         "wake_running": bool(wl.status().get("running")) if wl else False,
         "phone_connected": live_sync.phone_count() > 0,
@@ -561,6 +562,29 @@ def get_pro_telemetry(request: Request) -> dict[str, Any]:
         "open_tasks": [dict(r) for r in open_tasks],
         "pending_reminders": [dict(r) for r in pending_rems],
         "daemon_jobs": [dict(r) for r in jobs],
+    }
+
+
+@router.get("/system/telemetry")
+def get_system_telemetry_snapshot(request: Request) -> dict[str, Any]:
+    """Screen 04 real-time Windows hardware telemetry (CPU, RTX 4050 GPU, RAM, Disk, Network)."""
+    from app.llm import OllamaClient
+    from app.services.system_monitor import collect_hardware_telemetry
+
+    db = request.app.state.db
+    s = db.get_settings_map()
+    hw = collect_hardware_telemetry(str(db.db_path.anchor or "/"))
+    ollama_status = OllamaClient(s.get("ollama_base_url", "http://localhost:11434")).status()
+    return {
+        **hw,
+        "ai_engine": {
+            "active_model": s.get("ollama_model", "qwen2.5:7b"),
+            "embed_model": s.get("ollama_embed_model", "nomic-embed-text"),
+            "ollama_connected": bool(ollama_status.get("connected")),
+            "models_count": len(ollama_status.get("models") or []),
+            "voice_engine": s.get("voice_engine", "piper"),
+            "voice_language": s.get("voice_language", "auto"),
+        },
     }
 
 
@@ -869,3 +893,67 @@ def plane_sync_remote(request: Request) -> dict[str, Any]:
     from app.services.plane_bridge import sync_with_plane_api
 
     return sync_with_plane_api(request.app.state.db)
+
+
+@router.get("/github/repos")
+def get_github_studio_repos(request: Request) -> dict[str, Any]:
+    """Developer & Research Studio GitHub + Local Git Explorer."""
+    import os
+    from app.net import get_client
+
+    db = request.app.state.db
+    git_info = (request.app.state.tool_executor.invoke("git_workspace_status", {}).get("output") or {})
+    repos: list[dict[str, Any]] = []
+    with db.connect() as conn:
+        for proj in conn.execute("SELECT id, name, repo_path, priority, status FROM projects ORDER BY id ASC LIMIT 8").fetchall():
+            repos.append(
+                {
+                    "name": str(proj["name"]),
+                    "source": "local_workspace",
+                    "branch": str(git_info.get("branch") or "main"),
+                    "path": str(proj["repo_path"] or ""),
+                    "changed_files": len(git_info.get("changed_files") or []) if proj["name"] == "SARA AGENT Core" else 0,
+                    "status": str(proj["status"]),
+                }
+            )
+
+    gh_token = db.get_settings_map().get("github_token", "").strip() or os.getenv("GITHUB_TOKEN", "").strip()
+    remote_repos: list[dict[str, Any]] = []
+    if gh_token:
+        try:
+            r = get_client().get(
+                "https://api.github.com/user/repos?sort=updated&per_page=8",
+                headers={"Authorization": f"Bearer {gh_token}", "Accept": "application/vnd.github+json"},
+                timeout=6.0,
+            )
+            if r.status_code == 200:
+                for item in r.json():
+                    remote_repos.append(
+                        {
+                            "name": item.get("full_name", ""),
+                            "source": "github_api",
+                            "branch": item.get("default_branch", "main"),
+                            "url": item.get("html_url", ""),
+                            "open_issues": item.get("open_issues_count", 0),
+                            "private": bool(item.get("private")),
+                        }
+                    )
+        except Exception:
+            pass
+    return {"local_git": git_info, "repos": remote_repos + repos, "github_authenticated": bool(gh_token)}
+
+
+@router.post("/github/research-report")
+def generate_studio_research_report(payload: dict[str, Any], request: Request) -> dict[str, Any]:
+    """Run web research + code context synthesis and store optional note in Memory Vault."""
+    topic = str(payload.get("topic") or "").strip()
+    if not topic:
+        raise HTTPException(status_code=400, detail="topic is required")
+    res = request.app.state.agents_hub.dispatch(
+        "web_agent",
+        f"Research and produce a structured engineering summary with sources for: {topic}",
+    )
+    report_text = str(res.get("output") or "")
+    if payload.get("save_memory") and report_text:
+        request.app.state.memory_service.add_memory(content=f"[Research: {topic}] {report_text[:600]}", kind="note", tags=["research"])
+    return {"topic": topic, "report": report_text, "agent": res.get("agent")}

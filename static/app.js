@@ -82,28 +82,32 @@ function setVoiceHudState(mode, title, sub) {
   const heading = $("#voice-status-heading");
   const transcript = $("#voice-transcript");
 
+  const orbState = mode === "thinking" ? "processing" : (["idle", "listening", "processing", "speaking", "error"].includes(mode) ? mode : "idle");
   if (coreBtn) {
-    coreBtn.setAttribute("aria-pressed", String(mode === "listening"));
-    coreBtn.classList.toggle("border-red-500", mode === "listening");
-    coreBtn.classList.toggle("border-emerald-400", mode === "speaking");
+    coreBtn.dataset.orbState = orbState;
+    coreBtn.setAttribute("aria-pressed", String(orbState === "listening"));
   }
-  if (badge) {
-    badge.classList.toggle("text-red-300", mode === "listening");
-    badge.classList.toggle("text-emerald-300", mode === "speaking");
+  const greetEl = $("#holoGreetingText");
+  if (greetEl) {
+    const hr = new Date().getHours();
+    const part = hr < 12 ? "MORNING" : hr < 17 ? "AFTERNOON" : "EVENING";
+    greetEl.textContent = `GOOD ${part}, PRASANNA`;
   }
   if (badgeLabel) {
-    badgeLabel.textContent = mode === "listening"
-      ? "Voice Listening"
-      : mode === "speaking"
+    badgeLabel.textContent = orbState === "listening"
+      ? "Listening"
+      : orbState === "speaking"
         ? "Speaking"
-        : mode === "thinking"
+        : orbState === "processing"
           ? "Processing"
-          : "Standby";
+          : orbState === "error"
+            ? "Alert"
+            : "Standby";
   }
-  if (actionIcon) actionIcon.textContent = mode === "listening" ? "mic_off" : "mic";
-  if (actionLabel) actionLabel.textContent = mode === "listening" ? "Pause Listening" : "Start Listening";
+  if (actionIcon) actionIcon.textContent = orbState === "listening" ? "mic_off" : "mic";
+  if (actionLabel) actionLabel.textContent = orbState === "listening" ? "Pause Listening" : "Start Listening";
 
-  const activeWave = mode === "listening" || mode === "speaking";
+  const activeWave = orbState === "listening" || orbState === "speaking" || orbState === "processing";
   $$("#voice-core-btn rect").forEach((bar) => {
     bar.classList.toggle("eq-bar", activeWave);
     bar.classList.toggle("eq-bar-paused", !activeWave);
@@ -563,11 +567,13 @@ function switchView(viewName) {
     $$("#customSectionsNav .nav-btn").forEach((b) => b.classList.remove("active"));
   }
   $$(".view").forEach((sec) => sec.classList.toggle("active", sec.id === `view-${viewName}`));
-  if (viewName === "projects") loadProjectsAndTasks();
+  if (viewName === "projects") { loadProjectsAndTasks(); loadLifeFinanceDashboard(); }
   if (viewName === "sessions") loadConversations();
   if (viewName === "system") loadSettings();
   if (viewName === "studio") loadStudioView();
   if (viewName === "memory") loadMemoryMatrixView();
+  if (viewName === "monitor") loadMonitorView();
+  if (viewName === "devstudio") loadDevStudioView();
 }
 
 async function refreshHealth() {
@@ -2482,13 +2488,20 @@ async function refreshProTelemetry() {
       api("/api/agents/status"),
     ]);
     renderAgentSwarmMatrix(agentsData.agents || []);
+    renderAgentCommandCenter(agentsData.agents || [], agentsData.history || []);
 
     const modelShort = String(tel.active_model || "qwen2.5:7b").toUpperCase();
     if ($("#hdrModelBadge")) $("#hdrModelBadge").textContent = modelShort;
     if ($("#dockModelText")) $("#dockModelText").textContent = modelShort;
     if ($("#dockTelemetryText")) {
-      $("#dockTelemetryText").textContent = `CPU ${tel.cpu_percent}% · RAM ${tel.ram_used_gb}/${tel.ram_total_gb} GB`;
+      const gpuPart = tel.gpu?.available ? ` · GPU ${tel.gpu.utilization_percent}%` : "";
+      $("#dockTelemetryText").textContent = `CPU ${tel.cpu_percent}%${gpuPart} · RAM ${tel.ram_used_gb}/${tel.ram_total_gb} GB`;
     }
+    if ($("#hudMiniCpu")) $("#hudMiniCpu").textContent = `${tel.cpu_percent ?? "--"}%`;
+    if ($("#hudMiniGpu")) $("#hudMiniGpu").textContent = tel.gpu?.available ? `${tel.gpu.utilization_percent}% (${tel.gpu.temperature_c}°C)` : "N/A";
+    if ($("#hudMiniRam")) $("#hudMiniRam").textContent = `${tel.ram_percent ?? "--"}%`;
+    if ($("#hudMiniNet") && tel.network) $("#hudMiniNet").textContent = `${Math.round(tel.network.download_kbps || 0)}↓/${Math.round(tel.network.upload_kbps || 0)}↑ KB/s`;
+    if ($("#hudMiniCloud")) $("#hudMiniCloud").textContent = modelShort;
     if ($("#studioL2ModeSelect") && tel.permission_level2_mode) {
       $("#studioL2ModeSelect").value = tel.permission_level2_mode;
     }
@@ -2756,12 +2769,323 @@ async function loadMemoryMatrixView() {
     const [graph] = await Promise.all([
       api(`/api/pro/memory-graph?q=${encodeURIComponent(q)}`),
       refreshProTelemetry(),
+      loadMemoryVaultList(),
     ]);
     renderMemoryGraphSvg(graph);
   } catch (err) {
     toast(err.message, "error");
   }
 }
+
+let activeMemoryKindFilter = "";
+
+function renderAgentCommandCenter(agents, history) {
+  const grid = $("#agentCommandCards");
+  if (grid) {
+    grid.innerHTML = (agents || []).map((a) => `
+      <div class="holo-panel p-3.5 flex flex-col justify-between gap-2">
+        <div class="flex items-center justify-between gap-2">
+          <strong class="font-display text-sm text-dark-primary">${escapeHtml(a.name)}</strong>
+          <span class="px-2 py-0.5 rounded-full bg-dark-surface-container-lowest border border-dark-outline-variant font-mono text-[10px] uppercase ${a.status === "stopped" ? "text-dark-tertiary" : "text-success"}">${escapeHtml(a.status)}</span>
+        </div>
+        <div class="text-[11px] text-dark-on-surface-variant">${escapeHtml(a.current_task || a.detail || "")}</div>
+        <div class="progress-track"><div class="progress-fill" style="width:${Number(a.progress_pct || 100)}%"></div></div>
+        <div class="font-mono text-[10px] text-dark-on-surface-variant">Tools: ${escapeHtml((a.preferred_tools || []).slice(0, 3).join(", "))}</div>
+        <div class="flex items-center justify-between gap-1.5 pt-1">
+          <span class="font-mono text-[10px] text-dark-on-surface-variant">Runs: ${a.dispatch_count || 0}</span>
+          <div class="flex gap-1">
+            <button type="button" class="px-2 py-0.5 rounded bg-dark-primary-container text-dark-on-primary-container text-[10px] font-bold" data-agent-retry="${escapeHtml(a.id)}">Retry</button>
+            <button type="button" class="px-2 py-0.5 rounded bg-dark-surface-container-lowest border border-dark-outline-variant text-[10px]" data-agent-stop="${escapeHtml(a.id)}">Stop</button>
+          </div>
+        </div>
+      </div>
+    `).join("");
+
+    $$("#agentCommandCards [data-agent-retry]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const res = await api(`/api/agents/${encodeURIComponent(btn.dataset.agentRetry)}/retry`, { method: "POST" });
+        toast(`${res.agent_name || btn.dataset.agentRetry} completed`, "success");
+        refreshProTelemetry();
+      });
+    });
+    $$("#agentCommandCards [data-agent-stop]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        await api("/api/agents/stop", { method: "POST", body: JSON.stringify({ agent_id: btn.dataset.agentStop }) });
+        toast(`Stopped ${btn.dataset.agentStop}`, "info");
+        refreshProTelemetry();
+      });
+    });
+  }
+  const histEl = $("#agentExecHistory");
+  if (histEl) {
+    histEl.innerHTML = (history && history.length)
+      ? history.slice(0, 8).map((h) => `<div class="py-1 border-b border-dark-outline-variant/60"><span class="text-dark-primary">[${escapeHtml(h.agent_name || h.agent)}]</span> ${escapeHtml(h.instruction || h.output || "")}</div>`).join("")
+      : "No agent executions yet.";
+  }
+}
+
+async function loadMonitorView() {
+  try {
+    const t = await api("/api/system/telemetry");
+    const gpu = t.gpu || {};
+    if ($("#monGpuName")) $("#monGpuName").textContent = gpu.name || "GPU Unavailable";
+    if ($("#monGpuTempBadge")) $("#monGpuTempBadge").textContent = gpu.available ? `${gpu.temperature_c} °C` : "N/A";
+    if ($("#monGpuUtil")) $("#monGpuUtil").textContent = gpu.available ? `${gpu.utilization_percent}%` : "--";
+    if ($("#monGpuUtilBar")) $("#monGpuUtilBar").style.width = `${gpu.available ? gpu.utilization_percent : 0}%`;
+    if ($("#monGpuVram")) $("#monGpuVram").textContent = gpu.available ? `${gpu.vram_used_mb} / ${gpu.vram_total_mb} MB` : "Not detected";
+    if ($("#monGpuVramBar")) $("#monGpuVramBar").style.width = `${gpu.available ? gpu.vram_percent : 0}%`;
+
+    const cpu = t.cpu || {};
+    const ram = t.ram || {};
+    const disk = t.storage || {};
+    const net = t.network || {};
+    const ai = t.ai_engine || {};
+    if ($("#monCpuCoresBadge")) $("#monCpuCoresBadge").textContent = `${cpu.cores_logical || 0} threads`;
+    if ($("#monCpuUtil")) $("#monCpuUtil").textContent = `${cpu.percent ?? "--"}%`;
+    if ($("#monCpuBar")) $("#monCpuBar").style.width = `${cpu.percent || 0}%`;
+    if ($("#monRamText")) $("#monRamText").textContent = `${ram.used_gb} / ${ram.total_gb} GB (${ram.percent}%)`;
+    if ($("#monRamBar")) $("#monRamBar").style.width = `${ram.percent || 0}%`;
+    if ($("#monDiskText")) $("#monDiskText").textContent = `${disk.used_gb} / ${disk.total_gb} GB (${disk.free_gb} GB free)`;
+    if ($("#monDiskBar")) $("#monDiskBar").style.width = `${disk.percent || 0}%`;
+    if ($("#monNetRates")) $("#monNetRates").textContent = `${net.upload_kbps || 0} / ${net.download_kbps || 0} KB/s`;
+    if ($("#monAiModel")) $("#monAiModel").textContent = ai.active_model || "qwen2.5:7b";
+    if ($("#monAiStatusBadge")) {
+      $("#monAiStatusBadge").textContent = ai.ollama_connected ? `OLLAMA (${ai.models_count})` : "LOCAL FALLBACK";
+    }
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+async function loadDevStudioView() {
+  try {
+    const data = await api("/api/github/repos");
+    if ($("#devGithubAuthBadge")) {
+      $("#devGithubAuthBadge").textContent = data.github_authenticated ? "GITHUB API + LOCAL GIT" : "LOCAL GIT WORKSPACE";
+    }
+    if ($("#devStudioRepos")) {
+      $("#devStudioRepos").innerHTML = (data.repos || []).map((r) => `
+        <div class="p-2.5 rounded bg-dark-surface-container-lowest border border-dark-outline-variant flex items-center justify-between gap-2">
+          <div>
+            <strong class="text-dark-primary">${escapeHtml(r.name)}</strong>
+            <div class="font-mono text-[10px] text-dark-on-surface-variant">${escapeHtml(r.source)} · branch ${escapeHtml(r.branch || "main")}</div>
+          </div>
+          <span class="px-2 py-0.5 rounded bg-dark-surface-container border border-dark-outline-variant font-mono text-[10px]">${escapeHtml(String(r.changed_files ?? r.open_issues ?? r.status ?? "ready"))}</span>
+        </div>
+      `).join("") || "No repositories found.";
+    }
+  } catch (_) {}
+}
+
+async function loadMemoryVaultList() {
+  const box = $("#memoryVaultList");
+  if (!box) return;
+  const rows = await api("/api/memories?limit=50");
+  const filtered = activeMemoryKindFilter ? rows.filter((m) => m.kind === activeMemoryKindFilter) : rows;
+  box.innerHTML = filtered.map((m) => `
+    <div class="p-3 rounded bg-dark-surface-container-lowest border border-dark-outline-variant flex flex-col justify-between gap-2">
+      <div class="flex items-center justify-between gap-2 font-mono text-[10px]">
+        <span class="px-2 py-0.5 rounded bg-dark-surface-container border border-dark-outline-variant text-dark-primary uppercase">${escapeHtml(m.kind || "note")}</span>
+        <span class="text-dark-on-surface-variant">#${m.id}</span>
+      </div>
+      <div class="text-xs text-dark-on-surface">${escapeHtml(m.content)}</div>
+      <div class="flex items-center justify-end gap-1.5 pt-1">
+        <button type="button" class="px-2 py-0.5 rounded bg-dark-surface-container border border-dark-outline-variant text-[10px]" data-mem-edit="${m.id}">Edit</button>
+        <button type="button" class="px-2 py-0.5 rounded bg-dark-surface-container border border-dark-outline-variant text-[10px] text-dark-error" data-mem-del="${m.id}">Delete</button>
+      </div>
+    </div>
+  `).join("") || `<div class="text-xs text-dark-on-surface-variant">No memories in this category yet.</div>`;
+
+  $$("#memoryVaultList [data-mem-edit]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.dataset.memEdit;
+      const cur = filtered.find((x) => String(x.id) === id);
+      const next = window.prompt("Update stored memory:", cur?.content || "");
+      if (!next || !next.trim()) return;
+      await api(`/api/memories/${id}`, { method: "PATCH", body: JSON.stringify({ content: next.trim() }) });
+      toast("Memory updated & re-indexed", "success");
+      loadMemoryMatrixView();
+    });
+  });
+
+  $$("#memoryVaultList [data-mem-del]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      await api(`/api/memories/${btn.dataset.memDel}`, { method: "DELETE" });
+      toast("Memory deleted", "info");
+      loadMemoryMatrixView();
+    });
+  });
+}
+
+async function loadLifeFinanceDashboard() {
+  try {
+    const [fin, rems, mails] = await Promise.all([
+      api("/api/finance/summary"),
+      api("/api/reminders?status=pending"),
+      api("/api/google/emails").catch(() => ({ emails: [] })),
+    ]);
+    if ($("#finIncomeVal")) $("#finIncomeVal").textContent = `₹${Number(fin.total_income || 0).toFixed(0)}`;
+    if ($("#finExpenseVal")) $("#finExpenseVal").textContent = `₹${Number(fin.total_expense || 0).toFixed(0)}`;
+    if ($("#finNetVal")) $("#finNetVal").textContent = `₹${Number(fin.net_balance || 0).toFixed(0)}`;
+
+    const catBox = $("#financeCategoryBars");
+    if (catBox) {
+      const entries = Object.entries(fin.by_category || {});
+      const maxVal = Math.max(1, ...entries.map(([, v]) => Number(v)));
+      catBox.innerHTML = entries.map(([cat, val]) => {
+        const w = Math.round((Number(val) / maxVal) * 100);
+        return `
+          <div class="flex items-center gap-2 font-mono text-[11px]">
+            <span class="w-28 truncate text-dark-on-surface-variant">${escapeHtml(cat)}</span>
+            <div class="flex-1 progress-track"><div class="progress-fill" style="width:${w}%"></div></div>
+            <span class="w-16 text-right text-dark-on-surface">₹${Number(val).toFixed(0)}</span>
+          </div>
+        `;
+      }).join("") + (fin.alerts || []).map((al) => `<div class="text-dark-tertiary font-mono text-[11px]">Budget Alert: ${escapeHtml(al)}</div>`).join("");
+    }
+
+    if ($("#financeTxList")) {
+      $("#financeTxList").innerHTML = (fin.recent_transactions || []).slice(0, 8).map((tx) => `
+        <div class="flex items-center justify-between py-1 border-b border-dark-outline-variant/60">
+          <div>
+            <strong>${escapeHtml(tx.description)}</strong>
+            <span class="font-mono text-[10px] text-dark-primary ml-1">[${escapeHtml(tx.category)}]</span>
+          </div>
+          <div class="flex items-center gap-2 font-mono">
+            <span class="${tx.kind === "income" ? "text-success" : "text-dark-tertiary"}">${tx.kind === "income" ? "+" : "-"}₹${Number(tx.amount).toFixed(0)}</span>
+            <button type="button" class="text-dark-on-surface-variant hover:text-dark-error" data-del-tx="${tx.id}">✕</button>
+          </div>
+        </div>
+      `).join("") || `<div class="text-dark-on-surface-variant">No transactions logged yet.</div>`;
+      $$("#financeTxList [data-del-tx]").forEach((b) => {
+        b.addEventListener("click", async () => {
+          await api(`/api/finance/transactions/${b.dataset.delTx}`, { method: "DELETE" });
+          loadLifeFinanceDashboard();
+        });
+      });
+    }
+
+    if ($("#lifeCalendarList")) {
+      $("#lifeCalendarList").innerHTML = (Array.isArray(rems) && rems.length)
+        ? rems.slice(0, 6).map((r) => `<div class="flex justify-between py-1 border-b border-dark-outline-variant/50"><span>${escapeHtml(r.title)}</span><span class="font-mono text-dark-primary">${escapeHtml(String(r.remind_at || "").slice(11, 16))}</span></div>`).join("")
+        : "No upcoming reminders.";
+    }
+    if ($("#lifeEmailList")) {
+      const list = mails.emails || [];
+      $("#lifeEmailList").innerHTML = list.length
+        ? list.slice(0, 5).map((e) => `<div class="py-1 border-b border-dark-outline-variant/50"><strong class="text-dark-on-surface">${escapeHtml(e.subject || "Email")}</strong><div class="truncate text-[10px]">${escapeHtml(e.from || "")}</div></div>`).join("")
+        : "No synced emails (link Gmail in Settings).";
+    }
+  } catch (_) {}
+}
+
+function bindHolographicModules() {
+  $$(".holo-shortcut-btn[data-jump]").forEach((btn) => {
+    btn.addEventListener("click", () => switchView(btn.dataset.jump));
+  });
+  $("#stopAllAgentsBtn")?.addEventListener("click", async () => {
+    await api("/api/agents/stop", { method: "POST", body: JSON.stringify({ agent_id: "all" }) });
+    toast("All specialist agents stopped", "info");
+    refreshProTelemetry();
+  });
+  $("#refreshMonitorBtn")?.addEventListener("click", loadMonitorView);
+  $("#refreshGithubReposBtn")?.addEventListener("click", loadDevStudioView);
+  $("#lifeRefreshBtn")?.addEventListener("click", loadLifeFinanceDashboard);
+
+  $("#devStudioCmdForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const cmd = ($("#devStudioCmdInput")?.value || "").trim();
+    if (!cmd) return;
+    $("#devStudioOutput").textContent = "Executing via Code Agent...";
+    const res = await api("/api/agents/dispatch", { method: "POST", body: JSON.stringify({ agent_id: "code_agent", instruction: cmd }) });
+    $("#devStudioOutput").textContent = res.output || JSON.stringify(res, null, 2);
+  });
+
+  $("#devResearchForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const topic = ($("#devResearchTopic")?.value || "").trim();
+    if (!topic) return;
+    $("#devResearchOutput").textContent = "Researching & synthesizing report...";
+    const res = await api("/api/github/research-report", {
+      method: "POST",
+      body: JSON.stringify({ topic, save_memory: Boolean($("#devResearchSaveMem")?.checked) }),
+    });
+    $("#devResearchOutput").textContent = res.report || "Done.";
+    toast("Research report ready", "success");
+  });
+
+  $$("#memoryCategoryTabs [data-mem-kind]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      $$("#memoryCategoryTabs [data-mem-kind]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      activeMemoryKindFilter = btn.dataset.memKind || "";
+      loadMemoryVaultList();
+    });
+  });
+
+  $("#addMemoryQuickBtn")?.addEventListener("click", async () => {
+    const content = window.prompt("Save personal fact, preference, or technical note:");
+    if (!content || !content.trim()) return;
+    await api("/api/memories", {
+      method: "POST",
+      body: JSON.stringify({ content: content.trim(), kind: activeMemoryKindFilter || "fact" }),
+    });
+    toast("Memory stored cleanly", "success");
+    loadMemoryMatrixView();
+  });
+
+  $("#exportMemoryBtn")?.addEventListener("click", async () => {
+    const data = await api("/api/memories/export");
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "sara_personal_memories.json";
+    a.click();
+    URL.revokeObjectURL(url);
+    toast(`Exported ${data.count} memories`, "success");
+  });
+
+  $("#financeTxForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await api("/api/finance/transactions", {
+      method: "POST",
+      body: JSON.stringify({
+        kind: $("#finTxKind").value,
+        amount: Number($("#finTxAmount").value),
+        description: $("#finTxDesc").value.trim(),
+      }),
+    });
+    $("#finTxAmount").value = "";
+    $("#finTxDesc").value = "";
+    toast("Transaction logged & auto-categorized", "success");
+    loadLifeFinanceDashboard();
+  });
+
+  $("#financeBudgetForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const lim = Number($("#finBudgetLimit").value || 0);
+    if (lim <= 0) return;
+    await api("/api/finance/budgets", {
+      method: "POST",
+      body: JSON.stringify({ category: $("#finBudgetCat").value, monthly_limit: lim }),
+    });
+    $("#finBudgetLimit").value = "";
+    toast("Monthly budget saved", "success");
+    loadLifeFinanceDashboard();
+  });
+
+  $("#financeImportCsvBtn")?.addEventListener("click", async () => {
+    const sample = "date,description,amount,kind\n2026-12-20,Coffee & Breakfast,250,expense\n2026-12-21,Freelance Client Payment,25000,income";
+    const csvText = window.prompt("Paste CSV rows (header: date,description,amount,kind):", sample);
+    if (!csvText || !csvText.trim()) return;
+    const res = await api("/api/finance/import-csv", { method: "POST", body: JSON.stringify({ csv_text: csvText }) });
+    toast(`Imported ${res.imported_count} transaction(s)`, "success");
+    loadLifeFinanceDashboard();
+  });
+}
+
+bindHolographicModules();
 
 let planeCategoryFilter = "";
 

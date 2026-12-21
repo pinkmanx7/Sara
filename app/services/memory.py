@@ -334,6 +334,50 @@ class MemoryService:
             self.invalidate_index()
         return deleted
 
+    def update_memory(
+        self,
+        memory_id: int,
+        content: str | None = None,
+        kind: str | None = None,
+        tags: list[str] | None = None,
+    ) -> dict[str, Any] | None:
+        with self.db.connect() as conn:
+            row = conn.execute("SELECT * FROM memories WHERE id = ?", (memory_id,)).fetchone()
+            if row is None:
+                return None
+            new_content = content.strip() if content and content.strip() else str(row["content"])
+            new_kind = kind.strip() if kind and kind.strip() else str(row["kind"])
+            new_tags = json.dumps(tags) if tags is not None else str(row["tags_json"] or "[]")
+            settings_map = self.db.get_settings_map()
+            vec, _ = embed_text_sync(
+                new_content,
+                settings_map.get("ollama_base_url", "http://localhost:11434"),
+                settings_map.get("ollama_embed_model", "nomic-embed-text"),
+            )
+            conn.execute(
+                "UPDATE memories SET content = ?, kind = ?, tags_json = ?, embedding = ?, embedding_dim = ? WHERE id = ?",
+                (new_content, new_kind, new_tags, encode_vector(vec), int(vec.size), memory_id),
+            )
+            updated = conn.execute(
+                """
+                SELECT m.id, m.project_id, p.name AS project_name, m.kind, m.content, m.tags_json, m.created_at
+                FROM memories m
+                LEFT JOIN projects p ON p.id = m.project_id
+                WHERE m.id = ?
+                """,
+                (memory_id,),
+            ).fetchone()
+        self.invalidate_index()
+        return self._format_row(updated)
+
+    def export_memories(self, limit: int = 500) -> dict[str, Any]:
+        items = self.list_recent(limit=limit)
+        by_kind: dict[str, int] = {}
+        for item in items:
+            k = str(item.get("kind") or "note")
+            by_kind[k] = by_kind.get(k, 0) + 1
+        return {"count": len(items), "by_kind": by_kind, "memories": items}
+
     def search_past_conversations(
         self,
         query: str,

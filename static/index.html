@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SARA AGENT — Voice &amp; Agentic HUD</title>
-  <meta name="theme-color" content="#0055FF">
+  <title>SARA // Holographic AI Command Center</title>
+  <meta name="theme-color" content="#050914">
   <link rel="manifest" href="/static/manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="/static/sara-icon.svg">
   <link rel="stylesheet" href="/static/tailwind.min.css">
@@ -16,53 +16,52 @@ globalThis.tailwind.config = {
   theme: {
     extend: {
       colors: {
-        'success': '#15803D',
-        'on-success': '#FFFFFF',
-        'signal-blue': '#0055FF',
-        'signal-amber': '#D97707',
-        'light-primary': '#0041C8',
+        'success': '#38D996',
+        'on-success': '#04120C',
+        'signal-blue': '#247BFF',
+        'signal-amber': '#FFB547',
+        'violet': '#9275FF',
+        'light-primary': '#247BFF',
         'light-on-primary': '#FFFFFF',
-        'light-primary-container': '#0055FF',
-        'light-on-primary-container': '#E3E6FF',
-        'dark-primary': '#B6C4FF',
-        'dark-on-primary': '#002780',
-        'dark-primary-container': '#0055FF',
-        'dark-on-primary-container': '#E3E6FF',
-        'dark-secondary': '#B6C4FF',
-        'dark-tertiary': '#FFB77D',
+        'dark-primary': '#39D9FF',
+        'dark-on-primary': '#031524',
+        'dark-primary-container': '#247BFF',
+        'dark-on-primary-container': '#F4F8FF',
+        'dark-secondary': '#9275FF',
+        'dark-tertiary': '#FFB547',
         'dark-error': '#FFB4AB',
-        'dark-background': '#051425',
-        'dark-on-background': '#D5E3FC',
-        'dark-surface': '#051425',
-        'dark-surface-container-lowest': '#010F20',
-        'dark-surface-container-low': '#0D1C2E',
-        'dark-surface-container': '#122032',
-        'dark-surface-container-high': '#1D2B3D',
-        'dark-surface-container-highest': '#283648',
-        'dark-on-surface': '#D5E3FC',
-        'dark-on-surface-variant': '#C3C5D9',
-        'dark-outline': '#8D90A2',
-        'dark-outline-variant': '#434656',
+        'dark-background': '#050914',
+        'dark-on-background': '#F4F8FF',
+        'dark-surface': '#050914',
+        'dark-surface-container-lowest': '#040711',
+        'dark-surface-container-low': '#0C1423',
+        'dark-surface-container': '#0C1423',
+        'dark-surface-container-high': '#121F32',
+        'dark-surface-container-highest': '#182942',
+        'dark-on-surface': '#F4F8FF',
+        'dark-on-surface-variant': '#8D9BB1',
+        'dark-outline': '#39D9FF',
+        'dark-outline-variant': 'rgba(57, 217, 255, 0.22)',
       },
       borderRadius: {
-        'sm': '4px',
-        'DEFAULT': '8px',
+        'sm': '6px',
+        'DEFAULT': '10px',
         'md': '12px',
         'lg': '16px',
         'xl': '24px',
         'full': '9999px',
       },
       fontFamily: {
-        'display': ['"Titillium Web"', 'sans-serif'],
-        'headline': ['"Titillium Web"', 'sans-serif'],
-        'title': ['"PT Sans"', 'sans-serif'],
-        'body': ['"PT Sans"', 'sans-serif'],
-        'label': ['"PT Sans"', 'sans-serif'],
-        'mono': ['"Red Hat Mono"', 'monospace'],
+        'display': ['"Space Grotesk"', '"Titillium Web"', 'sans-serif'],
+        'headline': ['"Space Grotesk"', '"Titillium Web"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', '"Red Hat Mono"', 'monospace'],
       },
       fontSize: {
-        'display-lg': ['44px', { lineHeight: '48px', letterSpacing: '-0.5px', fontWeight: '900' }],
-        'display-lg-mobile': ['30px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '900' }],
+        'display-lg': ['42px', { lineHeight: '46px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
         'title-lg': ['18px', { lineHeight: '24px', fontWeight: '700' }],
         'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
         'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
@@ -74,7 +73,7 @@ globalThis.tailwind.config = {
   },
 };
 </script>
-  <link href="https://fonts.googleapis.com/css2?family=Titillium+Web:wght@600;700;900&amp;family=Orbitron:wght@700;900&amp;family=Cinzel:wght@700;900&amp;family=PT+Sans:wght@400;700&amp;family=Red+Hat+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@600;700&amp;family=JetBrains+Mono:wght@400;500;700&amp;family=Orbitron:wght@700;900&amp;family=Cinzel:wght@700;900&amp;display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
   <link rel="stylesheet" href="/static/styles.css">
   <style>
@@ -168,12 +167,14 @@ globalThis.tailwind.config = {
         </div>
       </button>
 
-      <!-- Minimal Navigation Tabs -->
+      <!-- Minimal Navigation Tabs (6 Core Holographic Screens + Sessions/Settings) -->
       <nav class="flex flex-wrap items-center gap-1" aria-label="Primary">
-        <button class="nav-btn active px-3 py-1.5 rounded text-xs font-headline tracking-wide border border-transparent hover:border-dark-outline-variant" data-view="chat" type="button">HUD</button>
-        <button class="nav-btn px-3 py-1.5 rounded text-xs font-headline tracking-wide border border-transparent hover:border-dark-outline-variant" data-view="studio" type="button">Studio</button>
+        <button class="nav-btn active px-3 py-1.5 rounded text-xs font-headline tracking-wide border border-transparent hover:border-dark-outline-variant" data-view="chat" type="button">Voice HUD</button>
+        <button class="nav-btn px-3 py-1.5 rounded text-xs font-headline tracking-wide border border-transparent hover:border-dark-outline-variant" data-view="studio" type="button">Agents</button>
         <button class="nav-btn px-3 py-1.5 rounded text-xs font-headline tracking-wide border border-transparent hover:border-dark-outline-variant" data-view="memory" type="button">Memory</button>
-        <button class="nav-btn px-3 py-1.5 rounded text-xs font-headline tracking-wide border border-transparent hover:border-dark-outline-variant" data-view="projects" type="button">Tasks</button>
+        <button class="nav-btn px-3 py-1.5 rounded text-xs font-headline tracking-wide border border-transparent hover:border-dark-outline-variant" data-view="monitor" type="button">Monitor</button>
+        <button class="nav-btn px-3 py-1.5 rounded text-xs font-headline tracking-wide border border-transparent hover:border-dark-outline-variant" data-view="devstudio" type="button">Dev Studio</button>
+        <button class="nav-btn px-3 py-1.5 rounded text-xs font-headline tracking-wide border border-transparent hover:border-dark-outline-variant" data-view="projects" type="button">Life &amp; Tasks</button>
         <button class="nav-btn px-3 py-1.5 rounded text-xs font-headline tracking-wide border border-transparent hover:border-dark-outline-variant" data-view="sessions" type="button">Sessions</button>
         <button class="nav-btn px-3 py-1.5 rounded text-xs font-headline tracking-wide border border-transparent hover:border-dark-outline-variant" data-view="system" type="button">Settings</button>
       </nav>
@@ -221,78 +222,96 @@ globalThis.tailwind.config = {
         <!-- Left/Center: Minimal Pro Voice HUD & Focus Deck -->
         <div id="voice-hud-stage" class="lg:col-span-7 flex flex-col gap-4">
 
-          <!-- Adaptive Minimal Voice Core Card -->
-          <div id="voiceCoreCard" class="relative overflow-hidden minimal-card p-5 sm:p-6 flex flex-col items-center text-center gap-4">
-            <img src="/static/pro-backdrop.jpg" alt="SARA ambient backdrop" class="absolute inset-0 w-full h-full object-cover object-center opacity-10 pointer-events-none select-none">
-            <canvas id="holoWaveCanvas" class="absolute inset-0 w-full h-full pointer-events-none opacity-45"></canvas>
+          <!-- Holographic 5-State SarahCore Voice Card -->
+          <div id="voiceCoreCard" class="relative overflow-hidden minimal-card pro-grid-bg p-5 sm:p-6 flex flex-col items-center text-center gap-4">
+            <canvas id="holoWaveCanvas" class="absolute inset-0 w-full h-full pointer-events-none opacity-60"></canvas>
 
             <div class="relative z-10 w-full flex items-center justify-between gap-2 text-[11px] font-mono text-dark-on-surface-variant">
-              <span class="uppercase tracking-wider">Acoustic Core · Hey SARA</span>
+              <span class="uppercase tracking-wider text-dark-primary">SARAH SYSTEM ONLINE · HEY SARA</span>
               <div class="flex items-center gap-2">
-                <span id="hudLangBadge" class="px-2 py-0.5 rounded bg-dark-surface-container-lowest border border-dark-outline-variant/60 text-dark-primary uppercase">LANG: AUTO</span>
+                <span id="hudLangBadge" class="px-2 py-0.5 rounded bg-dark-surface-container-lowest border border-dark-outline-variant text-dark-primary uppercase">EN / TA</span>
                 <span class="tabular-nums">48 kHz</span>
               </div>
             </div>
 
-            <!-- Interactive Multi-Ring Voice Orb -->
-            <button id="voice-core-btn" type="button" aria-pressed="false" aria-label="Toggle SARA voice listening" class="relative z-10 group flex items-center justify-center w-36 h-36 rounded-full bg-dark-surface-container-lowest/80 border border-dark-outline-variant/70 transition-all hover:border-dark-primary">
-              <svg viewBox="0 0 176 176" fill="none" class="w-full h-full p-2" aria-hidden="true">
-                <circle cx="88" cy="88" r="80" class="stroke-dark-outline-variant/50" stroke-width="1" stroke-dasharray="3 5"></circle>
-                <circle cx="88" cy="88" r="66" class="stroke-dark-primary/70" stroke-width="1.25" stroke-dasharray="28 10 8 10"></circle>
-                <circle cx="88" cy="88" r="52" class="stroke-dark-primary" stroke-width="1.5"></circle>
-                <circle cx="88" cy="88" r="38" class="fill-dark-primary-container"></circle>
-                <rect x="69" y="76" width="4" height="24" rx="2" class="fill-dark-on-primary-container eq-bar-paused" style="animation-delay: 0ms;"></rect>
-                <rect x="77" y="68" width="4" height="40" rx="2" class="fill-dark-on-primary-container eq-bar-paused" style="animation-delay: 140ms;"></rect>
-                <rect x="85" y="62" width="6" height="52" rx="3" class="fill-dark-on-primary-container eq-bar-paused" style="animation-delay: 280ms;"></rect>
-                <rect x="95" y="68" width="4" height="40" rx="2" class="fill-dark-on-primary-container eq-bar-paused" style="animation-delay: 180ms;"></rect>
-                <rect x="103" y="76" width="4" height="24" rx="2" class="fill-dark-on-primary-container eq-bar-paused" style="animation-delay: 90ms;"></rect>
-              </svg>
+            <!-- Interactive Multi-Ring 5-State Holographic Orb (Idle/Listening/Processing/Speaking/Error) -->
+            <button id="voice-core-btn" data-orb-state="idle" type="button" aria-pressed="false" aria-label="Toggle SARA voice listening" class="relative z-10 group flex items-center justify-center w-44 h-44 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-dark-primary">
+              <div class="sarah-orb-outer absolute inset-2 rounded-full border border-dark-primary/40 border-dashed"></div>
+              <div class="sarah-orb-inner absolute inset-6 rounded-full border-2 border-dark-primary/80" style="box-shadow: 0 0 28px rgba(57, 217, 255, 0.25);"></div>
+              <div class="sarah-orb-core relative w-24 h-24 rounded-full flex items-center justify-center">
+                <svg viewBox="0 0 64 32" class="w-12 h-6" aria-hidden="true">
+                  <rect x="8" y="8" width="4" height="16" rx="2" fill="#050914" class="eq-bar-paused" style="animation-delay:0ms;"></rect>
+                  <rect x="18" y="4" width="4" height="24" rx="2" fill="#050914" class="eq-bar-paused" style="animation-delay:120ms;"></rect>
+                  <rect x="28" y="2" width="6" height="28" rx="3" fill="#050914" class="eq-bar-paused" style="animation-delay:240ms;"></rect>
+                  <rect x="40" y="4" width="4" height="24" rx="2" fill="#050914" class="eq-bar-paused" style="animation-delay:160ms;"></rect>
+                  <rect x="50" y="8" width="4" height="16" rx="2" fill="#050914" class="eq-bar-paused" style="animation-delay:80ms;"></rect>
+                </svg>
+              </div>
             </button>
 
-            <div class="relative z-10 flex flex-col items-center gap-1 max-w-md">
+            <div class="relative z-10 flex flex-col items-center gap-1 max-w-lg">
+              <div id="holoGreetingText" class="font-mono text-[11px] uppercase tracking-[0.22em] text-dark-primary">WELCOME BACK, PRASANNA</div>
               <h1 id="voice-status-heading" class="font-display text-2xl sm:text-3xl font-bold text-dark-on-surface tracking-tight">
-                Voice Standby
+                How can I assist you today?
               </h1>
               <p id="voice-transcript" class="font-body text-sm text-dark-on-surface-variant">
-                Press Ctrl+M or Start Listening to speak with SARA.
+                Say &quot;Hey SARA&quot; (English / Tamil) or press Ctrl+M to talk.
               </p>
+            </div>
+
+            <!-- Quick Holographic Shortcuts -->
+            <div class="relative z-10 flex flex-wrap items-center justify-center gap-2">
+              <button type="button" class="holo-shortcut-btn px-3 py-1 rounded-full bg-dark-surface-container-lowest/90 border border-dark-outline-variant font-mono text-[11px] text-dark-primary hover:border-dark-primary" data-jump="devstudio">Research</button>
+              <button type="button" class="holo-shortcut-btn px-3 py-1 rounded-full bg-dark-surface-container-lowest/90 border border-dark-outline-variant font-mono text-[11px] text-dark-primary hover:border-dark-primary" data-jump="studio">Agents</button>
+              <button type="button" class="holo-shortcut-btn px-3 py-1 rounded-full bg-dark-surface-container-lowest/90 border border-dark-outline-variant font-mono text-[11px] text-dark-primary hover:border-dark-primary" data-jump="projects">Tasks &amp; Life</button>
+              <button type="button" class="holo-shortcut-btn px-3 py-1 rounded-full bg-dark-surface-container-lowest/90 border border-dark-outline-variant font-mono text-[11px] text-dark-primary hover:border-dark-primary" data-jump="memory">Memory</button>
+              <button type="button" class="holo-shortcut-btn px-3 py-1 rounded-full bg-dark-surface-container-lowest/90 border border-dark-outline-variant font-mono text-[11px] text-dark-primary hover:border-dark-primary" data-jump="monitor">GPU Monitor</button>
             </div>
 
             <!-- Minimal Primary Controls -->
             <div class="relative z-10 flex flex-wrap items-center justify-center gap-2">
-              <button id="voice-action-btn" type="button" class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded bg-dark-primary-container text-dark-on-primary-container font-headline text-xs font-bold hover:bg-light-primary">
+              <button id="voice-action-btn" type="button" class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded bg-dark-primary-container text-dark-on-primary-container font-headline text-xs font-bold hover:opacity-90">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
                 <span id="voice-action-icon" class="hidden">mic</span>
                 <span id="voice-action-label">Start Listening</span>
               </button>
 
-              <button id="voiceLoopBtn" type="button" class="px-3 py-2 rounded bg-dark-surface-container-low border border-dark-outline-variant/70 font-headline text-xs text-dark-on-surface hover:border-dark-primary">Hands-Free</button>
-              <button id="autoSpeakBtn" type="button" class="px-3 py-2 rounded bg-dark-surface-container-low border border-dark-outline-variant/70 font-headline text-xs text-dark-on-surface hover:border-dark-primary">Manual Read</button>
+              <button id="voiceLoopBtn" type="button" class="px-3 py-2 rounded bg-dark-surface-container-low border border-dark-outline-variant font-headline text-xs text-dark-on-surface hover:border-dark-primary">Hands-Free</button>
+              <button id="autoSpeakBtn" type="button" class="px-3 py-2 rounded bg-dark-surface-container-low border border-dark-outline-variant font-headline text-xs text-dark-on-surface hover:border-dark-primary">Manual Read</button>
               <button id="stopAudioBtn" type="button" class="hidden px-3 py-2 rounded bg-dark-surface-container-high border border-dark-tertiary/60 font-headline text-xs text-dark-tertiary">Stop</button>
 
-              <button id="winScreenshotBtn" type="button" title="Capture Screen" class="inline-flex items-center gap-1 px-2.5 py-2 rounded bg-dark-surface-container-low border border-dark-outline-variant/70 text-xs text-dark-on-surface-variant hover:border-dark-primary hover:text-dark-on-surface">
+              <button id="winScreenshotBtn" type="button" title="Capture Screen" class="inline-flex items-center gap-1 px-2.5 py-2 rounded bg-dark-surface-container-low border border-dark-outline-variant text-xs text-dark-on-surface-variant hover:border-dark-primary hover:text-dark-on-surface">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
                 <span>Snap</span>
               </button>
 
-              <button id="winMuteBtn" type="button" title="Mute PC Audio" class="inline-flex items-center gap-1 px-2.5 py-2 rounded bg-dark-surface-container-low border border-dark-outline-variant/70 text-xs text-dark-on-surface-variant hover:border-dark-primary hover:text-dark-on-surface">
+              <button id="winMuteBtn" type="button" title="Mute PC Audio" class="inline-flex items-center gap-1 px-2.5 py-2 rounded bg-dark-surface-container-low border border-dark-outline-variant text-xs text-dark-on-surface-variant hover:border-dark-primary hover:text-dark-on-surface">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
                 <span>Mute</span>
               </button>
             </div>
 
+            <!-- Live Hardware Status Strip (CPU · GPU · RAM · NETWORK · MODEL) -->
+            <div class="relative z-10 w-full grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2 border-t border-dark-outline-variant text-left font-mono text-[10.5px]">
+              <div class="px-2 py-1 rounded bg-dark-surface-container-lowest/80 border border-dark-outline-variant"><span class="text-dark-on-surface-variant">CPU</span> <strong id="hudMiniCpu" class="text-dark-primary">--%</strong></div>
+              <div class="px-2 py-1 rounded bg-dark-surface-container-lowest/80 border border-dark-outline-variant"><span class="text-dark-on-surface-variant">RTX 4050</span> <strong id="hudMiniGpu" class="text-dark-primary">--%</strong></div>
+              <div class="px-2 py-1 rounded bg-dark-surface-container-lowest/80 border border-dark-outline-variant"><span class="text-dark-on-surface-variant">RAM</span> <strong id="hudMiniRam" class="text-dark-primary">--%</strong></div>
+              <div class="px-2 py-1 rounded bg-dark-surface-container-lowest/80 border border-dark-outline-variant"><span class="text-dark-on-surface-variant">NET</span> <strong id="hudMiniNet" class="text-success">-- KB/s</strong></div>
+              <div class="px-2 py-1 rounded bg-dark-surface-container-lowest/80 border border-dark-outline-variant col-span-2 sm:col-span-1"><span class="text-dark-on-surface-variant">AI</span> <strong id="hudMiniCloud" class="text-violet">LOCAL</strong></div>
+            </div>
+
             <!-- Slim Dual EN / TA Spectrum Strip -->
-            <div class="relative z-10 w-full grid grid-cols-2 gap-3 pt-2 border-t border-dark-outline-variant/40 text-left">
+            <div class="relative z-10 w-full grid grid-cols-2 gap-3 pt-1 text-left">
               <div class="flex flex-col gap-1">
                 <div class="flex items-center justify-between font-mono text-[10px] text-dark-on-surface-variant">
-                  <span>EN</span>
+                  <span>EN VOICE</span>
                   <span id="enDbLabel" class="tabular-nums">42 dB</span>
                 </div>
                 <div id="enSpectrumBars" class="h-4 flex items-end gap-0.5"></div>
               </div>
               <div class="flex flex-col gap-1">
                 <div class="flex items-center justify-between font-mono text-[10px] text-dark-on-surface-variant">
-                  <span>TA</span>
+                  <span>TA VOICE</span>
                   <span id="taDbLabel" class="tabular-nums">34 dB</span>
                 </div>
                 <div id="taSpectrumBars" class="h-4 flex items-end gap-0.5"></div>
@@ -499,24 +518,28 @@ globalThis.tailwind.config = {
       </main>
     </section>
 
-    <!-- VIEW 1B: PRO WORKFLOW STUDIO & 3-TIER FIREWALL (Concept 2) -->
+    <!-- SCREEN 02: MULTI-AGENT COMMAND CENTER & SECURITY FIREWALL -->
     <section id="view-studio" class="view">
       <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 class="font-display text-2xl font-bold text-dark-on-surface">SARA Multi-Agent Workflow Studio &amp; Security Firewall</h2>
-          <p class="text-dark-on-surface-variant text-sm">Chain trained specialist agents visually and govern L1 Automatic / L2 Configurable / L3 Explicit Permissions.</p>
+          <h2 class="font-display text-2xl font-bold text-dark-on-surface">Multi-Agent Command Center</h2>
+          <p class="text-dark-on-surface-variant text-sm">Orchestrate 8 specialized agents with live progress, tool calls, execution history, Stop/Retry controls, and L1/L2/L3 firewall.</p>
         </div>
         <div class="flex flex-wrap gap-2">
+          <button type="button" id="stopAllAgentsBtn" class="px-3 py-1.5 rounded bg-dark-error/20 border border-dark-error/60 text-dark-error font-headline text-xs font-bold">Stop All Agents</button>
           <button type="button" class="preset-pipe-btn px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs font-bold hover:border-dark-primary" data-preset="code_audit">Code &amp; Memory Audit</button>
-          <button type="button" class="preset-pipe-btn px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs font-bold hover:border-dark-primary" data-preset="briefing_sync">FX &amp; Phone Briefing</button>
+          <button type="button" class="preset-pipe-btn px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs font-bold hover:border-dark-primary" data-preset="briefing_sync">FX &amp; Finance Sync</button>
           <button type="button" id="runHarnessBtn" class="px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-primary text-dark-primary font-headline text-xs font-bold hover:bg-dark-surface-container-highest">Run Model Harness</button>
-          <button type="button" id="runStudioPipelineBtn" class="px-4 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container font-headline text-xs font-bold hover:bg-light-primary">Run Pipeline</button>
+          <button type="button" id="runStudioPipelineBtn" class="px-4 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container font-headline text-xs font-bold">Run Pipeline</button>
         </div>
       </div>
 
+      <!-- 8-Agent Live Status Cards Grid -->
+      <div id="agentCommandCards" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3"></div>
+
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <!-- Left: Visual DAG Pipeline Canvas -->
-        <div class="lg:col-span-7 pro-grid-bg bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-5 flex flex-col gap-4">
+        <!-- Left: Visual DAG Pipeline Canvas + Execution History -->
+        <div class="lg:col-span-7 pro-grid-bg holo-panel p-5 flex flex-col gap-4">
           <div class="flex items-center justify-between pb-2 border-b border-dark-outline-variant">
             <span class="font-mono text-xs uppercase tracking-wider text-dark-primary">Autonomous Agent Workflow Pipeline (DAG)</span>
             <span id="studioPipeStatus" class="font-mono text-xs text-dark-on-surface-variant">READY</span>
@@ -524,12 +547,16 @@ globalThis.tailwind.config = {
           <div id="studioDagNodes" class="flex flex-col gap-3"></div>
           <div class="pt-3 border-t border-dark-outline-variant">
             <div class="font-mono text-[11px] text-dark-on-surface-variant mb-1.5 uppercase">Live Pipeline Execution Output</div>
-            <div id="studioPipeOutput" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant p-3 font-mono text-xs text-dark-on-surface whitespace-pre-wrap max-h-48 overflow-y-auto">Click a preset or "Run Workflow Pipeline" to chain specialist agents live.</div>
+            <div id="studioPipeOutput" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant p-3 font-mono text-xs text-dark-on-surface whitespace-pre-wrap max-h-40 overflow-y-auto">Click a preset or &quot;Run Pipeline&quot; to chain specialist agents live.</div>
+          </div>
+          <div class="pt-3 border-t border-dark-outline-variant">
+            <div class="font-mono text-[11px] text-dark-primary mb-1.5 uppercase">Recent Agent Execution History</div>
+            <div id="agentExecHistory" class="flex flex-col gap-1.5 text-xs font-mono text-dark-on-surface-variant max-h-36 overflow-y-auto">No runs recorded yet.</div>
           </div>
         </div>
 
         <!-- Right: Windows 3-Tier Security Firewall Console -->
-        <div class="lg:col-span-5 bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-5 flex flex-col gap-4">
+        <div class="lg:col-span-5 holo-panel p-5 flex flex-col gap-4">
           <div class="flex items-center justify-between pb-2 border-b border-dark-outline-variant">
             <span class="font-mono text-xs uppercase tracking-wider text-dark-on-surface">Windows 3-Tier Security Firewall</span>
             <span class="px-2 py-0.5 rounded bg-success/20 border border-success text-success font-mono text-[10px] font-bold">ENFORCEMENT: ACTIVE</span>
@@ -540,7 +567,7 @@ globalThis.tailwind.config = {
               <span class="px-2 py-0.5 rounded bg-success text-on-success font-mono text-[10px] font-bold">L1 AUTO</span>
               <span class="font-mono text-[10px] text-success">TRUSTED · ZERO FRICTION</span>
             </div>
-            <div class="text-xs text-dark-on-surface mt-1">Web search, calculations, live currency FX, read-only `psutil` telemetry.</div>
+            <div class="text-xs text-dark-on-surface mt-1">Web search, calculations, live currency FX, read-only `psutil` &amp; GPU telemetry.</div>
           </div>
 
           <div class="rounded border border-dark-primary/50 bg-dark-primary-container/15 p-3 flex flex-col gap-2">
@@ -551,7 +578,7 @@ globalThis.tailwind.config = {
                 <option value="confirm">Ask First</option>
               </select>
             </div>
-            <div class="text-xs text-dark-on-surface">Open Windows apps (`subprocess`), create workspace notes (`pathlib`), reminders.</div>
+            <div class="text-xs text-dark-on-surface">Open Windows apps (`subprocess`), create workspace notes (`pathlib`), reminders, Plane works.</div>
           </div>
 
           <div class="rounded border border-dark-tertiary/60 bg-dark-tertiary/10 p-3 flex flex-col gap-2">
@@ -559,7 +586,7 @@ globalThis.tailwind.config = {
               <span class="px-2 py-0.5 rounded bg-dark-tertiary text-dark-background font-mono text-[10px] font-bold">L3 EXPLICIT CONFIRM</span>
               <span class="font-mono text-[10px] text-dark-tertiary">HARDWARE-GATED VAULT</span>
             </div>
-            <div class="text-xs text-dark-on-surface-variant">Permanent file deletion, software installs, emails, purchases, admin PowerShell.</div>
+            <div class="text-xs text-dark-on-surface-variant">Delete files, install software, emails, purchases, admin PowerShell.</div>
             <div id="studioL3ApprovalsList" class="flex flex-col gap-2 pt-1"></div>
           </div>
         </div>
@@ -627,18 +654,210 @@ globalThis.tailwind.config = {
           </div>
         </div>
       </div>
+
+      <!-- Memory Governance: Long-Term Personal Memory vs Temp Conversation Context + Edit/Export/Delete -->
+      <div class="holo-panel p-5 flex flex-col gap-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="font-display text-lg font-bold text-dark-primary">Personal Memory Explorer &amp; Governance</h3>
+            <p class="text-xs text-dark-on-surface-variant">Inspect, categorize (Preferences, Technical, Projects, Notes), correct, export, or delete long-term memories cleanly separated from temporary chat context.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" id="addMemoryQuickBtn" class="px-3 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container text-xs font-bold">+ Store Memory</button>
+            <button type="button" id="exportMemoryBtn" class="px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs font-bold">Export JSON</button>
+          </div>
+        </div>
+        <div id="memoryCategoryTabs" class="flex flex-wrap gap-2">
+          <button type="button" class="pill-filter active px-3 py-1 rounded-full bg-dark-surface-container-lowest border border-dark-outline-variant text-xs font-bold" data-mem-kind="">All</button>
+          <button type="button" class="pill-filter px-3 py-1 rounded-full bg-dark-surface-container-lowest border border-dark-outline-variant text-xs font-bold" data-mem-kind="fact">Facts &amp; Preferences</button>
+          <button type="button" class="pill-filter px-3 py-1 rounded-full bg-dark-surface-container-lowest border border-dark-outline-variant text-xs font-bold" data-mem-kind="decision">Decisions</button>
+          <button type="button" class="pill-filter px-3 py-1 rounded-full bg-dark-surface-container-lowest border border-dark-outline-variant text-xs font-bold" data-mem-kind="note">Notes &amp; Projects</button>
+          <button type="button" class="pill-filter px-3 py-1 rounded-full bg-dark-surface-container-lowest border border-dark-outline-variant text-xs font-bold" data-mem-kind="daily_summary">Daily Summaries</button>
+        </div>
+        <div id="memoryVaultList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-80 overflow-y-auto"></div>
+      </div>
     </section>
 
-    <!-- VIEW 2: Projects & Tasks -->
+    <!-- SCREEN 04: REAL-TIME SYSTEM MONITORING (CPU, RTX 4050 GPU, RAM, DISK, NET, AI ENGINE) -->
+    <section id="view-monitor" class="view">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="font-display text-2xl font-bold text-dark-on-surface">System Monitoring &amp; RTX 4050 Telemetry</h2>
+          <p class="text-dark-on-surface-variant text-sm">Real measurements from Windows `psutil` APIs and NVIDIA `nvidia-smi` (never fabricated).</p>
+        </div>
+        <button type="button" id="refreshMonitorBtn" class="px-4 py-2 rounded bg-dark-surface-container-high border border-dark-outline-variant font-headline text-xs font-bold hover:border-dark-primary">↻ Refresh Sensors</button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div id="gpuMonitorCard" class="holo-panel p-5 flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <span class="font-mono text-xs uppercase text-dark-primary">GPU · NVIDIA RTX 4050</span>
+            <span id="monGpuTempBadge" class="px-2 py-0.5 rounded bg-dark-surface-container-lowest border border-dark-outline-variant font-mono text-xs text-dark-tertiary">-- °C</span>
+          </div>
+          <div id="monGpuName" class="font-display text-base font-bold text-dark-on-surface">Querying NVIDIA driver...</div>
+          <div class="flex items-baseline justify-between font-mono text-xs">
+            <span>Core Load</span>
+            <strong id="monGpuUtil" class="text-dark-primary text-lg tabular-nums">--%</strong>
+          </div>
+          <div class="progress-track"><div id="monGpuUtilBar" class="progress-fill" style="width:0%"></div></div>
+          <div class="flex items-baseline justify-between font-mono text-xs pt-1">
+            <span>Dedicated VRAM</span>
+            <strong id="monGpuVram" class="text-dark-on-surface tabular-nums">-- / -- MB</strong>
+          </div>
+          <div class="progress-track"><div id="monGpuVramBar" class="progress-fill" style="width:0%;background:#9275FF;"></div></div>
+        </div>
+
+        <div class="holo-panel p-5 flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <span class="font-mono text-xs uppercase text-dark-primary">CPU &amp; Memory</span>
+            <span id="monCpuCoresBadge" class="font-mono text-xs text-dark-on-surface-variant">-- threads</span>
+          </div>
+          <div class="flex items-baseline justify-between font-mono text-xs">
+            <span>CPU Utilization</span>
+            <strong id="monCpuUtil" class="text-dark-primary text-lg tabular-nums">--%</strong>
+          </div>
+          <div class="progress-track"><div id="monCpuBar" class="progress-fill" style="width:0%"></div></div>
+          <div class="flex items-baseline justify-between font-mono text-xs pt-1">
+            <span>System RAM</span>
+            <strong id="monRamText" class="text-dark-on-surface tabular-nums">-- / -- GB</strong>
+          </div>
+          <div class="progress-track"><div id="monRamBar" class="progress-fill" style="width:0%;background:#38D996;"></div></div>
+        </div>
+
+        <div class="holo-panel p-5 flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <span class="font-mono text-xs uppercase text-dark-primary">Storage, Network &amp; AI</span>
+            <span id="monAiStatusBadge" class="px-2 py-0.5 rounded bg-success/20 text-success font-mono text-[10px] font-bold">Checking...</span>
+          </div>
+          <div class="flex items-baseline justify-between font-mono text-xs">
+            <span>Disk Usage</span>
+            <strong id="monDiskText" class="text-dark-on-surface tabular-nums">-- / -- GB</strong>
+          </div>
+          <div class="progress-track"><div id="monDiskBar" class="progress-fill" style="width:0%;background:#FFB547;"></div></div>
+          <div class="grid grid-cols-2 gap-2 font-mono text-xs pt-1">
+            <div class="p-2 rounded bg-dark-surface-container-lowest border border-dark-outline-variant">
+              <div class="text-[10px] text-dark-on-surface-variant">NET UP / DOWN</div>
+              <div id="monNetRates" class="text-dark-primary tabular-nums">-- / -- KB/s</div>
+            </div>
+            <div class="p-2 rounded bg-dark-surface-container-lowest border border-dark-outline-variant">
+              <div class="text-[10px] text-dark-on-surface-variant">ACTIVE MODEL</div>
+              <div id="monAiModel" class="text-violet truncate">qwen2.5:7b</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 05: DEVELOPER & RESEARCH STUDIO (GITHUB, CODE, TERMINAL, WEB RESEARCH) -->
+    <section id="view-devstudio" class="view">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="font-display text-2xl font-bold text-dark-on-surface">Developer &amp; Research Studio</h2>
+          <p class="text-dark-on-surface-variant text-sm">GitHub repository explorer, branch &amp; issue status, AI code console, and source-backed research reports.</p>
+        </div>
+        <button type="button" id="refreshGithubReposBtn" class="px-4 py-2 rounded bg-dark-surface-container-high border border-dark-outline-variant font-headline text-xs font-bold hover:border-dark-primary">↻ Refresh Repos</button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <div class="lg:col-span-6 holo-panel p-5 flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-display text-base font-bold text-dark-primary">GitHub &amp; Workspace Repositories</h3>
+            <span id="devGithubAuthBadge" class="font-mono text-[11px] text-dark-on-surface-variant">LOCAL GIT</span>
+          </div>
+          <div id="devStudioRepos" class="flex flex-col gap-2 text-xs">Loading repositories...</div>
+        </div>
+
+        <div class="lg:col-span-6 holo-panel p-5 flex flex-col gap-3">
+          <h3 class="font-display text-base font-bold text-dark-primary">Code Assistant &amp; Safe Terminal</h3>
+          <form id="devStudioCmdForm" class="flex gap-2">
+            <input id="devStudioCmdInput" type="text" placeholder="Ask Code Agent or run git status / workspace scan..." class="flex-1 rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-3 py-2 text-sm text-dark-on-surface">
+            <button type="submit" class="px-4 py-2 rounded bg-dark-primary-container text-dark-on-primary-container text-xs font-bold">Execute</button>
+          </form>
+          <pre id="devStudioOutput" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant p-3 font-mono text-xs text-dark-on-surface whitespace-pre-wrap max-h-56 overflow-y-auto">Code Agent standing by.</pre>
+        </div>
+
+        <div class="lg:col-span-12 holo-panel p-5 flex flex-col gap-3">
+          <h3 class="font-display text-base font-bold text-dark-primary">Web Research &amp; Engineering Reports</h3>
+          <form id="devResearchForm" class="flex flex-wrap gap-2">
+            <input id="devResearchTopic" type="text" placeholder="Research topic (e.g. Latest local voice STT models for Tamil + English)..." class="flex-1 min-w-[240px] rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-3 py-2 text-sm text-dark-on-surface">
+            <label class="inline-flex items-center gap-1.5 text-xs text-dark-on-surface-variant px-2">
+              <input id="devResearchSaveMem" type="checkbox" checked> Save to Memory
+            </label>
+            <button type="submit" class="px-4 py-2 rounded bg-dark-primary-container text-dark-on-primary-container text-xs font-bold">Generate Report</button>
+          </form>
+          <div id="devResearchOutput" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant p-3 text-sm text-dark-on-surface whitespace-pre-wrap max-h-64 overflow-y-auto">Enter a topic to generate a synthesized engineering report.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 06: PERSONAL LIFE DASHBOARD + PROJECTS & PLANE CLONE -->
     <section id="view-projects" class="view">
       <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 class="font-display text-2xl font-bold">Projects &amp; Tasks</h2>
-          <p class="text-dark-on-surface-variant">Track completed, incomplete, and blocked tasks across your projects.</p>
+          <h2 class="font-display text-2xl font-bold">Personal Life Dashboard &amp; Projects</h2>
+          <p class="text-dark-on-surface-variant">Calendar, Email, Personal Finance (Ledger + CSV + Budgets), Plane Work Categorizer, and Tasks.</p>
         </div>
         <div class="flex gap-2">
           <button id="openNewProjectBtn" type="button" class="px-4 py-2 rounded bg-dark-surface-container-high border border-dark-outline-variant font-headline text-label-lg">+ New Project</button>
           <button id="openNewTaskBtn" type="button" class="px-4 py-2 rounded bg-dark-primary-container text-dark-on-primary-container font-headline text-label-lg">+ New Task</button>
+        </div>
+      </div>
+
+      <!-- 4-Panel Personal Life Overview (Calendar, Email, Finance, Budgets) -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <!-- Panel A: Finance Ledger, CSV Import & Charts -->
+        <div id="lifeFinancePanel" class="holo-panel p-5 flex flex-col gap-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="font-display text-lg font-bold text-dark-primary">Personal Finance &amp; Budgets</h3>
+            <button type="button" id="financeImportCsvBtn" class="px-3 py-1 rounded bg-dark-surface-container-high border border-dark-outline-variant font-mono text-[11px] hover:border-dark-primary">Import CSV</button>
+          </div>
+          <div id="financeSummaryCards" class="grid grid-cols-3 gap-2 font-mono text-xs">
+            <div class="p-2.5 rounded bg-dark-surface-container-lowest border border-dark-outline-variant"><div class="text-[10px] text-dark-on-surface-variant">INCOME</div><strong id="finIncomeVal" class="text-success text-sm">₹0</strong></div>
+            <div class="p-2.5 rounded bg-dark-surface-container-lowest border border-dark-outline-variant"><div class="text-[10px] text-dark-on-surface-variant">EXPENSE</div><strong id="finExpenseVal" class="text-dark-tertiary text-sm">₹0</strong></div>
+            <div class="p-2.5 rounded bg-dark-surface-container-lowest border border-dark-outline-variant"><div class="text-[10px] text-dark-on-surface-variant">NET BALANCE</div><strong id="finNetVal" class="text-dark-primary text-sm">₹0</strong></div>
+          </div>
+          <form id="financeTxForm" class="flex flex-wrap gap-2">
+            <select id="finTxKind" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-2 py-1.5 text-xs text-dark-on-surface">
+              <option value="expense">Expense</option>
+              <option value="income">Income</option>
+            </select>
+            <input id="finTxAmount" type="number" step="0.01" min="0.01" placeholder="Amount" class="w-24 rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-2.5 py-1.5 text-xs text-dark-on-surface" required>
+            <input id="finTxDesc" type="text" placeholder="Description (auto-categorized)..." class="flex-1 min-w-[140px] rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-2.5 py-1.5 text-xs text-dark-on-surface" required>
+            <button type="submit" class="px-3 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container text-xs font-bold">+ Log</button>
+          </form>
+          <div id="financeCategoryBars" class="flex flex-col gap-1.5 text-xs"></div>
+          <div id="financeTxList" class="flex flex-col gap-1.5 text-xs max-h-36 overflow-y-auto"></div>
+        </div>
+
+        <!-- Panel B: Calendar, Email & Automation Shortcuts -->
+        <div class="holo-panel p-5 flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-display text-lg font-bold text-dark-primary">Calendar, Email &amp; Automation</h3>
+            <button type="button" id="lifeRefreshBtn" class="px-2.5 py-1 rounded bg-dark-surface-container-high border border-dark-outline-variant font-mono text-[11px]">↻ Sync</button>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+            <div class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant p-3 flex flex-col gap-2">
+              <div class="font-mono text-[11px] uppercase text-dark-primary">Upcoming Calendar / Reminders</div>
+              <div id="lifeCalendarList" class="flex flex-col gap-1.5 max-h-36 overflow-y-auto text-dark-on-surface-variant">Loading schedule...</div>
+            </div>
+            <div class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant p-3 flex flex-col gap-2">
+              <div class="font-mono text-[11px] uppercase text-dark-primary">Inbox Summaries</div>
+              <div id="lifeEmailList" class="flex flex-col gap-1.5 max-h-36 overflow-y-auto text-dark-on-surface-variant">Connect Gmail in Settings for inbox summaries.</div>
+            </div>
+          </div>
+          <form id="financeBudgetForm" class="flex flex-wrap items-center gap-2 pt-1 border-t border-dark-outline-variant">
+            <span class="font-mono text-[11px] text-dark-on-surface-variant">Budget Limit:</span>
+            <select id="finBudgetCat" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-2 py-1 text-xs text-dark-on-surface">
+              <option value="Food & Dining">Food &amp; Dining</option>
+              <option value="Tech & Cloud">Tech &amp; Cloud</option>
+              <option value="Transport">Transport</option>
+              <option value="Bills & Utilities">Bills &amp; Utilities</option>
+              <option value="Shopping">Shopping</option>
+              <option value="General">General</option>
+            </select>
+            <input id="finBudgetLimit" type="number" min="1" step="1" placeholder="Monthly limit" class="w-28 rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-2.5 py-1 text-xs text-dark-on-surface">
+            <button type="submit" class="px-3 py-1 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs font-bold hover:border-dark-primary">Set Budget</button>
+          </form>
         </div>
       </div>
 
@@ -1085,6 +1304,6 @@ globalThis.tailwind.config = {
   <button id="selectionReadPopup" class="selection-read-popup hidden" type="button">Read Aloud</button>
   <div id="toastContainer" class="toast-container"></div>
   <script src="/static/vendor/marked.min.js"></script>
-  <script src="/static/app.js?v=pro32"></script>
+  <script src="/static/app.js?v=pro33"></script>
 </body>
 </html>
