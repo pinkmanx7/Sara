@@ -893,16 +893,34 @@ async function sendChatMessage(text, fromVoice = false) {
 
   let fullReply = "";
   let metaInfo = {};
+  let spokenCursor = 0;
+  const ttsQueue = [];
+  let ttsPlaying = false;
+
+  const pumpTtsQueue = async () => {
+    if (ttsPlaying || !ttsQueue.length) return;
+    ttsPlaying = true;
+    while (ttsQueue.length && state.autoSpeak) {
+      const chunk = ttsQueue.shift();
+      await new Promise((resolve) => {
+        speakCharacterVoice(chunk, resolve);
+      });
+    }
+    ttsPlaying = false;
+  };
 
   try {
+    const reqBody = {
+      message: trimmed,
+      conversation_id: state.activeConversationId,
+      project_id: state.activeProjectId,
+    };
+    if (state.modelOverride) reqBody.model = state.modelOverride;
+
     const res = await fetch("/api/chat/stream", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        message: trimmed,
-        conversation_id: state.activeConversationId,
-        project_id: state.activeProjectId,
-      }),
+      body: JSON.stringify(reqBody),
     });
     if (!res.ok || !res.body) throw new Error("Chat request failed");
 
@@ -931,6 +949,15 @@ async function sendChatMessage(text, fromVoice = false) {
           fullReply += ev.text;
           textEl.textContent = fullReply;
           container.scrollTop = container.scrollHeight;
+          if (state.autoSpeak) {
+            const pending = fullReply.slice(spokenCursor);
+            const m = pending.match(/^([\s\S]+?[.!?])(?:\s|$)/);
+            if (m && m[1].trim().length >= 8) {
+              spokenCursor += m[1].length;
+              ttsQueue.push(m[1].trim());
+              pumpTtsQueue();
+            }
+          }
         } else if (ev.type === "done") {
           fullReply = ev.reply || fullReply;
           textEl.textContent = fullReply;
@@ -943,31 +970,47 @@ async function sendChatMessage(text, fromVoice = false) {
     if (metaInfo.model_used) meta.innerHTML += `<span><code>${escapeHtml(metaInfo.model_used)}</code></span>`;
     (metaInfo.tool_events || []).forEach((t) => {
       meta.innerHTML += `<span class="tool-pill">${escapeHtml(t.tool_name)}</span>`;
+      const undoInfo = t?.output?.undo;
+      if (undoInfo && undoInfo.kind && undoInfo.target) {
+        const undoBtn = document.createElement("button");
+        undoBtn.type = "button";
+        undoBtn.className = "mini-btn";
+        undoBtn.textContent = "Undo";
+        undoBtn.onclick = async () => {
+          await api("/api/pro/undo", { method: "POST", body: JSON.stringify(undoInfo) });
+          undoBtn.disabled = true;
+          undoBtn.textContent = "Undone";
+          toast("Action undone", "info");
+          await Promise.all([refreshHealth(), refreshHudCards(), loadProjectsAndTasks()]);
+        };
+        meta.appendChild(undoBtn);
+      }
     });
     const replayBtn = document.createElement("button");
     replayBtn.type = "button";
     replayBtn.className = "mini-btn";
-    replayBtn.textContent = "🔊 Speak";
+    replayBtn.textContent = "Speak";
     replayBtn.onclick = () => speakCharacterVoice(fullReply);
     meta.appendChild(replayBtn);
     const copyBtn = document.createElement("button");
     copyBtn.type = "button";
     copyBtn.className = "mini-btn";
-    copyBtn.textContent = "📋 Copy";
+    copyBtn.textContent = "Copy";
     copyBtn.onclick = () => {
       navigator.clipboard?.writeText(fullReply || "").then(() => toast("Copied reply", "success")).catch(() => {});
     };
     meta.appendChild(copyBtn);
     liveBubble.appendChild(meta);
 
-    await Promise.all([loadConversations(), loadApprovals(), refreshHealth()]);
+    await Promise.all([loadConversations(), loadApprovals(), refreshHealth(), refreshHudCards()]);
 
     if (state.autoSpeak) {
-      await speakCharacterVoice(fullReply, () => {
-        if (state.handsFreeLoop && !state.isListening) toggleVoiceMic();
-      });
+      const tail = fullReply.slice(spokenCursor).trim();
+      if (tail) ttsQueue.push(tail);
+      await pumpTtsQueue();
+      if (state.handsFreeLoop && !state.isListening) toggleVoiceMic();
     } else {
-      setVoiceHudState("idle", "SARA AGENT Voice Ready", "Select any message text to read aloud, or click Speak.");
+      setVoiceHudState("idle", "Voice Standby", "Select text to read aloud, or click Speak.");
       if (state.handsFreeLoop && !state.isListening) toggleVoiceMic();
     }
   } catch (err) {
@@ -1105,7 +1148,7 @@ async function loadSettings() {
   state.autoSpeak = (s.voice_auto_speak ?? "false") === "true";
   $("#settingAutoSpeak").checked = state.autoSpeak;
   $("#autoSpeakBtn").classList.toggle("active", state.autoSpeak);
-  $("#autoSpeakBtn").textContent = state.autoSpeak ? "🔊 Auto-Read ON" : "🔇 Manual Read";
+  $("#autoSpeakBtn").textContent = state.autoSpeak ? "Auto-Read ON" : "Manual Read";
 
   state.voiceLanguage = s.voice_language || "auto";
   if ($("#voiceLanguageSelect")) $("#voiceLanguageSelect").value = state.voiceLanguage;
@@ -1388,8 +1431,39 @@ function bindEvents() {
   $("#autoSpeakBtn").addEventListener("click", () => {
     state.autoSpeak = !state.autoSpeak;
     $("#autoSpeakBtn").classList.toggle("active", state.autoSpeak);
-    $("#autoSpeakBtn").textContent = state.autoSpeak ? "🔊 Auto-Read ON" : "🔇 Manual Read";
+    $("#autoSpeakBtn").textContent = state.autoSpeak ? "Auto-Read ON" : "Manual Read";
     $("#settingAutoSpeak").checked = state.autoSpeak;
+  });
+
+  $$(".hud-tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      $$(".hud-tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+      $$(".hud-deck-pane").forEach((p) => p.classList.toggle("active", p.id === `hud-pane-${btn.dataset.hudTab}`));
+    });
+  });
+
+  $("#chatInput")?.addEventListener("focus", () => $("#voiceCoreCard")?.classList.add("voice-compact"));
+  $("#chatInput")?.addEventListener("blur", () => $("#voiceCoreCard")?.classList.remove("voice-compact"));
+
+  $("#attachClipboardBtn")?.addEventListener("click", async () => {
+    try {
+      const r = await api("/api/pro/clipboard");
+      const txt = (r.text || "").trim();
+      if (!txt) return toast("Clipboard is empty", "info");
+      const cur = $("#chatInput").value.trim();
+      $("#chatInput").value = cur ? `${cur}\n\n${txt}` : `Analyze this clipboard context:\n${txt}`;
+      $("#chatInput").focus();
+      toast("Clipboard attached to Chatspace", "success");
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+
+  $("#modelModeToggleBtn")?.addEventListener("click", () => {
+    state.modelOverride = state.modelOverride ? "" : "deepseek-v4.1-flash:cloud";
+    const btn = $("#modelModeToggleBtn");
+    if (btn) btn.textContent = state.modelOverride ? "CLOUD" : "LOCAL";
+    toast(state.modelOverride ? "Switched to DeepSeek Cloud reasoning" : "Switched to Local Qwen2.5", "info");
   });
 
   $("#sessionSearchInput")?.addEventListener("input", renderSessionsList);
@@ -1601,21 +1675,53 @@ function bindEvents() {
   });
   $$(".chip-btn").forEach((c) => c.addEventListener("click", () => sendChatMessage(c.dataset.prompt)));
 
+  const openCmdPalette = () => {
+    $("#cmdPaletteOverlay")?.classList.remove("hidden");
+    $("#brainDumpInput")?.focus();
+  };
+  const closeCmdPalette = () => $("#cmdPaletteOverlay")?.classList.add("hidden");
+
+  $("#openCmdPaletteBtn")?.addEventListener("click", openCmdPalette);
+  $("#closeCmdPaletteBtn")?.addEventListener("click", closeCmdPalette);
+  $("#cmdPaletteOverlay")?.addEventListener("click", (e) => {
+    if (e.target === $("#cmdPaletteOverlay")) closeCmdPalette();
+  });
+
+  $$(".cmd-jump-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      closeCmdPalette();
+      if (btn.dataset.jumpView) switchView(btn.dataset.jumpView);
+      else if (btn.dataset.jumpAction === "harness") {
+        switchView("studio");
+        runStudioHarness();
+      } else if (btn.dataset.jumpAction === "clipboard") {
+        $("#attachClipboardBtn")?.click();
+      }
+    });
+  });
+
   $("#brainDumpForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const text = $("#brainDumpInput").value.trim();
     if (!text) return;
     const res = await api("/api/brain-dump", { method: "POST", body: JSON.stringify({ text, project_id: state.activeProjectId }) });
     $("#brainDumpInput").value = "";
+    closeCmdPalette();
     const remCount = (res.reminders_created || []).length;
     toast(`Captured ${res.tasks_created.length} task(s)${remCount ? ` & ${remCount} reminder(s)` : ""}`);
     if (state.activeView === "projects") loadProjectsAndTasks();
     if (state.activeView === "system") loadGoogleAndReminders();
     refreshHealth();
+    refreshHudCards();
   });
 
   document.addEventListener("keydown", (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); $("#brainDumpInput").focus(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      if ($("#cmdPaletteOverlay")?.classList.contains("hidden")) openCmdPalette();
+      else closeCmdPalette();
+    }
+    if (e.key === "Escape") closeCmdPalette();
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "m") { e.preventDefault(); toggleVoiceMic(); }
   });
 

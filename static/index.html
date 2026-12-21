@@ -152,125 +152,95 @@ globalThis.tailwind.config = {
 <body class="bg-dark-surface text-dark-on-surface font-body antialiased">
   <div class="min-h-screen w-full max-w-none flex flex-col px-4 sm:px-6 py-3 gap-4">
 
-    <!-- Top Tactical Command Header -->
-    <header class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-dark-outline-variant">
-      <button id="brandHomeBtn" type="button" title="Return to Command HUD" class="flex items-center gap-3 text-left cursor-pointer hover:opacity-90">
-        <div id="reactorRing" class="flex items-center justify-center w-10 h-10 rounded-md bg-dark-primary-container text-dark-on-primary-container border border-dark-primary" aria-hidden="true">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-            <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.75" stroke-dasharray="18 6"></circle>
-            <circle cx="12" cy="12" r="5" stroke="currentColor" stroke-width="2"></circle>
-            <circle cx="12" cy="12" r="2" fill="currentColor"></circle>
-            <path d="M12 1V4M12 20V23M1 12H4M20 12H23" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"></path>
+    <!-- Top Minimal Pro Header -->
+    <header class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-dark-outline-variant/60">
+      <button id="brandHomeBtn" type="button" title="Return to Command HUD" class="flex items-center gap-2.5 text-left cursor-pointer hover:opacity-90">
+        <div id="reactorRing" class="flex items-center justify-center w-8 h-8 rounded bg-dark-primary-container/90 text-dark-on-primary-container border border-dark-primary/70" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.5" stroke-dasharray="18 6"></circle>
+            <circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.75"></circle>
+            <circle cx="12" cy="12" r="1.5" fill="currentColor"></circle>
           </svg>
         </div>
-        <div class="flex flex-col">
-          <div class="flex items-center gap-2">
-            <span class="font-display text-title-lg text-dark-on-surface tracking-wider">SARA // MK-V PRO</span>
-            <span class="font-mono text-mono-md text-dark-primary tabular-nums">ONLINE</span>
-          </div>
-          <span class="font-label text-label-sm text-dark-on-surface-variant">Advanced AI &amp; Autonomous HUD</span>
+        <div class="flex items-baseline gap-2">
+          <span class="font-display text-base font-bold text-dark-on-surface tracking-widest">SARA</span>
+          <span class="font-mono text-[11px] text-dark-primary">MK-V</span>
         </div>
       </button>
 
-      <!-- Pro HUD Telemetry Readouts -->
-      <div class="hidden xl:flex items-center gap-3 px-4 py-1.5 rounded bg-dark-surface-container-low border border-dark-outline-variant">
-        <div class="flex items-center gap-1.5">
-          <span class="font-label text-label-sm text-dark-on-surface-variant">MODEL</span>
-          <span id="hdrModelBadge" class="font-mono text-mono-sm text-dark-primary tabular-nums">QWEN2.5-7B</span>
-        </div>
-        <span class="text-dark-outline-variant" aria-hidden="true">|</span>
-        <div class="flex items-center gap-1.5">
-          <span class="font-label text-label-sm text-dark-on-surface-variant">SHIELD</span>
-          <span id="hdrShieldBadge" class="font-mono text-mono-sm text-dark-tertiary tabular-nums">L1/L2/L3 ACTIVE</span>
-        </div>
-        <span class="text-dark-outline-variant" aria-hidden="true">|</span>
-        <div class="flex items-center gap-1.5">
-          <span id="istClockTime" class="font-mono text-mono-md text-dark-on-surface tabular-nums">--:--:-- -- IST</span>
-        </div>
-        <span class="text-dark-outline-variant" aria-hidden="true">|</span>
-        <div class="flex items-center gap-1.5">
-          <span id="istClockDate" class="font-mono text-mono-md text-dark-on-surface-variant tabular-nums">---, -- --- ----</span>
-        </div>
-      </div>
+      <!-- Minimal Navigation Tabs -->
+      <nav class="flex flex-wrap items-center gap-1" aria-label="Primary">
+        <button class="nav-btn active px-3 py-1.5 rounded text-xs font-headline tracking-wide border border-transparent hover:border-dark-outline-variant" data-view="chat" type="button">HUD</button>
+        <button class="nav-btn px-3 py-1.5 rounded text-xs font-headline tracking-wide border border-transparent hover:border-dark-outline-variant" data-view="studio" type="button">Studio</button>
+        <button class="nav-btn px-3 py-1.5 rounded text-xs font-headline tracking-wide border border-transparent hover:border-dark-outline-variant" data-view="memory" type="button">Memory</button>
+        <button class="nav-btn px-3 py-1.5 rounded text-xs font-headline tracking-wide border border-transparent hover:border-dark-outline-variant" data-view="projects" type="button">Tasks</button>
+        <button class="nav-btn px-3 py-1.5 rounded text-xs font-headline tracking-wide border border-transparent hover:border-dark-outline-variant" data-view="sessions" type="button">Sessions</button>
+        <button class="nav-btn px-3 py-1.5 rounded text-xs font-headline tracking-wide border border-transparent hover:border-dark-outline-variant" data-view="system" type="button">Settings</button>
+      </nav>
 
+      <!-- Right Compact Telemetry & Utility Controls -->
       <div class="flex flex-wrap items-center gap-2">
-        <button class="nav-btn active px-3 py-1.5 rounded bg-dark-surface-container-low border border-dark-outline-variant font-headline text-label-sm" data-view="chat" type="button">Command HUD</button>
-        <button class="nav-btn px-3 py-1.5 rounded bg-dark-surface-container-low border border-dark-outline-variant font-headline text-label-sm" data-view="studio" type="button">Pro Studio</button>
-        <button class="nav-btn px-3 py-1.5 rounded bg-dark-surface-container-low border border-dark-outline-variant font-headline text-label-sm" data-view="memory" type="button">Memory &amp; Brief</button>
-        <button class="nav-btn px-3 py-1.5 rounded bg-dark-surface-container-low border border-dark-outline-variant font-headline text-label-sm" data-view="projects" type="button">Projects &amp; Tasks</button>
-        <button class="nav-btn px-3 py-1.5 rounded bg-dark-surface-container-low border border-dark-outline-variant font-headline text-label-sm" data-view="sessions" type="button">Sessions</button>
-        <button class="nav-btn px-3 py-1.5 rounded bg-dark-surface-container-low border border-dark-outline-variant font-headline text-label-sm" data-view="system" type="button">Settings</button>
+        <span id="hdrModelBadge" class="hidden xl:inline font-mono text-[11px] text-dark-on-surface-variant px-2 py-1 rounded bg-dark-surface-container-low border border-dark-outline-variant/60">QWEN2.5:7B</span>
+        <span id="istClockTime" class="hidden 2xl:inline font-mono text-[11px] text-dark-on-surface-variant tabular-nums">--:--:-- IST</span>
+        <span id="istClockDate" class="hidden"></span>
+        <span id="hdrShieldBadge" class="hidden">L1/L2/L3 ACTIVE</span>
 
-        <span id="header-voice-badge" role="status" class="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-dark-surface-container text-dark-primary border border-dark-outline-variant font-label text-label-sm">
-          <span class="w-2 h-2 rounded-full bg-dark-primary"></span>
-          <span id="header-voice-label">Voice Standby</span>
+        <button id="openCmdPaletteBtn" type="button" title="Command Palette (Ctrl+K)" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-dark-surface-container-low border border-dark-outline-variant/80 text-xs text-dark-on-surface-variant hover:border-dark-primary hover:text-dark-on-surface">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+          <span class="font-mono text-[11px]">Ctrl+K</span>
+        </button>
+
+        <span id="header-voice-badge" role="status" class="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-full bg-dark-surface-container-low text-dark-primary border border-dark-outline-variant/70 font-mono text-[11px]">
+          <span class="w-1.5 h-1.5 rounded-full bg-dark-primary"></span>
+          <span id="header-voice-label">Standby</span>
         </span>
 
-        <button id="toggle-phone-screen-btn" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded bg-dark-surface-container-low text-dark-on-surface border border-dark-outline-variant font-headline text-label-sm hover:border-dark-primary">
-          <span id="phoneLinkDot" class="w-2 h-2 rounded-full bg-dark-outline"></span>
-          <span>Phone Screen</span>
+        <button id="pendingBadgeBtn" type="button" class="hidden px-2.5 py-1 rounded-full bg-dark-tertiary text-dark-background font-mono text-[11px] font-bold">Approvals <span id="pendingCount">0</span></button>
+
+        <button id="toggle-phone-screen-btn" type="button" title="Toggle Phone Screen" class="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded bg-dark-surface-container-low text-dark-on-surface border border-dark-outline-variant/70 text-xs hover:border-dark-primary">
+          <span id="phoneLinkDot" class="w-1.5 h-1.5 rounded-full bg-dark-outline"></span>
+          <span>Phone</span>
         </button>
 
-        <button id="fullscreenBtn" type="button" title="Toggle Full Screen App (F11)" aria-label="Toggle Full Screen" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded bg-dark-surface-container-low text-dark-on-surface border border-dark-outline-variant font-headline text-label-sm hover:border-dark-primary">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
-          <span id="fullscreenLabel">Fullscreen</span>
+        <button id="fullscreenBtn" type="button" title="Toggle Full Screen (F11)" aria-label="Toggle Full Screen" class="inline-flex items-center justify-center w-8 h-8 rounded bg-dark-surface-container-low text-dark-on-surface border border-dark-outline-variant/70 hover:border-dark-primary">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+          <span id="fullscreenLabel" class="sr-only">Fullscreen</span>
         </button>
 
-        <button id="toggle-chat-btn" type="button" aria-expanded="true" aria-controls="chatspace-rail" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-dark-surface-container-high text-dark-on-surface border border-dark-outline-variant font-headline text-label-sm hover:bg-dark-surface-container-highest">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg>
-          <span id="toggle-chat-label">Hide Chatspace</span>
+        <button id="toggle-chat-btn" type="button" aria-expanded="true" aria-controls="chatspace-rail" title="Toggle Chatspace" class="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded bg-dark-surface-container-low text-dark-on-surface border border-dark-outline-variant/70 text-xs hover:border-dark-primary">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg>
+          <span id="toggle-chat-label">Chat</span>
         </button>
       </div>
     </header>
-
-    <!-- Quick Capture (Ctrl+K) + Voice Controls Strip -->
-    <div class="flex flex-wrap items-center gap-3">
-      <form id="brainDumpForm" class="flex-1 min-w-[260px] flex items-center gap-2 px-3 py-1.5 rounded bg-dark-surface-container-lowest border border-dark-outline-variant focus-within:border-dark-primary">
-        <span class="px-2 py-0.5 rounded-sm bg-dark-surface-container text-dark-primary border border-dark-outline-variant font-mono text-xs">Ctrl+K</span>
-        <input id="brainDumpInput" type="text" placeholder="Quick Capture: 'Remind me to call Alex tomorrow 5pm' or 'Fix bug urgent'" autocomplete="off" class="flex-1 bg-transparent border-0 text-body-md text-dark-on-surface focus:ring-0 p-0">
-        <button type="submit" class="px-3 py-1 rounded bg-dark-surface-container-high text-dark-on-surface border border-dark-outline-variant font-headline text-label-sm hover:bg-dark-surface-container-highest">Add</button>
-      </form>
-      <button id="voiceLoopBtn" type="button" class="px-3 py-1.5 rounded bg-dark-surface-container-low border border-dark-outline-variant font-headline text-label-sm text-dark-on-surface hover:border-dark-primary">∞ Hands-Free</button>
-      <button id="autoSpeakBtn" type="button" class="px-3 py-1.5 rounded bg-dark-surface-container-low border border-dark-outline-variant font-headline text-label-sm text-dark-on-surface">🔇 Manual Read</button>
-      <button id="stopAudioBtn" type="button" class="hidden px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant font-headline text-label-sm text-dark-tertiary">⏹ Stop Voice</button>
-      <button id="pendingBadgeBtn" type="button" class="hidden px-3 py-1.5 rounded-full bg-dark-tertiary text-dark-background font-label text-label-sm">Approvals: <span id="pendingCount">0</span></button>
-    </div>
 
     <!-- VIEW 1: Stitch 12-Column Voice HUD & Chatspace -->
     <section id="view-chat" class="view active">
       <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
 
-        <!-- Left/Center: Pro Voice-First HUD & Active Context -->
-        <div id="voice-hud-stage" class="lg:col-span-7 flex flex-col gap-5">
+        <!-- Left/Center: Minimal Pro Voice HUD & Focus Deck -->
+        <div id="voice-hud-stage" class="lg:col-span-7 flex flex-col gap-4">
 
-            <!-- Voice Core Card with Lightly Blurred SARA Agent Backdrop & HUD Reticles -->
-          <div class="relative overflow-hidden pro-grid-bg bg-dark-surface-container-low text-dark-on-surface border border-dark-outline-variant rounded-md p-6 sm:p-7 flex flex-col items-center text-center gap-4">
-            <img src="/static/pro-backdrop.jpg" alt="SARA MK-V Pro HUD backdrop" class="absolute inset-0 w-full h-full object-cover object-center scale-105 opacity-25 pointer-events-none select-none">
-            <div class="absolute inset-0 bg-dark-surface-container-low/65 pointer-events-none" aria-hidden="true"></div>
-            <canvas id="holoWaveCanvas" class="absolute inset-0 w-full h-full pointer-events-none opacity-65"></canvas>
+          <!-- Adaptive Minimal Voice Core Card -->
+          <div id="voiceCoreCard" class="relative overflow-hidden minimal-card p-5 sm:p-6 flex flex-col items-center text-center gap-4">
+            <img src="/static/pro-backdrop.jpg" alt="SARA ambient backdrop" class="absolute inset-0 w-full h-full object-cover object-center opacity-10 pointer-events-none select-none">
+            <canvas id="holoWaveCanvas" class="absolute inset-0 w-full h-full pointer-events-none opacity-45"></canvas>
 
-            <!-- HUD Corner Brackets -->
-            <span class="absolute top-3 left-3 w-4 h-4 border-t-2 border-l-2 border-dark-primary pointer-events-none" aria-hidden="true"></span>
-            <span class="absolute top-3 right-3 w-4 h-4 border-t-2 border-r-2 border-dark-primary pointer-events-none" aria-hidden="true"></span>
-            <span class="absolute bottom-3 left-3 w-4 h-4 border-b-2 border-l-2 border-dark-primary pointer-events-none" aria-hidden="true"></span>
-            <span class="absolute bottom-3 right-3 w-4 h-4 border-b-2 border-r-2 border-dark-primary pointer-events-none" aria-hidden="true"></span>
-
-            <div class="relative z-10 w-full flex items-center justify-between gap-2">
-              <span class="font-label text-label-sm text-dark-on-surface-variant uppercase tracking-wider">Alexa-Core · VAD &amp; Wake Word Active</span>
+            <div class="relative z-10 w-full flex items-center justify-between gap-2 text-[11px] font-mono text-dark-on-surface-variant">
+              <span class="uppercase tracking-wider">Acoustic Core · Hey SARA</span>
               <div class="flex items-center gap-2">
-                <span id="hudLangBadge" class="px-2 py-0.5 rounded bg-dark-surface-container border border-dark-outline-variant font-mono text-mono-sm text-dark-primary uppercase">LANG: AUTO</span>
-                <span class="font-mono text-mono-md text-dark-on-surface-variant tabular-nums">48 kHz · 24-BIT</span>
+                <span id="hudLangBadge" class="px-2 py-0.5 rounded bg-dark-surface-container-lowest border border-dark-outline-variant/60 text-dark-primary uppercase">LANG: AUTO</span>
+                <span class="tabular-nums">48 kHz</span>
               </div>
             </div>
 
             <!-- Interactive Multi-Ring Voice Orb -->
-            <button id="voice-core-btn" type="button" aria-pressed="false" aria-label="Toggle SARA voice listening" class="relative z-10 group flex items-center justify-center w-48 h-48 rounded-full bg-dark-surface-container/80 border border-dark-outline-variant transition-colors hover:border-dark-primary">
-              <svg width="176" height="176" viewBox="0 0 176 176" fill="none" aria-hidden="true">
-                <circle cx="88" cy="88" r="82" class="stroke-dark-outline-variant" stroke-width="1" stroke-dasharray="3 5"></circle>
-                <circle cx="88" cy="88" r="70" class="stroke-dark-primary" stroke-width="1.5" stroke-dasharray="28 10 8 10"></circle>
-                <circle cx="88" cy="88" r="56" class="stroke-dark-primary" stroke-width="2"></circle>
-                <circle cx="88" cy="88" r="42" class="fill-dark-primary-container"></circle>
-                <path d="M88 2V10M88 166V174M2 88H10M166 88H174" class="stroke-dark-primary" stroke-width="1.5" stroke-linecap="round"></path>
+            <button id="voice-core-btn" type="button" aria-pressed="false" aria-label="Toggle SARA voice listening" class="relative z-10 group flex items-center justify-center w-36 h-36 rounded-full bg-dark-surface-container-lowest/80 border border-dark-outline-variant/70 transition-all hover:border-dark-primary">
+              <svg viewBox="0 0 176 176" fill="none" class="w-full h-full p-2" aria-hidden="true">
+                <circle cx="88" cy="88" r="80" class="stroke-dark-outline-variant/50" stroke-width="1" stroke-dasharray="3 5"></circle>
+                <circle cx="88" cy="88" r="66" class="stroke-dark-primary/70" stroke-width="1.25" stroke-dasharray="28 10 8 10"></circle>
+                <circle cx="88" cy="88" r="52" class="stroke-dark-primary" stroke-width="1.5"></circle>
+                <circle cx="88" cy="88" r="38" class="fill-dark-primary-container"></circle>
                 <rect x="69" y="76" width="4" height="24" rx="2" class="fill-dark-on-primary-container eq-bar-paused" style="animation-delay: 0ms;"></rect>
                 <rect x="77" y="68" width="4" height="40" rx="2" class="fill-dark-on-primary-container eq-bar-paused" style="animation-delay: 140ms;"></rect>
                 <rect x="85" y="62" width="6" height="52" rx="3" class="fill-dark-on-primary-container eq-bar-paused" style="animation-delay: 280ms;"></rect>
@@ -279,142 +249,138 @@ globalThis.tailwind.config = {
               </svg>
             </button>
 
-            <div class="relative z-10 flex flex-col items-center gap-2 max-w-lg">
-              <h1 id="voice-status-heading" class="font-display text-display-lg-mobile sm:text-display-lg text-dark-on-surface">
+            <div class="relative z-10 flex flex-col items-center gap-1 max-w-md">
+              <h1 id="voice-status-heading" class="font-display text-2xl sm:text-3xl font-bold text-dark-on-surface tracking-tight">
                 Voice Standby
               </h1>
-              <p id="voice-transcript" class="font-body text-body-lg text-dark-on-surface-variant">
-                Click Start Listening (Ctrl+M) to command SARA by voice, or highlight any message to read aloud.
+              <p id="voice-transcript" class="font-body text-sm text-dark-on-surface-variant">
+                Press Ctrl+M or Start Listening to speak with SARA.
               </p>
             </div>
 
-            <!-- Voice Primary Controls -->
-            <div class="relative z-10 flex flex-wrap items-center justify-center gap-3">
-              <button id="voice-action-btn" type="button" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded bg-dark-primary-container text-dark-on-primary-container font-headline text-label-lg hover:bg-light-primary">
-                <span id="voice-action-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">mic</span>
+            <!-- Minimal Primary Controls -->
+            <div class="relative z-10 flex flex-wrap items-center justify-center gap-2">
+              <button id="voice-action-btn" type="button" class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded bg-dark-primary-container text-dark-on-primary-container font-headline text-xs font-bold hover:bg-light-primary">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+                <span id="voice-action-icon" class="hidden">mic</span>
                 <span id="voice-action-label">Start Listening</span>
               </button>
 
-              <button id="hud-open-tasks-btn" type="button" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded bg-dark-surface-container-high text-dark-on-surface border border-dark-outline-variant font-headline text-label-lg hover:bg-dark-surface-container-highest">
-                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">checklist</span>
-                <span>Open Tasks</span>
+              <button id="voiceLoopBtn" type="button" class="px-3 py-2 rounded bg-dark-surface-container-low border border-dark-outline-variant/70 font-headline text-xs text-dark-on-surface hover:border-dark-primary">Hands-Free</button>
+              <button id="autoSpeakBtn" type="button" class="px-3 py-2 rounded bg-dark-surface-container-low border border-dark-outline-variant/70 font-headline text-xs text-dark-on-surface hover:border-dark-primary">Manual Read</button>
+              <button id="stopAudioBtn" type="button" class="hidden px-3 py-2 rounded bg-dark-surface-container-high border border-dark-tertiary/60 font-headline text-xs text-dark-tertiary">Stop</button>
+
+              <button id="winScreenshotBtn" type="button" title="Capture Screen" class="inline-flex items-center gap-1 px-2.5 py-2 rounded bg-dark-surface-container-low border border-dark-outline-variant/70 text-xs text-dark-on-surface-variant hover:border-dark-primary hover:text-dark-on-surface">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                <span>Snap</span>
               </button>
 
-              <button id="winScreenshotBtn" type="button" title="Capture Desktop Screenshot (Phase 6 Windows Automation)" class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded bg-dark-surface-container-high text-dark-on-surface border border-dark-outline-variant font-label text-label-sm hover:border-dark-primary">
-                <span class="material-symbols-outlined text-[17px]" aria-hidden="true">screenshot_monitor</span>
-                <span>Snap PC</span>
-              </button>
-
-              <button id="winMuteBtn" type="button" title="Toggle System Mute (Phase 6 Windows Automation)" class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded bg-dark-surface-container-high text-dark-on-surface border border-dark-outline-variant font-label text-label-sm hover:border-dark-primary">
-                <span class="material-symbols-outlined text-[17px]" aria-hidden="true">volume_off</span>
-                <span>Mute PC</span>
+              <button id="winMuteBtn" type="button" title="Mute PC Audio" class="inline-flex items-center gap-1 px-2.5 py-2 rounded bg-dark-surface-container-low border border-dark-outline-variant/70 text-xs text-dark-on-surface-variant hover:border-dark-primary hover:text-dark-on-surface">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+                <span>Mute</span>
               </button>
             </div>
 
-            <!-- Dual Bilingual Acoustic Spectrum (Concept 1) -->
-            <div class="relative z-10 w-full grid grid-cols-1 sm:grid-cols-2 gap-3 text-left">
-              <div class="rounded bg-dark-surface-container-lowest/90 border border-dark-outline-variant px-3 py-2 flex flex-col gap-1.5">
-                <div class="flex items-center justify-between font-mono text-[11px]">
-                  <span class="text-dark-primary font-bold">EN // ENGLISH VAD</span>
-                  <span id="enDbLabel" class="text-dark-on-surface-variant tabular-nums">54 dB</span>
+            <!-- Slim Dual EN / TA Spectrum Strip -->
+            <div class="relative z-10 w-full grid grid-cols-2 gap-3 pt-2 border-t border-dark-outline-variant/40 text-left">
+              <div class="flex flex-col gap-1">
+                <div class="flex items-center justify-between font-mono text-[10px] text-dark-on-surface-variant">
+                  <span>EN</span>
+                  <span id="enDbLabel" class="tabular-nums">42 dB</span>
                 </div>
-                <div id="enSpectrumBars" class="h-8 flex items-end gap-1"></div>
+                <div id="enSpectrumBars" class="h-4 flex items-end gap-0.5"></div>
               </div>
-              <div class="rounded bg-dark-surface-container-lowest/90 border border-dark-outline-variant px-3 py-2 flex flex-col gap-1.5">
-                <div class="flex items-center justify-between font-mono text-[11px]">
-                  <span class="text-dark-primary font-bold">TA // TAMIL (தமிழ்)</span>
-                  <span id="taDbLabel" class="text-dark-on-surface-variant tabular-nums">36 dB</span>
+              <div class="flex flex-col gap-1">
+                <div class="flex items-center justify-between font-mono text-[10px] text-dark-on-surface-variant">
+                  <span>TA</span>
+                  <span id="taDbLabel" class="tabular-nums">34 dB</span>
                 </div>
-                <div id="taSpectrumBars" class="h-8 flex items-end gap-1"></div>
+                <div id="taSpectrumBars" class="h-4 flex items-end gap-0.5"></div>
               </div>
-            </div>
-
-            <!-- 7-Agent Swarm Matrix Telemetry Strip (Concept 1) -->
-            <div class="relative z-10 w-full pt-3 border-t border-dark-outline-variant flex flex-col gap-2 text-left">
-              <div class="flex items-center justify-between">
-                <span class="font-mono text-[11px] uppercase tracking-wider text-dark-primary">7-Agent Swarm Matrix · Live Trained Orchestrator</span>
-                <div class="flex items-center gap-3 text-[11px] font-mono">
-                  <button id="hudAgentsBtn" type="button" class="text-dark-primary hover:underline">Inspect All ↻</button>
-                  <button id="hudRunBossBtn" type="button" class="text-dark-tertiary hover:underline">Run Boss Queue ▶</button>
-                  <span id="hudPhoneStatus" class="text-dark-on-surface-variant">READY</span>
-                  <span id="hudRemindersCount" class="text-dark-tertiary tabular-nums">0 DUE</span>
-                </div>
-              </div>
-              <div id="hudAgentMatrix" class="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-2"></div>
             </div>
           </div>
 
-          <!-- Active Operational Context Grid (Tasks + Reminders + Live Screen-Vision Co-Pilot) -->
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
-            <!-- Active Tasks Card -->
-            <article class="h-full bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-4 flex flex-col justify-between gap-3">
-              <div class="flex flex-col gap-2.5">
-                <header class="flex items-start justify-between gap-2">
-                  <div class="flex flex-col gap-0.5">
-                    <h2 class="font-headline text-title-md text-dark-on-surface">Active Tasks</h2>
-                    <p class="font-mono text-mono-sm text-dark-on-surface-variant">Live workspace queue</p>
-                  </div>
-                  <span id="hudTasksBadge" class="inline-flex items-center h-6 px-2.5 rounded-full bg-success text-on-success font-label text-label-sm shrink-0">0</span>
-                </header>
-                <div id="hudTasksList" class="flex flex-col gap-2 text-body-md text-dark-on-surface-variant">No open tasks.</div>
+          <!-- Progressive Disclosure Operational Deck -->
+          <div class="minimal-card overflow-hidden">
+            <div class="px-4 border-b border-dark-outline-variant/60 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-4">
+                <button type="button" class="hud-tab-btn active py-2.5 text-xs font-headline tracking-wide" data-hud-tab="focus">Focus Queue</button>
+                <button type="button" class="hud-tab-btn py-2.5 text-xs font-headline tracking-wide" data-hud-tab="swarm">Swarm &amp; Screen</button>
+                <button type="button" class="hud-tab-btn py-2.5 text-xs font-headline tracking-wide" data-hud-tab="logs">Execution Log</button>
               </div>
-              <footer class="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-dark-outline-variant">
-                <select id="globalProjectFilter" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-2 py-1 text-xs text-dark-on-surface max-w-[120px]">
-                  <option value="">All Projects</option>
-                </select>
-                <button id="hud-manage-tasks-btn" type="button" class="font-headline text-label-sm text-dark-primary hover:underline">Manage All</button>
-              </footer>
-            </article>
-
-            <!-- Today's Reminders Card -->
-            <article class="h-full bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-4 flex flex-col justify-between gap-3">
-              <div class="flex flex-col gap-2.5">
-                <header class="flex items-center justify-between gap-2">
-                  <h2 class="font-headline text-title-md text-dark-on-surface">Today&#39;s Reminders</h2>
-                  <span id="hudRemBadge" class="inline-flex items-center justify-center min-w-[24px] h-6 px-2 rounded-full bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm tabular-nums">0</span>
-                </header>
-                <div id="hudRemindersList" class="flex flex-col gap-2 text-body-md text-dark-on-surface-variant">No pending reminders.</div>
+              <div class="flex items-center gap-3 font-mono text-[11px] text-dark-on-surface-variant">
+                <span id="hudPhoneStatus">PHONE READY</span>
+                <span id="hudRemindersCount" class="text-dark-tertiary tabular-nums">0 DUE</span>
               </div>
-              <footer class="pt-2.5 border-t border-dark-outline-variant flex items-center justify-between">
-                <span class="font-label text-[11px] text-dark-on-surface-variant">Always-On Scheduler</span>
-                <button type="button" id="add-reminder-quick" class="font-headline text-label-sm text-dark-primary hover:underline">+ Add</button>
-              </footer>
-            </article>
+            </div>
 
-            <!-- Live Screen-Vision Co-Pilot Card (Concept 1) -->
-            <article class="h-full bg-dark-surface-container-low border border-dark-primary/50 rounded-md p-4 flex flex-col justify-between gap-3">
-              <div class="flex flex-col gap-2.5">
-                <header class="flex items-center justify-between gap-2">
-                  <div class="flex items-center gap-1.5">
-                    <span class="w-2 h-2 rounded-full bg-dark-primary animate-pulse"></span>
-                    <h2 class="font-headline text-title-md text-dark-on-surface">Screen-Vision</h2>
+            <!-- Deck Pane 1: Tasks & Reminders -->
+            <div id="hud-pane-focus" class="hud-deck-pane active p-4">
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="flex flex-col gap-2">
+                  <div class="flex items-center justify-between">
+                    <span class="font-headline text-xs font-bold uppercase tracking-wider text-dark-on-surface-variant">Open Tasks</span>
+                    <div class="flex items-center gap-2">
+                      <select id="globalProjectFilter" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant/70 px-2 py-0.5 text-[11px] text-dark-on-surface max-w-[110px]">
+                        <option value="">All Projects</option>
+                      </select>
+                      <span id="hudTasksBadge" class="inline-flex items-center h-5 px-2 rounded-full bg-success/80 text-on-success font-mono text-[10px]">0</span>
+                    </div>
                   </div>
-                  <span class="font-mono text-[10px] px-2 py-0.5 rounded bg-dark-surface-container border border-dark-outline-variant text-dark-primary">CO-PILOT</span>
-                </header>
-                <div class="relative rounded overflow-hidden bg-dark-surface-container-lowest border border-dark-outline-variant h-24 flex items-center justify-center">
-                  <img id="screenVisionPreviewImg" src="" alt="Live screen capture" class="hidden w-full h-full object-cover">
-                  <div id="screenVisionPlaceholder" class="text-[11px] font-mono text-dark-on-surface-variant px-3 text-center">Click Snap &amp; Scan to inspect desktop + repo telemetry.</div>
+                  <div id="hudTasksList" class="flex flex-col gap-1.5 text-xs text-dark-on-surface-variant">No open tasks.</div>
+                  <div class="flex items-center justify-between pt-1">
+                    <button id="hud-open-tasks-btn" type="button" class="text-[11px] font-headline text-dark-primary hover:underline">View Board</button>
+                    <button id="hud-manage-tasks-btn" type="button" class="text-[11px] font-headline text-dark-on-surface-variant hover:text-dark-on-surface">Manage</button>
+                  </div>
                 </div>
-                <div id="screenVisionFindings" class="flex flex-col gap-1 text-[11px] font-mono text-dark-on-surface-variant"></div>
-              </div>
-              <footer class="pt-2.5 border-t border-dark-outline-variant flex items-center gap-2">
-                <button type="button" id="captureVisionBtn" class="flex-1 px-2.5 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container font-headline text-[11px] hover:bg-light-primary">Snap &amp; Scan</button>
-                <button type="button" id="autofixVisionBtn" class="px-2.5 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant font-headline text-[11px] text-dark-primary hover:border-dark-primary">Diagnose</button>
-              </footer>
-            </article>
-          </div>
 
-          <!-- Live Agent Execution Log -->
-          <article class="bg-dark-surface-container-lowest border border-dark-outline-variant rounded-md p-4 flex flex-col gap-2.5">
-            <header class="flex items-center justify-between gap-2 pb-2 border-b border-dark-outline-variant">
-              <div class="flex items-center gap-2">
-                <span class="material-symbols-outlined text-dark-primary text-[18px]" aria-hidden="true">terminal</span>
-                <h2 class="font-headline text-label-lg text-dark-on-surface uppercase tracking-wider">Agent Execution Log</h2>
+                <div class="flex flex-col gap-2">
+                  <div class="flex items-center justify-between">
+                    <span class="font-headline text-xs font-bold uppercase tracking-wider text-dark-on-surface-variant">Reminders</span>
+                    <span id="hudRemBadge" class="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-dark-primary-container text-dark-on-primary-container font-mono text-[10px]">0</span>
+                  </div>
+                  <div id="hudRemindersList" class="flex flex-col gap-1.5 text-xs text-dark-on-surface-variant">No pending reminders.</div>
+                  <div class="flex items-center justify-between pt-1">
+                    <span class="text-[11px] font-mono text-dark-on-surface-variant">Background Daemon</span>
+                    <button type="button" id="add-reminder-quick" class="text-[11px] font-headline text-dark-primary hover:underline">+ Add</button>
+                  </div>
+                </div>
               </div>
-              <span class="font-mono text-mono-md text-dark-on-surface-variant tabular-nums">STREAM // LIVE</span>
-            </header>
-            <div id="hudExecLog" class="flex flex-col gap-1.5 font-mono text-mono-md tabular-nums text-dark-on-surface-variant"></div>
-          </article>
+            </div>
+
+            <!-- Deck Pane 2: 7-Agent Swarm Matrix + Live Screen-Vision -->
+            <div id="hud-pane-swarm" class="hud-deck-pane p-4">
+              <div class="flex flex-col gap-3">
+                <div class="flex items-center justify-between font-mono text-[11px]">
+                  <span class="text-dark-primary uppercase">7-Agent Swarm Matrix</span>
+                  <div class="flex items-center gap-3">
+                    <button id="hudAgentsBtn" type="button" class="text-dark-primary hover:underline">Refresh</button>
+                    <button id="hudRunBossBtn" type="button" class="text-dark-tertiary hover:underline">Run Boss Queue</button>
+                  </div>
+                </div>
+                <div id="hudAgentMatrix" class="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-2"></div>
+
+                <div class="pt-3 border-t border-dark-outline-variant/50 flex flex-wrap items-center justify-between gap-3">
+                  <div class="flex items-center gap-3 flex-1 min-w-[200px]">
+                    <div class="w-24 h-14 rounded overflow-hidden bg-dark-surface-container-lowest border border-dark-outline-variant/60 flex items-center justify-center shrink-0">
+                      <img id="screenVisionPreviewImg" src="" alt="Live screen capture" class="hidden w-full h-full object-cover">
+                      <span id="screenVisionPlaceholder" class="text-[10px] font-mono text-dark-on-surface-variant">NO FRAME</span>
+                    </div>
+                    <div id="screenVisionFindings" class="flex flex-col gap-1 text-[11px] font-mono text-dark-on-surface-variant flex-1">Screen-Vision ready.</div>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <button type="button" id="captureVisionBtn" class="px-3 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container font-headline text-xs hover:bg-light-primary">Snap &amp; Scan</button>
+                    <button type="button" id="autofixVisionBtn" class="px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs text-dark-primary hover:border-dark-primary">Diagnose</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Deck Pane 3: Live Agent Execution Log -->
+            <div id="hud-pane-logs" class="hud-deck-pane p-4">
+              <div id="hudExecLog" class="flex flex-col gap-1.5 font-mono text-xs tabular-nums text-dark-on-surface-variant max-h-44 overflow-y-auto"></div>
+            </div>
+          </div>
         </div>
 
         <!-- Right Side Dock: Phone Screen Window + Chatspace Rail -->
@@ -506,19 +472,25 @@ globalThis.tailwind.config = {
 
             <form id="chatForm" class="flex items-center gap-2">
               <div class="flex-1 relative flex items-center">
-                <button id="chatCmdMenuBtn" type="button" title="Toggle Local Alexa Automation Menu" aria-label="Local Alexa Command Menu" aria-expanded="false" class="absolute left-2 inline-flex items-center justify-center w-7 h-7 rounded text-dark-primary hover:bg-dark-surface-container-high z-10">
-                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+                <button id="chatCmdMenuBtn" type="button" title="Automation Menu" aria-label="Local Automation Menu" aria-expanded="false" class="absolute left-2 inline-flex items-center justify-center w-7 h-7 rounded text-dark-primary hover:bg-dark-surface-container-high z-10">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
                 </button>
-                <input id="chatInput" type="text" placeholder="Ask SARA or click >_ for local apps & files..." class="w-full rounded bg-dark-surface-container-lowest border border-dark-outline-variant pl-11 pr-4 py-2.5 text-body-md text-dark-on-surface placeholder:text-dark-on-surface-variant focus:border-dark-primary focus:ring-1 focus:ring-dark-primary">
+                <input id="chatInput" type="text" placeholder="Ask SARA or press Ctrl+K..." class="w-full rounded bg-dark-surface-container-lowest border border-dark-outline-variant/80 pl-10 pr-24 py-2.5 text-body-md text-dark-on-surface placeholder:text-dark-on-surface-variant focus:border-dark-primary focus:ring-1 focus:ring-dark-primary">
+                <div class="absolute right-2 flex items-center gap-1">
+                  <button id="attachClipboardBtn" type="button" title="Attach Windows Clipboard" class="inline-flex items-center justify-center w-7 h-7 rounded text-dark-on-surface-variant hover:text-dark-primary hover:bg-dark-surface-container-high">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>
+                  </button>
+                  <button id="modelModeToggleBtn" type="button" title="Switch Local vs Cloud Model" class="px-1.5 py-0.5 rounded bg-dark-surface-container border border-dark-outline-variant/70 font-mono text-[10px] text-dark-primary hover:border-dark-primary">LOCAL</button>
+                </div>
               </div>
 
-              <button id="bar-mic-btn" type="button" title="Voice Input" aria-label="Voice input" aria-pressed="false" class="inline-flex items-center justify-center w-10 h-10 rounded bg-dark-surface-container-high text-dark-primary border border-dark-outline-variant hover:bg-dark-surface-container-highest shrink-0">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+              <button id="bar-mic-btn" type="button" title="Voice Input" aria-label="Voice input" aria-pressed="false" class="inline-flex items-center justify-center w-10 h-10 rounded bg-dark-surface-container-high text-dark-primary border border-dark-outline-variant/70 hover:bg-dark-surface-container-highest shrink-0">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
               </button>
 
-              <button id="sendChatBtn" type="submit" title="Send Message" class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded bg-dark-primary-container text-dark-on-primary-container font-headline text-label-lg hover:bg-light-primary shrink-0">
+              <button id="sendChatBtn" type="submit" title="Send Message" class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded bg-dark-primary-container text-dark-on-primary-container font-headline text-xs font-bold hover:bg-light-primary shrink-0">
                 <span>Send</span>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
               </button>
             </form>
           </div>
@@ -535,10 +507,10 @@ globalThis.tailwind.config = {
           <p class="text-dark-on-surface-variant text-sm">Chain trained specialist agents visually and govern L1 Automatic / L2 Configurable / L3 Explicit Permissions.</p>
         </div>
         <div class="flex flex-wrap gap-2">
-          <button type="button" class="preset-pipe-btn px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs font-bold hover:border-dark-primary" data-preset="code_audit">⚡ Code &amp; Memory Audit</button>
-          <button type="button" class="preset-pipe-btn px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs font-bold hover:border-dark-primary" data-preset="briefing_sync">📱 FX &amp; Phone Briefing</button>
-          <button type="button" id="runHarnessBtn" class="px-3 py-2 rounded bg-dark-surface-container-high border border-dark-primary text-dark-primary font-headline text-label-sm hover:bg-dark-surface-container-highest">🛡 Run Model Harness</button>
-          <button type="button" id="runStudioPipelineBtn" class="px-4 py-2 rounded bg-dark-primary-container text-dark-on-primary-container font-headline text-label-lg hover:bg-light-primary">▶ Run Workflow Pipeline</button>
+          <button type="button" class="preset-pipe-btn px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs font-bold hover:border-dark-primary" data-preset="code_audit">Code &amp; Memory Audit</button>
+          <button type="button" class="preset-pipe-btn px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs font-bold hover:border-dark-primary" data-preset="briefing_sync">FX &amp; Phone Briefing</button>
+          <button type="button" id="runHarnessBtn" class="px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-primary text-dark-primary font-headline text-xs font-bold hover:bg-dark-surface-container-highest">Run Model Harness</button>
+          <button type="button" id="runStudioPipelineBtn" class="px-4 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container font-headline text-xs font-bold hover:bg-light-primary">Run Pipeline</button>
         </div>
       </div>
 
@@ -729,11 +701,11 @@ globalThis.tailwind.config = {
       </div>
 
       <div id="settingsTabs" class="flex flex-wrap gap-2">
-        <button type="button" class="pill-filter active px-3 py-1.5 rounded-full bg-dark-surface-container-low border border-dark-outline-variant text-xs font-bold" data-stab="voice">🎙 Voice &amp; Speech</button>
-        <button type="button" class="pill-filter px-3 py-1.5 rounded-full bg-dark-surface-container-low border border-dark-outline-variant text-xs font-bold" data-stab="model">🧠 AI Model (Ollama)</button>
-        <button type="button" class="pill-filter px-3 py-1.5 rounded-full bg-dark-surface-container-low border border-dark-outline-variant text-xs font-bold" data-stab="google">📧 Google &amp; Reminders</button>
-        <button type="button" class="pill-filter px-3 py-1.5 rounded-full bg-dark-surface-container-low border border-dark-outline-variant text-xs font-bold" data-stab="phone">📱 Phone Sync</button>
-        <button type="button" class="pill-filter px-3 py-1.5 rounded-full bg-dark-surface-container-low border border-dark-outline-variant text-xs font-bold" data-stab="specs">🖥 System &amp; Security</button>
+        <button type="button" class="pill-filter active px-3 py-1.5 rounded-full bg-dark-surface-container-low border border-dark-outline-variant text-xs font-bold" data-stab="voice">Voice &amp; Speech</button>
+        <button type="button" class="pill-filter px-3 py-1.5 rounded-full bg-dark-surface-container-low border border-dark-outline-variant text-xs font-bold" data-stab="model">AI Model</button>
+        <button type="button" class="pill-filter px-3 py-1.5 rounded-full bg-dark-surface-container-low border border-dark-outline-variant text-xs font-bold" data-stab="google">Google &amp; Reminders</button>
+        <button type="button" class="pill-filter px-3 py-1.5 rounded-full bg-dark-surface-container-low border border-dark-outline-variant text-xs font-bold" data-stab="phone">Phone Sync</button>
+        <button type="button" class="pill-filter px-3 py-1.5 rounded-full bg-dark-surface-container-low border border-dark-outline-variant text-xs font-bold" data-stab="specs">System &amp; Security</button>
       </div>
 
       <div class="settings-pane active" id="stab-voice">
@@ -1015,19 +987,41 @@ globalThis.tailwind.config = {
     </div>
   </div>
 
-  <!-- Floating Mini-Dock Pill (Concept 4) -->
-  <div id="floatingMiniDock" class="mini-dock-pill fixed bottom-4 left-4 z-40 flex items-center gap-3 px-4 py-2 rounded-full bg-dark-surface-container/90 border border-dark-primary/50 text-xs">
-    <span class="font-display font-bold tracking-wider text-dark-primary">SARA</span>
-    <span id="dockTelemetryText" class="font-mono text-[11px] text-dark-on-surface tabular-nums">CPU --% · RAM -- GB</span>
-    <span id="dockModelText" class="hidden md:inline px-2 py-0.5 rounded-full bg-dark-surface-container-lowest border border-dark-outline-variant font-mono text-[10px] text-dark-primary">QWEN2.5-7B</span>
-    <button id="dockQuickMicBtn" type="button" title="Quick Voice Command" class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-dark-primary-container text-dark-on-primary-container hover:bg-light-primary">🎙</button>
-    <button id="dockStudioBtn" type="button" title="Open Pro Studio" class="px-2.5 py-1 rounded-full bg-dark-surface-container-high border border-dark-outline-variant font-mono text-[10px] hover:border-dark-primary">STUDIO</button>
-    <button id="dockCollapseBtn" type="button" title="Hide Mini-Dock" class="text-dark-on-surface-variant hover:text-dark-on-surface font-bold">✕</button>
+  <!-- Raycast-style Unified Command Palette Modal (Ctrl+K) -->
+  <div id="cmdPaletteOverlay" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm grid place-items-start pt-20 z-50">
+    <div class="w-[min(560px,92vw)] minimal-card border-dark-primary/60 p-4 flex flex-col gap-3 shadow-2xl">
+      <div class="flex items-center justify-between text-xs font-mono text-dark-on-surface-variant">
+        <span>COMMAND PALETTE &amp; QUICK CAPTURE</span>
+        <button id="closeCmdPaletteBtn" type="button" class="px-2 py-0.5 rounded bg-dark-surface-container-high text-xs">ESC</button>
+      </div>
+      <form id="brainDumpForm" class="flex items-center gap-2 px-3 py-2 rounded bg-dark-surface-container-lowest border border-dark-outline-variant focus-within:border-dark-primary">
+        <input id="brainDumpInput" type="text" placeholder="Capture task/reminder ('Call Alex tomorrow 5pm') or jump..." autocomplete="off" class="flex-1 bg-transparent border-0 text-sm text-dark-on-surface focus:ring-0 p-0">
+        <button type="submit" class="px-3 py-1 rounded bg-dark-primary-container text-dark-on-primary-container font-headline text-xs font-bold">Capture</button>
+      </form>
+      <div class="flex flex-wrap gap-1.5 text-[11px] font-mono">
+        <button type="button" class="cmd-jump-btn px-2.5 py-1 rounded bg-dark-surface-container-high border border-dark-outline-variant hover:border-dark-primary" data-jump-view="studio">Open Pro Studio</button>
+        <button type="button" class="cmd-jump-btn px-2.5 py-1 rounded bg-dark-surface-container-high border border-dark-outline-variant hover:border-dark-primary" data-jump-view="memory">Memory Graph</button>
+        <button type="button" class="cmd-jump-btn px-2.5 py-1 rounded bg-dark-surface-container-high border border-dark-outline-variant hover:border-dark-primary" data-jump-action="harness">Run Harness</button>
+        <button type="button" class="cmd-jump-btn px-2.5 py-1 rounded bg-dark-surface-container-high border border-dark-outline-variant hover:border-dark-primary" data-jump-action="clipboard">Attach Clipboard</button>
+      </div>
+    </div>
   </div>
 
-  <button id="selectionReadPopup" class="selection-read-popup hidden" type="button">🔊 Read Selection</button>
+  <!-- Minimal Floating Mini-Dock Pill -->
+  <div id="floatingMiniDock" class="mini-dock-pill fixed bottom-3 left-3 z-40 flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-dark-surface-container/90 border border-dark-outline-variant/60 text-[11px]">
+    <span class="font-display font-bold tracking-wider text-dark-primary">SARA</span>
+    <span id="dockTelemetryText" class="font-mono text-dark-on-surface-variant tabular-nums">CPU --%</span>
+    <span id="dockModelText" class="hidden"></span>
+    <button id="dockQuickMicBtn" type="button" title="Voice Input" class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-dark-primary-container text-dark-on-primary-container hover:bg-light-primary">
+      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+    </button>
+    <button id="dockStudioBtn" type="button" title="Open Pro Studio" class="px-2 py-0.5 rounded-full bg-dark-surface-container-high border border-dark-outline-variant font-mono text-[10px] hover:border-dark-primary">Studio</button>
+    <button id="dockCollapseBtn" type="button" title="Hide Mini-Dock" class="text-dark-on-surface-variant hover:text-dark-on-surface px-1">×</button>
+  </div>
+
+  <button id="selectionReadPopup" class="selection-read-popup hidden" type="button">Read Aloud</button>
   <div id="toastContainer" class="toast-container"></div>
   <script src="/static/vendor/marked.min.js"></script>
-  <script src="/static/app.js?v=pro30"></script>
+  <script src="/static/app.js?v=pro31"></script>
 </body>
 </html>

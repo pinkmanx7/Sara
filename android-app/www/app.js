@@ -628,12 +628,12 @@ if (typeof window !== "undefined") {
 
     $("#handsFreeBtn")?.addEventListener("click", () => {
       state.handsFree = !state.handsFree;
-      $("#handsFreeBtn").textContent = `∞ Hands-Free: ${state.handsFree ? "ON" : "OFF"}`;
+      $("#handsFreeBtn").textContent = `Hands-Free: ${state.handsFree ? "ON" : "OFF"}`;
       $("#handsFreeBtn").classList.toggle("active", state.handsFree);
     });
     $("#autoSpeakVoiceBtn")?.addEventListener("click", () => {
       state.autoSpeak = !state.autoSpeak;
-      $("#autoSpeakVoiceBtn").textContent = `🔊 Voice Reply: ${state.autoSpeak ? "ON" : "OFF"}`;
+      $("#autoSpeakVoiceBtn").textContent = `Voice Reply: ${state.autoSpeak ? "ON" : "OFF"}`;
       $("#autoSpeakVoiceBtn").classList.toggle("active", state.autoSpeak);
     });
 
@@ -854,10 +854,10 @@ if (typeof window !== "undefined") {
             } else {
               box.innerHTML = items.map((it) => `
                 <div class="item">
-                  <div style="font-size:12px;font-weight:700;">${escapeHtml(it.description)}</div>
+                  <div style="font-size:12px;font-weight:700;">${escapeHtml(it.summary || it.description || it.tool_name)}</div>
                   <div class="row">
-                    <button type="button" class="chip active mob-approve" data-id="${it.id}">✓ Approve L3</button>
-                    <button type="button" class="chip mob-reject" data-id="${it.id}">✕ Reject</button>
+                    <button type="button" class="chip active mob-approve" data-id="${it.id}">Approve L3</button>
+                    <button type="button" class="chip mob-reject" data-id="${it.id}">Reject</button>
                   </div>
                 </div>
               `).join("");
@@ -912,6 +912,19 @@ if (typeof window !== "undefined") {
         syncProTelemetry();
       } catch (err) {
         toast(`Pipeline failed: ${err.message}`);
+      }
+    });
+
+    $("#mobileClearApprovalsBtn")?.addEventListener("click", async () => {
+      if (!state.phoneToken) return toast("Pair token in Node tab first");
+      try {
+        const res = await fetch(`${baseUrl()}/api/approvals/clear`, { method: "POST", headers: headers() });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d = await res.json();
+        toast(`Cleared ${d.cleared || 0} pending approval(s)`);
+        syncProTelemetry();
+      } catch (err) {
+        toast(`Clear failed: ${err.message}`);
       }
     });
 

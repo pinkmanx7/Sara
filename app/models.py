@@ -94,6 +94,7 @@ class SettingsUpdate(BaseModel):
     voice_rate: int | None = Field(default=None, ge=-10, le=10)
     voice_auto_speak: str | None = None
     permission_level2_mode: Literal["auto", "confirm"] | None = None
+    auto_escalate_cloud: Literal["off", "on"] | None = None
 
 
 def _validate_iso_timestamp(value: str | None) -> str | None:

@@ -871,7 +871,7 @@ class ToolExecutor:
                 )
                 tid = cur.lastrowid
             self.db.log_activity("task.created", f"Created task '{title}'", {"task_id": tid})
-            return {"id": tid, "title": title, "status": "todo"}
+            return {"id": tid, "title": title, "status": "todo", "undo": {"kind": "delete_task", "target": str(tid)}}
 
         if tool_name == "update_task_status":
             task_id = int(args["task_id"])
@@ -1028,7 +1028,10 @@ class ToolExecutor:
         if tool_name == "create_reminder":
             title = str(args["title"]).strip()
             remind_at = parse_remind_at(title, explicit_iso=args.get("remind_at"))
-            return create_reminder_record(self.db, title, remind_at)
+            rec = create_reminder_record(self.db, title, remind_at)
+            if isinstance(rec, dict) and rec.get("id"):
+                rec["undo"] = {"kind": "delete_reminder", "target": str(rec["id"])}
+            return rec
 
         if tool_name == "list_reminders":
             with self.db.connect() as conn:
@@ -1269,6 +1272,8 @@ class ToolExecutor:
 
             res = create_local_file(str(args.get("target") or ""), content=str(args.get("content") or ""))
             self.db.log_activity("file.created", f"Created local file: {args.get('target')}")
+            if isinstance(res, dict) and res.get("ok") and res.get("path"):
+                res["undo"] = {"kind": "delete_file", "target": str(res["path"])}
             return res
 
         if tool_name == "delete_local_files":

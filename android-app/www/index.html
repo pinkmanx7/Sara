@@ -265,7 +265,7 @@
         </div>
         <div class="row" style="flex-wrap:nowrap;">
           <input id="phoneChatInput" type="text" placeholder="Message SARA AGENT..." style="flex:1;" />
-          <button id="chatMicBtn" class="btn secondary" type="button" style="width:auto;padding:10px 12px;">🎙</button>
+          <button id="chatMicBtn" class="btn secondary" type="button" style="width:auto;padding:10px 12px;">Mic</button>
           <button id="phoneChatSendBtn" class="btn" type="button" style="width:auto;padding:10px 14px;">Send</button>
         </div>
       </div>
@@ -285,11 +285,11 @@
             <option value="ta-IN">Tamil (தமிழ்)</option>
             <option value="hi-IN">Hindi (HI)</option>
           </select>
-          <button id="mobileSnapPcBtn" class="chip" type="button">📸 Snap PC</button>
+          <button id="mobileSnapPcBtn" class="chip" type="button">Snap PC</button>
         </div>
         <div class="row">
-          <button id="handsFreeBtn" class="chip" type="button">∞ Hands-Free: OFF</button>
-          <button id="autoSpeakVoiceBtn" class="chip active" type="button">🔊 Voice Reply: ON</button>
+          <button id="handsFreeBtn" class="chip" type="button">Hands-Free: OFF</button>
+          <button id="autoSpeakVoiceBtn" class="chip active" type="button">Voice Reply: ON</button>
         </div>
         <div class="row">
           <button type="button" class="chip" data-voice-cmd="Give me today's briefing">Morning Briefing</button>
@@ -337,8 +337,8 @@
         <div class="item-top">
           <div class="card-title">Heavy Tasks &amp; Projects</div>
           <div class="row" style="flex-wrap:nowrap;">
-            <button id="runAllBossBtn" class="chip active" style="flex:0 0 auto;" type="button">⚡ Run Queue</button>
-            <button id="refreshBtn" class="chip" style="flex:0 0 auto;" type="button">↻ Sync</button>
+            <button id="runAllBossBtn" class="chip active" style="flex:0 0 auto;" type="button">Run Queue</button>
+            <button id="refreshBtn" class="chip" style="flex:0 0 auto;" type="button">Sync</button>
           </div>
         </div>
         <div id="bossProfileMini" class="brand-host">Loading Boss Profile...</div>
@@ -348,13 +348,16 @@
       <div class="card">
         <div class="item-top">
           <div class="card-title">7-Agent Swarm &amp; MK-V Pipeline</div>
-          <button id="mobileRunPipelineBtn" class="chip active" style="flex:0 0 auto;" type="button">⚡ Run Pipeline</button>
+          <button id="mobileRunPipelineBtn" class="chip active" style="flex:0 0 auto;" type="button">Run Pipeline</button>
         </div>
         <div id="mobileAgentGrid" class="agent-grid"></div>
       </div>
 
       <div class="card">
-        <div class="card-title" style="color:#f59e0b;">Level 3 Security Firewall Vault</div>
+        <div class="item-top">
+          <div class="card-title" style="color:#f59e0b;">Level 3 Security Firewall Vault</div>
+          <button id="mobileClearApprovalsBtn" class="chip" style="flex:0 0 auto;" type="button">Clear All</button>
+        </div>
         <div id="mobileApprovalsList" style="display:flex;flex-direction:column;gap:8px;">
           <div class="brand-host">No Level 3 approvals pending on PC.</div>
         </div>
@@ -410,9 +413,9 @@
           <input id="proxyAuth" type="password" placeholder="Optional reverse-proxy secret" />
         </div>
         <div class="row">
-          <button id="pastePairBtn" class="btn secondary" type="button" style="flex:1;">📋 Paste Pair</button>
+          <button id="pastePairBtn" class="btn secondary" type="button" style="flex:1;">Paste Pair</button>
           <button id="autoFindBtn" class="btn secondary" type="button" style="flex:1;">Auto-Find</button>
-          <button id="healPhoneBtn" class="btn secondary" type="button" style="flex:1;">🩺 Fix Link</button>
+          <button id="healPhoneBtn" class="btn secondary" type="button" style="flex:1;">Heal Link</button>
           <button id="savePairBtn" class="btn" type="button" style="flex:1;">Connect</button>
         </div>
         <div class="brand-host" id="diagText">Supports PC Wi-Fi/Hotspot OR standalone Termux Python + Ollama on phone.</div>
@@ -423,19 +426,19 @@
         <div id="storageStats" class="reply-box">Loading local cache stats...</div>
         <div id="phoneTelemetry" class="brand-host">Battery &amp; Network: checking...</div>
         <div class="row">
-          <button id="exportBackupBtn" class="btn secondary" type="button" style="flex:1;">⬇ Export Backup JSON</button>
-          <button id="clearCacheBtn" class="btn secondary" type="button" style="flex:1;">Clear Local Cache</button>
+          <button id="exportBackupBtn" class="btn secondary" type="button" style="flex:1;">Export Backup</button>
+          <button id="clearCacheBtn" class="btn secondary" type="button" style="flex:1;">Clear Cache</button>
         </div>
       </div>
     </section>
   </main>
 
   <nav>
-    <button type="button" class="active" data-tab="chat"><span>💬</span><span>Chat</span></button>
-    <button type="button" data-tab="voice"><span>🎙</span><span>Voice</span></button>
-    <button type="button" data-tab="heavy"><span>⚡</span><span>Heavy</span></button>
-    <button type="button" data-tab="guild"><span>⚔</span><span>Guild</span></button>
-    <button type="button" data-tab="pro"><span>⚙</span><span>Pro</span></button>
+    <button type="button" class="active" data-tab="chat"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Chat</span></button>
+    <button type="button" data-tab="voice"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg><span>Voice</span></button>
+    <button type="button" data-tab="heavy"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span>Queue</span></button>
+    <button type="button" data-tab="guild"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/></svg><span>Guild</span></button>
+    <button type="button" data-tab="pro"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.05 1.4 1.18H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Node</span></button>
   </nav>
 
   <script src="./app.js"></script>

@@ -747,3 +747,51 @@ def get_latest_pro_harness() -> dict[str, Any]:
     if rep is None:
         return {"has_report": False}
     return {"has_report": True, "report": rep, "markdown": format_harness_markdown(rep)}
+
+
+@router.get("/pro/clipboard")
+def read_pro_clipboard() -> dict[str, Any]:
+    """Safely read Windows clipboard text for 1-click Chatspace context attach."""
+    from app.services.windows_auto import run_windows_automation
+
+    return run_windows_automation(action="clipboard_get")
+
+
+@router.post("/pro/undo")
+def undo_pro_action(payload: dict[str, str], request: Request) -> dict[str, Any]:
+    """Safely roll back a reversible Level-2 action (created file, task, or reminder)."""
+    from app.config import settings
+
+    kind = str(payload.get("kind") or "").strip()
+    target = str(payload.get("target") or "").strip()
+    if not kind or not target:
+        raise HTTPException(status_code=400, detail="kind and target are required")
+
+    db = request.app.state.db
+    if kind == "delete_task":
+        with db.connect() as conn:
+            cur = conn.execute("DELETE FROM tasks WHERE id = ?", (int(target),))
+            if cur.rowcount == 0:
+                raise HTTPException(status_code=404, detail="Task not found")
+        db.log_activity("pro.undo", f"Undid created task #{target}")
+        return {"ok": True, "undone": kind, "target": target}
+
+    if kind == "delete_reminder":
+        with db.connect() as conn:
+            cur = conn.execute("DELETE FROM reminders WHERE id = ?", (int(target),))
+            if cur.rowcount == 0:
+                raise HTTPException(status_code=404, detail="Reminder not found")
+        db.log_activity("pro.undo", f"Undid created reminder #{target}")
+        return {"ok": True, "undone": kind, "target": target}
+
+    if kind == "delete_file":
+        ws_root = Path(db.get_settings_map().get("workspace_root") or settings.workspace_root).resolve()
+        fp = Path(target)
+        resolved = fp.resolve() if fp.is_absolute() else (ws_root / fp).resolve()
+        if not str(resolved).startswith(str(ws_root)) or not resolved.exists() or not resolved.is_file():
+            raise HTTPException(status_code=400, detail="File outside workspace or already removed")
+        resolved.unlink()
+        db.log_activity("pro.undo", f"Undid created file {resolved.name}")
+        return {"ok": True, "undone": kind, "target": str(resolved)}
+
+    raise HTTPException(status_code=400, detail=f"Unsupported undo kind: {kind}")

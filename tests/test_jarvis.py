@@ -1103,7 +1103,7 @@ class JarvisTestSuite(unittest.TestCase):
         # HTML serves all 4 Pro UI showcase components & updated script cache-bust
         html = self.client.get("/").text
         for token in (
-            "/static/app.js?v=pro30",
+            "/static/app.js?v=pro31",
             'data-view="studio"',
             'data-view="memory"',
             "hudAgentMatrix",
@@ -1111,6 +1111,9 @@ class JarvisTestSuite(unittest.TestCase):
             "studioDagNodes",
             "memoryGraphSvg",
             "floatingMiniDock",
+            "cmdPaletteOverlay",
+            "attachClipboardBtn",
+            "modelModeToggleBtn",
         ):
             self.assertIn(token, html)
 
@@ -1155,6 +1158,19 @@ class JarvisTestSuite(unittest.TestCase):
         latest = self.client.get("/api/pro/harness/latest")
         self.assertEqual(latest.status_code, 200)
         self.assertTrue(latest.json()["has_report"])
+
+        # Undo Ledger & Clipboard API check
+        t_res = self.client.post("/api/chat", json={"message": "add task Verify minimal Pro undo"})
+        self.assertEqual(t_res.status_code, 200)
+        created_task = self.client.post("/api/tasks", json={"title": "Undoable Pro Task", "priority": "low"}).json()
+        undo_res = self.client.post("/api/pro/undo", json={"kind": "delete_task", "target": str(created_task["id"])})
+        self.assertEqual(undo_res.status_code, 200)
+        self.assertTrue(undo_res.json()["ok"])
+
+        with patch("app.services.windows_auto.run_windows_automation", return_value={"ok": True, "action": "clipboard_get", "text": "pytest ok"}):
+            cb = self.client.get("/api/pro/clipboard")
+        self.assertEqual(cb.status_code, 200)
+        self.assertEqual(cb.json()["text"], "pytest ok")
 
         # 2. Verify create_app auto-heals stale non-existent workspace_root and project repo_path
         with tempfile.TemporaryDirectory() as td:

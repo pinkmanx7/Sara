@@ -820,5 +820,35 @@ input:focus, textarea:focus, select:focus { border-color: var(--primary); }
 
 .mini-dock-pill {
   backdrop-filter: blur(12px);
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(182, 196, 255, 0.16);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(182, 196, 255, 0.14);
+}
+
+/* Minimal Pro HUD Refinements */
+.minimal-card {
+  background: rgba(11, 22, 38, 0.88);
+  border: 1px solid rgba(141, 144, 162, 0.22);
+  border-radius: 10px;
+}
+
+.hud-deck-pane { display: none; }
+.hud-deck-pane.active { display: block; }
+
+.hud-tab-btn {
+  color: var(--on-surface-variant);
+  border-bottom: 2px solid transparent;
+  transition: color 120ms ease, border-color 120ms ease;
+}
+.hud-tab-btn.active {
+  color: var(--primary);
+  border-bottom-color: var(--primary-container);
+}
+
+#voiceCoreCard.voice-compact #voice-core-btn {
+  width: 92px;
+  height: 92px;
+  transition: width 180ms ease, height 180ms ease;
+}
+#voiceCoreCard.voice-compact #voice-status-heading {
+  font-size: 24px;
+  line-height: 28px;
 }
