@@ -65,10 +65,11 @@ def match_wake_phrase(transcript: str, custom_words: list[str] | None = None) ->
     return True, trailing
 
 
-def _focus_existing_sara_fullscreen() -> None:
-    """Best-effort maximize/focus any open SARA Edge/Chrome window on Win32."""
+def _focus_existing_sara_fullscreen() -> bool:
+    """Maximize/focus an existing SARA window on Win32; returns True if already open."""
     if sys.platform != "win32":
-        return
+        return False
+    found = False
     try:
         import ctypes
         from ctypes import wintypes
@@ -78,6 +79,7 @@ def _focus_existing_sara_fullscreen() -> None:
         WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
         def _cb(hwnd: int, _lparam: int) -> bool:
+            nonlocal found
             if not user32.IsWindowVisible(hwnd):
                 return True
             length = user32.GetWindowTextLengthW(hwnd)
@@ -86,21 +88,30 @@ def _focus_existing_sara_fullscreen() -> None:
             buf = ctypes.create_unicode_buffer(length + 1)
             user32.GetWindowTextW(hwnd, buf, length + 1)
             title = buf.value.lower()
-            if "sara" in title and ("agent" in title or "hud" in title or "edge" in title or "chrome" in title):
+            if ("sara //" in title or "sara agent" in title or "holographic ai command center" in title) and (
+                "edge" in title or "chrome" in title or "command center" in title or "hud" in title or "sara" in title
+            ):
                 user32.ShowWindow(hwnd, SW_MAXIMIZE)
                 user32.SetForegroundWindow(hwnd)
+                found = True
             return True
 
         user32.EnumWindows(WNDENUMPROC(_cb), 0)
     except Exception:
         pass
+    return found
 
 
 def open_sara_app(url: str = "http://127.0.0.1:8000", fullscreen: bool = True) -> dict[str, Any]:
-    """Launch or focus the SARA AGENT desktop app window in fullscreen mode on Windows."""
+    """Focus existing SARA AGENT window if already open; otherwise launch once in fullscreen app mode."""
     if sys.platform != "win32":
         return {"launched": False, "fullscreen": fullscreen, "url": url, "reason": "Non-Windows OS"}
 
+    # Strict single-window enforcement: never spawn duplicate SARA browser windows
+    if _focus_existing_sara_fullscreen():
+        return {"launched": True, "already_open": True, "focused": True, "fullscreen": fullscreen, "url": url}
+
+    no_win = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
     flags = [f"--app={url}", "--start-maximized"]
     if fullscreen:
         flags.append("--start-fullscreen")
@@ -112,14 +123,12 @@ def open_sara_app(url: str = "http://127.0.0.1:8000", fullscreen: bool = True) -
     ]
     edge = next((p for p in edge_candidates if p and Path(p).exists()), None)
     if edge:
-        subprocess.Popen([edge, *flags], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        _focus_existing_sara_fullscreen()
+        subprocess.Popen([edge, *flags], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=no_win)
         return {"launched": True, "fullscreen": fullscreen, "browser": "msedge", "flags": flags, "url": url}
 
     chrome = shutil.which("chrome") or r"C:\Program Files\Google\Chrome\Application\chrome.exe"
     if chrome and Path(chrome).exists():
-        subprocess.Popen([chrome, *flags], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        _focus_existing_sara_fullscreen()
+        subprocess.Popen([chrome, *flags], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=no_win)
         return {"launched": True, "fullscreen": fullscreen, "browser": "chrome", "flags": flags, "url": url}
 
     os.startfile(url)  # type: ignore[attr-defined]

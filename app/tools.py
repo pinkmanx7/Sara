@@ -1230,16 +1230,17 @@ class ToolExecutor:
             return {"url": url, "title": title, "excerpt": text}
 
         if tool_name == "git_workspace_status":
-            import shutil, subprocess
+            import shutil, subprocess, sys
             from app.config import BASE_DIR
+            no_win = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if sys.platform == "win32" else 0
             git_bin = shutil.which("git") or r"C:\Program Files\Git\cmd\git.exe"
             if not Path(git_bin).exists():
                 alt = r"C:\Users\hogri\AppData\Local\github-copilot-git-2.56.0-2\cmd\git.exe"
                 git_bin = alt if Path(alt).exists() else "git"
             try:
-                branch = subprocess.check_output([git_bin, "rev-parse", "--abbrev-ref", "HEAD"], cwd=str(BASE_DIR), text=True, timeout=4).strip()
-                status = subprocess.check_output([git_bin, "status", "--short"], cwd=str(BASE_DIR), text=True, timeout=4).strip()
-                commits = subprocess.check_output([git_bin, "log", "--oneline", "-n", "5"], cwd=str(BASE_DIR), text=True, timeout=4).strip()
+                branch = subprocess.check_output([git_bin, "rev-parse", "--abbrev-ref", "HEAD"], cwd=str(BASE_DIR), text=True, timeout=4, creationflags=no_win).strip()
+                status = subprocess.check_output([git_bin, "status", "--short"], cwd=str(BASE_DIR), text=True, timeout=4, creationflags=no_win).strip()
+                commits = subprocess.check_output([git_bin, "log", "--oneline", "-n", "5"], cwd=str(BASE_DIR), text=True, timeout=4, creationflags=no_win).strip()
                 return {
                     "branch": branch,
                     "changed_files": [line for line in status.splitlines() if line.strip()][:20],

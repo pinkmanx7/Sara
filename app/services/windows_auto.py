@@ -63,6 +63,7 @@ _DESTRUCTIVE_CMD_RE = re.compile(
 )
 
 _START_APPS_CACHE: dict[str, dict[str, str]] = {}
+_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if sys.platform == "win32" else 0
 
 
 def discover_installed_apps(refresh: bool = False) -> dict[str, dict[str, str]]:
@@ -76,9 +77,10 @@ def discover_installed_apps(refresh: bool = False) -> dict[str, dict[str, str]]:
     discovered: dict[str, dict[str, str]] = {}
     try:
         out = subprocess.check_output(
-            ["powershell", "-NoProfile", "-Command", "Get-StartApps | Select-Object Name, AppID | ConvertTo-Json -Compress"],
+            ["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", "Get-StartApps | Select-Object Name, AppID | ConvertTo-Json -Compress"],
             text=True,
             timeout=6,
+            creationflags=_NO_WINDOW,
         ).strip()
         raw = json.loads(out) if out else []
         if isinstance(raw, dict):
@@ -340,6 +342,7 @@ def install_software(package: str, confirm_explicit: bool = False) -> dict[str, 
         capture_output=True,
         text=True,
         timeout=60,
+        creationflags=_NO_WINDOW,
     )
     return {"ok": proc.returncode == 0, "action": "install_software", "package": pkg, "output": (proc.stdout or proc.stderr)[:1500]}
 
@@ -516,6 +519,7 @@ def close_windows_app(app_name: str) -> dict[str, Any]:
         capture_output=True,
         text=True,
         timeout=5,
+        creationflags=_NO_WINDOW,
     )
     if res.returncode == 0:
         return {"ok": True, "action": "close_app", "app": proc}
@@ -633,7 +637,7 @@ def get_system_info(topic: str = "summary") -> dict[str, Any]:
         ssid = ""
         if sys.platform == "win32":
             try:
-                out = subprocess.check_output(["netsh", "wlan", "show", "interfaces"], text=True, timeout=4)
+                out = subprocess.check_output(["netsh", "wlan", "show", "interfaces"], text=True, timeout=4, creationflags=_NO_WINDOW)
                 m = re.search(r"^\s*SSID\s*:\s*(.+)$", out, flags=re.MULTILINE)
                 if m:
                     ssid = m.group(1).strip()
@@ -685,11 +689,12 @@ def run_admin_powershell(command: str, confirm_explicit: bool = False) -> dict[s
 
     try:
         proc = subprocess.run(
-            ["powershell", "-NoProfile", "-Command", cmd],
+            ["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", cmd],
             cwd=str(BASE_DIR),
             capture_output=True,
             text=True,
             timeout=10,
+            creationflags=_NO_WINDOW,
         )
         out = (proc.stdout or proc.stderr or "").strip()
         return {

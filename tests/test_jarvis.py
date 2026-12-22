@@ -1334,6 +1334,16 @@ class JarvisTestSuite(unittest.TestCase):
         self.assertEqual(rep.status_code, 200)
         self.assertTrue(len(rep.json()["report"]) > 0)
 
+        # Voice mic-busy pause + zero-console subprocess / single-instance launcher checks
+        mb = self.client.post("/api/voice/mic-busy", json={"active": True})
+        self.assertEqual(mb.status_code, 200)
+        self.assertTrue(mb.json()["mic_busy"])
+        self.assertTrue(Path("scripts/sara_launcher.pyw").exists())
+        sys_mon_src = Path("app/services/system_monitor.py").read_text(encoding="utf-8")
+        self.assertIn("CREATE_NO_WINDOW", sys_mon_src)
+        win_auto_src = Path("app/services/windows_auto.py").read_text(encoding="utf-8")
+        self.assertIn("CREATE_NO_WINDOW", win_auto_src)
+
 
 if __name__ == "__main__":
     unittest.main()

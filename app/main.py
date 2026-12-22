@@ -29,7 +29,10 @@ from app.tools import ToolExecutor
 
 
 def _prewarm(ollama_url: str, model: str, embed_model: str) -> None:
-    """Load the chat + embedding models into Ollama ahead of the first prompt."""
+    """Load chat + voice models slightly after boot so port 8000 responds instantaneously."""
+    import time
+
+    time.sleep(1.8)
     client = OllamaClient(
         ollama_url,
         timeout_seconds=settings.ollama_timeout_seconds,

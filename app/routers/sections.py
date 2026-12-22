@@ -254,6 +254,9 @@ def speak_text(payload: VoiceSpeakRequest, request: Request) -> Response:
 
 @router.post("/voice/transcribe")
 def transcribe_voice(audio: UploadFile = File(...)) -> dict[str, str]:
+    from app.services.voice import mark_tts_active
+
+    mark_tts_active(8.0)
     raw = audio.file.read()
     suffix = Path(audio.filename or "recording.webm").suffix or ".webm"
     try:
@@ -274,7 +277,9 @@ def interact_voice(
     """Single-roundtrip interactive voice pipeline: STT -> AI Agent -> Bold High-Pitch TTS WAV."""
     import base64
     import time
+    from app.services.voice import mark_tts_active
 
+    mark_tts_active(10.0)
     t0 = time.monotonic()
     transcript = (text or "").strip()
     if not transcript and audio is not None:
@@ -397,6 +402,19 @@ def interrupt_speaking(request: Request) -> dict[str, Any]:
     return {"interrupted": True}
 
 
+@router.post("/voice/mic-busy")
+def set_voice_mic_busy(payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Pause background wake-word CPU loop cleanly while the browser mic captures a command."""
+    from app.services.voice import clear_tts_wake_suppression, mark_tts_active
+
+    active = bool((payload or {}).get("active", True))
+    if active:
+        mark_tts_active(15.0)
+    else:
+        clear_tts_wake_suppression()
+    return {"ok": True, "mic_busy": active}
+
+
 @router.post("/voice/preset")
 def apply_voice_preset(payload: dict[str, str], request: Request) -> dict[str, Any]:
     key = (payload.get("preset") or "bold_high").strip()
@@ -424,8 +442,10 @@ def alexa_unified_turn(
     """Phase 8 complete Alexa-like turn: multilingual STT -> wake-word parse -> Multi-Agent + Memory + Windows -> Voice WAV."""
     import base64
     import time
+    from app.services.voice import mark_tts_active
     from app.services.wake_word import match_wake_phrase
 
+    mark_tts_active(10.0)
     t0 = time.monotonic()
     detected_lang = (language or "en").strip() or "en"
     transcript = (text or "").strip()

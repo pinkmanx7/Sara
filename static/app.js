@@ -412,6 +412,11 @@ async function toggleVoiceMic() {
 
     recorder.onstart = () => {
       state.isListening = true;
+      fetch("/api/voice/mic-busy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ active: true }),
+      }).catch(() => {});
       $("#voiceMicBtn")?.classList.add("listening");
       if ($("#bar-mic-btn")) {
         $("#bar-mic-btn").setAttribute("aria-pressed", "true");
@@ -2225,10 +2230,15 @@ async function init() {
   await refreshProTelemetry();
   await checkPhoneLivePresence();
   connectLiveSync();
-  setInterval(refreshHealth, 15000);
-  setInterval(refreshHudCards, 15000);
-  setInterval(refreshProTelemetry, 15000);
-  setInterval(checkDueReminders, 30000);
+  setInterval(() => {
+    if (document.hidden || state.isListening) return;
+    refreshHealth();
+    refreshHudCards();
+    refreshProTelemetry();
+  }, 15000);
+  setInterval(() => {
+    if (!document.hidden && !state.isListening) checkDueReminders();
+  }, 30000);
 }
 
 function syncRightDockLayout() {

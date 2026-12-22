@@ -1,7 +1,9 @@
 @echo off
 cd /d "%~dp0"
-set PY_EXE=C:\Users\hogri\AppData\Local\Python\pythoncore-3.12-64\python.exe
-if not exist "%PY_EXE%" set PY_EXE=python
-echo Launching SARA AGENT at http://127.0.0.1:8000 ...
-"%PY_EXE%" -m app
-pause
+set PYW_EXE=C:\Users\hogri\AppData\Local\Python\pythoncore-3.12-64\pythonw.exe
+if exist "%PYW_EXE%" (
+  start "" "%PYW_EXE%" "%~dp0scripts\sara_launcher.pyw"
+) else (
+  start "" pythonw.exe "%~dp0scripts\sara_launcher.pyw"
+)
+exit /b 0

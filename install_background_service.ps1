@@ -2,37 +2,30 @@ $ErrorActionPreference = "Stop"
 $Root = $PSScriptRoot
 $PythonW = "C:\Users\hogri\AppData\Local\Python\pythoncore-3.12-64\pythonw.exe"
 if (-not (Test-Path $PythonW)) { $PythonW = "pythonw.exe" }
+$Launcher = Join-Path $Root "scripts\sara_launcher.pyw"
 
-# 1. Headless Windows Startup folder VBScript (works without Administrator privilege on every login)
+# 1. Single clean Startup VBScript launching pythonw.exe directly (no PowerShell/CMD flash)
 $StartupDir = [Environment]::GetFolderPath("Startup")
 $VbsPath = Join-Path $StartupDir "SARA_Agent_AutoStart.vbs"
-$DataDir = Join-Path $Root "data"
-New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
-$OutLog = Join-Path $DataDir "autostart.log"
-$ErrLog = Join-Path $DataDir "autostart.err.log"
 $VbsContent = @"
+Set fso = CreateObject("Scripting.FileSystemObject")
 Set sh = CreateObject("WScript.Shell")
-sh.CurrentDirectory = "$Root"
-cmd = "powershell -NoProfile -WindowStyle Hidden -Command ""if (-not (Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue)) { Start-Process -FilePath '$PythonW' -ArgumentList '-m','uvicorn','app.main:app','--host','0.0.0.0','--port','8000' -WorkingDirectory '$Root' -WindowStyle Hidden -RedirectStandardOutput '$OutLog' -RedirectStandardError '$ErrLog' }"""
-sh.Run cmd, 0, False
+If fso.FolderExists("$Root") And fso.FileExists("$Launcher") Then
+    sh.CurrentDirectory = "$Root"
+    sh.Run """$PythonW"" ""$Launcher"" --startup", 0, False
+End If
 "@
 Set-Content -Path $VbsPath -Value $VbsContent -Encoding ASCII
 
-# 2. HKCU Run registry key so SARA wake-word daemon starts immediately when user logs into Windows
+# 2. Remove duplicate competing HKCU Run / ScheduledTask logon triggers so only ONE instance starts at boot
 $RunKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
-Set-ItemProperty -Path $RunKey -Name "SaraAgent" -Value "wscript.exe `"$VbsPath`""
-
-# 3. Also register Scheduled Task if permitted
-$TaskName = "SARA_AGENT_Background"
-try {
-    $Action = New-ScheduledTaskAction -Execute $PythonW -Argument "-m uvicorn app.main:app --host 0.0.0.0 --port 8000" -WorkingDirectory $Root
-    $Trigger = New-ScheduledTaskTrigger -AtLogOn
-    $Settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Days 0)
-    Register-ScheduledTask -TaskName $TaskName -Action $Action -Trigger $Trigger -Settings $Settings -Description "Runs SARA AGENT wake-word listener, voice engine & scheduler silently when Windows starts." -Force | Out-Null
-} catch {
-    Write-Host "ScheduledTask registration skipped (Startup VBS + HKCU Run active): $($_.Exception.Message)" -ForegroundColor Yellow
+if (Get-ItemProperty -Path $RunKey -Name "SaraAgent" -ErrorAction SilentlyContinue) {
+    Remove-ItemProperty -Path $RunKey -Name "SaraAgent" -ErrorAction SilentlyContinue
 }
+try {
+    Unregister-ScheduledTask -TaskName "SARA_AGENT_Background" -Confirm:$false -ErrorAction SilentlyContinue
+} catch {}
 
-Write-Host "SARA Windows Boot Auto-Start configured:" -ForegroundColor Green
+Write-Host "SARA Windows Single-Instance Boot Auto-Start configured cleanly:" -ForegroundColor Green
 Write-Host "  Startup VBS : $VbsPath"
-Write-Host "  HKCU Run    : SaraAgent"
+Write-Host "  Launcher    : $Launcher"
