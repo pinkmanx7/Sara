@@ -198,17 +198,17 @@ globalThis.tailwind.config = {
 
         <button id="pendingBadgeBtn" type="button" class="hidden px-2.5 py-1 rounded-full bg-dark-tertiary text-dark-background font-mono text-[11px] font-bold">Approvals <span id="pendingCount">0</span></button>
 
-        <button id="toggle-phone-screen-btn" type="button" title="Toggle Phone Screen" class="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded bg-dark-surface-container-low text-dark-on-surface border border-dark-outline-variant/70 text-xs hover:border-dark-primary">
+        <button id="toggle-phone-screen-btn" type="button" title="Toggle Phone Screen" class="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded bg-dark-surface-container-low text-dark-on-surface border border-dark-outline-variant/70 text-xs hover:border-dark-primary shrink-0">
           <span id="phoneLinkDot" class="w-1.5 h-1.5 rounded-full bg-dark-outline"></span>
           <span>Phone</span>
         </button>
 
-        <button id="fullscreenBtn" type="button" title="Toggle Full Screen (F11)" aria-label="Toggle Full Screen" class="inline-flex items-center justify-center w-8 h-8 rounded bg-dark-surface-container-low text-dark-on-surface border border-dark-outline-variant/70 hover:border-dark-primary">
+        <button id="fullscreenBtn" type="button" title="Expand / Fullscreen (F11)" aria-label="Expand Window" class="inline-flex items-center justify-center w-8 h-8 rounded bg-dark-surface-container-low text-dark-on-surface border border-dark-outline-variant/70 hover:border-dark-primary shrink-0 overflow-hidden">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
           <span id="fullscreenLabel" class="sr-only">Fullscreen</span>
         </button>
 
-        <button id="toggle-chat-btn" type="button" aria-expanded="true" aria-controls="chatspace-rail" title="Toggle Chatspace" class="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded bg-dark-surface-container-low text-dark-on-surface border border-dark-outline-variant/70 text-xs hover:border-dark-primary">
+        <button id="toggle-chat-btn" type="button" aria-expanded="true" aria-controls="chatspace-rail" title="Toggle Chatspace" class="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded bg-dark-surface-container-low text-dark-on-surface border border-dark-outline-variant/70 text-xs hover:border-dark-primary shrink-0">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg>
           <span id="toggle-chat-label">Chat</span>
         </button>

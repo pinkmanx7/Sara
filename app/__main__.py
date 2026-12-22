@@ -32,7 +32,7 @@ def _open_browser(url: str) -> None:
     try:
         from app.services.wake_word import open_sara_app
 
-        open_sara_app(_browser_url(url), fullscreen=True)
+        open_sara_app(_browser_url(url), fullscreen=False)
     except Exception:
         webbrowser.open(_browser_url(url))
 

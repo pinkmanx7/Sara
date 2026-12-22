@@ -666,14 +666,15 @@ class JarvisTestSuite(unittest.TestCase):
         )
         from app.services.windows_auto import ALLOWED_WIN_APPS, run_windows_automation
 
-        # 1. Always Fullscreen checks
-        self.assertIn("--start-fullscreen", ALLOWED_WIN_APPS["sara"])
+        # 1. Normal Maximized App Window checks (ordinary maximized window, no floating F11 kiosk bar overlap)
         self.assertIn("--start-maximized", ALLOWED_WIN_APPS["sara"])
-        with patch("app.services.wake_word.subprocess.Popen") as mock_popen, patch("app.services.wake_word.sys.platform", "win32"):
-            launch_info = open_sara_app("http://127.0.0.1:8000", fullscreen=True)
-            self.assertTrue(launch_info["fullscreen"])
+        self.assertNotIn("--start-fullscreen", ALLOWED_WIN_APPS["sara"])
+        with patch("app.services.wake_word._focus_existing_sara_fullscreen", return_value=False), patch("app.services.wake_word.subprocess.Popen") as mock_popen, patch("app.services.wake_word.sys.platform", "win32"):
+            launch_info = open_sara_app("http://127.0.0.1:8000")
+            self.assertFalse(launch_info["fullscreen"])
             if launch_info.get("flags"):
-                self.assertIn("--start-fullscreen", launch_info["flags"])
+                self.assertIn("--start-maximized", launch_info["flags"])
+                self.assertNotIn("--start-fullscreen", launch_info["flags"])
 
         # 2. Anti-System-Audio / Anti-Echo & Hallucination filters
         mark_tts_active(2.5)

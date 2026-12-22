@@ -15,7 +15,7 @@ from typing import Any
 from app.config import BASE_DIR, settings
 
 ALLOWED_WIN_APPS: dict[str, list[str]] = {
-    "sara": ["msedge", "--app=http://127.0.0.1:8000", "--start-fullscreen", "--start-maximized"],
+    "sara": ["msedge", "--app=http://127.0.0.1:8000", "--start-maximized"],
     "notepad": ["notepad.exe"],
     "calculator": ["calc.exe"],
     "calc": ["calc.exe"],
@@ -429,7 +429,7 @@ def launch_windows_app(app_name: str) -> dict[str, Any]:
     if key in ("sara", "sara agent", "sara app"):
         from app.services.wake_word import open_sara_app
 
-        res = open_sara_app(f"http://127.0.0.1:{settings.port}", fullscreen=True)
+        res = open_sara_app(f"http://127.0.0.1:{settings.port}", fullscreen=False)
         return {"ok": bool(res.get("launched", True)), "action": "launch_app", "app": "sara", **res}
 
     if sys.platform != "win32":

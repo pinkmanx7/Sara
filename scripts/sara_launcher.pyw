@@ -74,7 +74,7 @@ def _open_or_focus_hud() -> None:
     try:
         from app.services.wake_word import open_sara_app
 
-        open_sara_app(APP_URL, fullscreen=True)
+        open_sara_app(APP_URL, fullscreen=False)
     except Exception:
         pass
 
@@ -164,16 +164,14 @@ def main() -> None:
 
     _spawn_background_server()
 
-    if args.silent:
+    if args.silent or args.startup:
         for _ in range(60):
             if _is_server_alive(timeout=0.35):
-                if not args.startup and not args.no_browser:
-                    _open_or_focus_hud()
                 return
             time.sleep(0.25)
         return
 
-    _run_with_loading_dialog(open_hud=(not args.startup and not args.no_browser))
+    _run_with_loading_dialog(open_hud=(not args.no_browser))
 
 
 if __name__ == "__main__":

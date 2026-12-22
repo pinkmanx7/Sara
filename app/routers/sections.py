@@ -365,7 +365,7 @@ def voice_open_app() -> dict[str, Any]:
     from app.services.wake_word import open_sara_app
     from app.config import settings as cfg
 
-    return open_sara_app(f"http://127.0.0.1:{cfg.port}", fullscreen=True)
+    return open_sara_app(f"http://127.0.0.1:{cfg.port}", fullscreen=False)
 
 
 @router.get("/voice/wake-words")

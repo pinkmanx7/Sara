@@ -102,8 +102,8 @@ def _focus_existing_sara_fullscreen() -> bool:
     return found
 
 
-def open_sara_app(url: str = "http://127.0.0.1:8000", fullscreen: bool = True) -> dict[str, Any]:
-    """Focus existing SARA AGENT window if already open; otherwise launch once in fullscreen app mode."""
+def open_sara_app(url: str = "http://127.0.0.1:8000", fullscreen: bool = False) -> dict[str, Any]:
+    """Focus existing SARA window if open; otherwise launch as a normal maximized Windows app."""
     if sys.platform != "win32":
         return {"launched": False, "fullscreen": fullscreen, "url": url, "reason": "Non-Windows OS"}
 
@@ -401,14 +401,14 @@ class WakeWordListener:
                                 ring_samples = 0
                             transcript = res.get("transcript", "Hey SARA")
                             trailing = res.get("trailing", "")
-                            open_sara_app(f"http://127.0.0.1:{settings.port}", fullscreen=True)
+                            open_sara_app(f"http://127.0.0.1:{settings.port}", fullscreen=False)
                             self.db.log_activity(
                                 "wake.triggered",
-                                f"Strict Wake Word ('{transcript}') -> Opened SARA Fullscreen",
+                                f"Strict Wake Word ('{transcript}') -> Focused SARA Window",
                             )
                             live_sync.broadcast(
                                 "wake.triggered",
-                                {"transcript": transcript, "trailing": trailing, "fullscreen": True},
+                                {"transcript": transcript, "trailing": trailing, "fullscreen": False},
                             )
                             if trailing and self.agent is not None:
                                 self.agent.handle_chat(user_message=trailing, voice_fast_path=True)

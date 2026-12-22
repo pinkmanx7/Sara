@@ -26,6 +26,23 @@ try {
     Unregister-ScheduledTask -TaskName "SARA_AGENT_Background" -Confirm:$false -ErrorAction SilentlyContinue
 } catch {}
 
+# 3. Ensure GitHub self-hosted runner (if installed) starts hidden in background instead of a black CMD window
+$OldRunnerBat = Join-Path $StartupDir "github-runner-sara.bat"
+if (Test-Path $OldRunnerBat) { Remove-Item $OldRunnerBat -Force }
+$RunnerDir = "D:\Yazhi\Repos\sara-runner"
+if (Test-Path (Join-Path $RunnerDir "run.cmd")) {
+    $RunnerVbs = Join-Path $StartupDir "github-runner-sara.vbs"
+    $RunnerContent = @"
+Set fso = CreateObject("Scripting.FileSystemObject")
+Set sh = CreateObject("WScript.Shell")
+If fso.FolderExists("$RunnerDir") And fso.FileExists("$RunnerDir\run.cmd") Then
+    sh.CurrentDirectory = "$RunnerDir"
+    sh.Run "cmd.exe /c run.cmd", 0, False
+End If
+"@
+    Set-Content -Path $RunnerVbs -Value $RunnerContent -Encoding ASCII
+}
+
 Write-Host "SARA Windows Single-Instance Boot Auto-Start configured cleanly:" -ForegroundColor Green
 Write-Host "  Startup VBS : $VbsPath"
 Write-Host "  Launcher    : $Launcher"

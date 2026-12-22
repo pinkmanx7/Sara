@@ -1253,7 +1253,7 @@ class ToolExecutor:
             from app.services.wake_word import open_sara_app
             from app.config import settings as cfg
 
-            res = open_sara_app(f"http://127.0.0.1:{cfg.port}", fullscreen=True)
+            res = open_sara_app(f"http://127.0.0.1:{cfg.port}", fullscreen=False)
             self.db.log_activity("app.opened", "Opened SARA AGENT fullscreen desktop window via voice command")
             return res
 
