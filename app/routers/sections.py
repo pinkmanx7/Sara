@@ -977,3 +977,55 @@ def generate_studio_research_report(payload: dict[str, Any], request: Request) -
     if payload.get("save_memory") and report_text:
         request.app.state.memory_service.add_memory(content=f"[Research: {topic}] {report_text[:600]}", kind="note", tags=["research"])
     return {"topic": topic, "report": report_text, "agent": res.get("agent")}
+
+
+@router.get("/system/storage")
+def get_system_storage(request: Request, budget_gb: float = 10.0) -> dict[str, Any]:
+    from app.services.backup_storage import measure_storage_footprint
+
+    return measure_storage_footprint(request.app.state.db, budget_gb=budget_gb)
+
+
+@router.post("/system/storage/prune")
+def post_system_storage_prune(payload: dict[str, Any] | None = None, request: Request = None) -> dict[str, Any]:
+    from app.services.backup_storage import prune_storage
+
+    body = payload or {}
+    return prune_storage(
+        request.app.state.db,
+        keep_backups=int(body.get("keep_backups", 7)),
+        max_screenshot_days=int(body.get("max_screenshot_days", 7)),
+        remove_unsloth_cache=bool(body.get("remove_unsloth_cache", False)),
+    )
+
+
+@router.get("/system/backups")
+def get_system_backups(request: Request) -> dict[str, Any]:
+    from app.services.backup_storage import list_backups
+
+    return {"backups": list_backups(request.app.state.db)}
+
+
+@router.post("/system/backup")
+def create_system_backup(payload: dict[str, Any] | None = None, request: Request = None) -> dict[str, Any]:
+    from app.services.backup_storage import create_safe_backup
+
+    body = payload or {}
+    return create_safe_backup(
+        request.app.state.db,
+        keep_latest=int(body.get("keep_latest", 7)),
+        reason=str(body.get("reason") or "manual"),
+    )
+
+
+@router.post("/system/backup/restore")
+def restore_system_backup(payload: dict[str, str], request: Request) -> dict[str, Any]:
+    from app.services.backup_storage import restore_backup
+
+    fname = str((payload or {}).get("filename") or "").strip()
+    if not fname:
+        raise HTTPException(status_code=400, detail="filename is required")
+    try:
+        return restore_backup(request.app.state.db, fname)
+    except (ValueError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

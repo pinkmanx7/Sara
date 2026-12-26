@@ -1345,6 +1345,46 @@ class JarvisTestSuite(unittest.TestCase):
         win_auto_src = Path("app/services/windows_auto.py").read_text(encoding="utf-8")
         self.assertIn("CREATE_NO_WINDOW", win_auto_src)
 
+    def test_storage_guard_hot_backup_and_restore(self) -> None:
+        html = self.client.get("/").text
+        for token in ("storageGuardSummary", "createBackupBtn", "pruneStorageBtn", "backupSnapshotsList"):
+            self.assertIn(token, html)
+        self.assertTrue(Path("scripts/install_sara_pc.ps1").exists())
+        self.assertTrue(Path("docs/INSTALL_OTHER_PC.md").exists())
+
+        sto = self.client.get("/api/system/storage")
+        self.assertEqual(sto.status_code, 200)
+        sb = sto.json()
+        self.assertEqual(sb["budget_gb"], 10.0)
+        self.assertIn("breakdown", sb)
+        self.assertIn("recommendations", sb)
+
+        # Create task before backup, take atomic backup, create another task, then restore
+        self.client.post("/api/tasks", json={"title": "Before Backup Task", "priority": "high"})
+        bk = self.client.post("/api/system/backup", json={"keep_latest": 5, "reason": "test"})
+        self.assertEqual(bk.status_code, 200)
+        bk_body = bk.json()
+        self.assertTrue(bk_body["ok"])
+        fname = bk_body["filename"]
+
+        listed = self.client.get("/api/system/backups").json()["backups"]
+        self.assertTrue(any(item["filename"] == fname for item in listed))
+
+        self.client.post("/api/tasks", json={"title": "After Backup Temp Task", "priority": "low"})
+        bad_rest = self.client.post("/api/system/backup/restore", json={"filename": "../evil.zip"})
+        self.assertEqual(bad_rest.status_code, 400)
+
+        rest = self.client.post("/api/system/backup/restore", json={"filename": fname})
+        self.assertEqual(rest.status_code, 200)
+        self.assertTrue(rest.json()["ok"])
+        titles = [t["title"] for t in self.client.get("/api/tasks").json()]
+        self.assertIn("Before Backup Task", titles)
+        self.assertNotIn("After Backup Temp Task", titles)
+
+        prune = self.client.post("/api/system/storage/prune", json={"keep_backups": 5, "max_screenshot_days": 7})
+        self.assertEqual(prune.status_code, 200)
+        self.assertTrue(prune.json()["ok"])
+
 
 if __name__ == "__main__":
     unittest.main()

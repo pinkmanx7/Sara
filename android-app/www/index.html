@@ -452,11 +452,16 @@
       </div>
 
       <div class="card">
-        <div class="card-title">On-Device Data Storage &amp; Telemetry</div>
+        <div class="card-title">On-Device &amp; PC Storage Guard (10 GB) &amp; Backup</div>
         <div id="storageStats" class="reply-box">Loading local cache stats...</div>
+        <div id="mobileStorageGuardBox" class="brand-host" style="margin-top:6px;">PC 10 GB Budget: waiting for sync...</div>
         <div id="phoneTelemetry" class="brand-host">Battery &amp; Network: checking...</div>
-        <div class="row">
-          <button id="exportBackupBtn" class="btn secondary" type="button" style="flex:1;">Export Backup</button>
+        <div class="row" style="margin-top:8px;">
+          <button id="mobileBackupNowBtn" class="btn" type="button" style="flex:1;">Hot Backup PC</button>
+          <button id="mobilePruneBtn" class="btn secondary" type="button" style="flex:1;">Prune &amp; Vacuum</button>
+        </div>
+        <div class="row" style="margin-top:6px;">
+          <button id="exportBackupBtn" class="btn secondary" type="button" style="flex:1;">Export Local JSON</button>
           <button id="clearCacheBtn" class="btn secondary" type="button" style="flex:1;">Clear Cache</button>
         </div>
       </div>

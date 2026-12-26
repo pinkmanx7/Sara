@@ -826,10 +826,17 @@ if (typeof window !== "undefined") {
           }
         }
         try {
-          const finRes = await fetch(`${baseUrl()}/api/finance/summary`, { headers: headers() });
+          const [finRes, stoRes] = await Promise.all([
+            fetch(`${baseUrl()}/api/finance/summary`, { headers: headers() }),
+            fetch(`${baseUrl()}/api/system/storage`, { headers: headers() }),
+          ]);
           if (finRes.ok && $("#mobileFinanceBalance")) {
             const fin = await finRes.json();
             $("#mobileFinanceBalance").textContent = `Income ₹${Number(fin.total_income || 0).toFixed(0)} · Expense ₹${Number(fin.total_expense || 0).toFixed(0)} · Net ₹${Number(fin.net_balance || 0).toFixed(0)}`;
+          }
+          if (stoRes.ok && $("#mobileStorageGuardBox")) {
+            const st = await stoRes.json();
+            $("#mobileStorageGuardBox").textContent = `PC AI Stack: ${st.active_stack_gb} GB / ${st.budget_gb} GB (${st.usage_pct}%) · Backups: ${st.backups_mb} MB`;
           }
         } catch (_) {}
         if (agRes.ok) {
@@ -1044,6 +1051,32 @@ if (typeof window !== "undefined") {
         syncProTelemetry();
       } catch (err) {
         toast(`Finance log failed: ${err.message}`);
+      }
+    });
+
+    $("#mobileBackupNowBtn")?.addEventListener("click", async () => {
+      if (!state.phoneToken) return toast("Pair token in Pro tab first");
+      try {
+        const res = await fetch(`${baseUrl()}/api/system/backup`, { method: "POST", headers: headers() });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d = await res.json();
+        toast(`Saved safe backup: ${d.filename}`);
+        syncProTelemetry();
+      } catch (err) {
+        toast(`Backup failed: ${err.message}`);
+      }
+    });
+
+    $("#mobilePruneBtn")?.addEventListener("click", async () => {
+      if (!state.phoneToken) return toast("Pair token in Pro tab first");
+      try {
+        const res = await fetch(`${baseUrl()}/api/system/storage/prune`, { method: "POST", headers: headers() });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d = await res.json();
+        toast(`Pruned ${d.deleted_screenshots || 0} shots (${d.storage?.active_stack_gb || "--"} GB used)`);
+        syncProTelemetry();
+      } catch (err) {
+        toast(`Prune failed: ${err.message}`);
       }
     });
 

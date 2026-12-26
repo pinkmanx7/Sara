@@ -1210,7 +1210,7 @@ async function loadSettings() {
     <div class="spec-row"><span>Stored Memories</span><strong>${cnt.memories ?? 0}</strong></div>
   `;
 
-  await Promise.all([loadGoogleAndReminders(), loadPhoneBridge(), loadWakeStatus(), loadPlaneHub()]);
+  await Promise.all([loadGoogleAndReminders(), loadPhoneBridge(), loadWakeStatus(), loadPlaneHub(), loadStorageAndBackups()]);
 }
 
 async function loadWakeStatus() {
@@ -3230,5 +3230,64 @@ function bindPlaneEvents() {
   });
 }
 
+async function loadStorageAndBackups() {
+  const sumEl = $("#storageGuardSummary");
+  const brEl = $("#storageBreakdownList");
+  const bkEl = $("#backupSnapshotsList");
+  if (!sumEl && !bkEl) return;
+  try {
+    const [st, bk] = await Promise.all([api("/api/system/storage"), api("/api/system/backups")]);
+    if (sumEl) {
+      const badge = st.within_budget ? "WITHIN 10 GB BUDGET" : "OVER 10 GB CAP";
+      sumEl.innerHTML = `<strong class="${st.within_budget ? "text-success" : "text-dark-tertiary"}">${badge}</strong> · Active AI Stack: <strong>${st.active_stack_gb} GB</strong> / ${st.budget_gb} GB (${st.usage_pct}%) · Backups: ${st.backups_mb} MB`;
+    }
+    if (brEl) {
+      const rows = (st.breakdown || []).map((b) => `
+        <div class="p-2 rounded bg-dark-surface-container-lowest border border-dark-outline-variant flex items-center justify-between">
+          <span>${escapeHtml(b.label)}</span>
+          <strong class="font-mono text-dark-primary">${Number(b.mb).toFixed(1)} MB</strong>
+        </div>
+      `).join("");
+      const recs = (st.recommendations || []).map((r) => `<div class="md:col-span-2 text-dark-on-surface-variant">• ${escapeHtml(r)}</div>`).join("");
+      brEl.innerHTML = rows + recs;
+    }
+    if (bkEl) {
+      const list = bk.backups || [];
+      bkEl.innerHTML = list.length
+        ? list.slice(0, 7).map((item) => `
+          <div class="flex items-center justify-between gap-2 p-2 rounded bg-dark-surface-container-lowest border border-dark-outline-variant">
+            <span class="font-mono">${escapeHtml(item.filename)} · ${item.size_kb} KB</span>
+            <button type="button" class="px-2.5 py-0.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-[11px] font-bold hover:border-dark-primary" data-restore-backup="${escapeHtml(item.filename)}">Restore</button>
+          </div>
+        `).join("")
+        : "No snapshots yet — click + Backup Now (auto-runs every 24h).";
+      $$("#backupSnapshotsList [data-restore-backup]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const fname = btn.dataset.restoreBackup;
+          if (!window.confirm(`Restore personal data from ${fname}?`)) return;
+          await api("/api/system/backup/restore", { method: "POST", body: JSON.stringify({ filename: fname }) });
+          toast(`Restored ${fname}`, "success");
+          await Promise.all([refreshHealth(), loadProjectsAndTasks(), loadSettings()]);
+        });
+      });
+    }
+  } catch (_) {}
+}
+
+function bindStorageBackupEvents() {
+  $("#createBackupBtn")?.addEventListener("click", async () => {
+    const res = await api("/api/system/backup", { method: "POST", body: JSON.stringify({ keep_latest: 7, reason: "manual" }) });
+    toast(`Safe backup saved: ${res.filename} (${res.size_kb} KB)`, "success");
+    loadStorageAndBackups();
+  });
+
+  $("#pruneStorageBtn")?.addEventListener("click", async () => {
+    const res = await api("/api/system/storage/prune", { method: "POST", body: JSON.stringify({ keep_backups: 7, max_screenshot_days: 7 }) });
+    toast(`Pruned ${res.deleted_screenshots} old shots · Compacted DB`, "success");
+    loadStorageAndBackups();
+  });
+}
+
+bindStorageBackupEvents();
 bindPlaneEvents();
 init();

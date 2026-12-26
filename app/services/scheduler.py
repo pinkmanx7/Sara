@@ -38,6 +38,7 @@ class BackgroundScheduler:
         self.boss_brain = boss_brain
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
+        self._last_backup_check_mono = 0.0
 
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
@@ -70,6 +71,15 @@ class BackgroundScheduler:
         boss_todos_run = 0
         if self.boss_brain is not None:
             boss_todos_run = len(self.boss_brain.run_pending_todos(limit=2))
+        now_m = time.monotonic()
+        if (now_m - self._last_backup_check_mono) >= 300.0:
+            self._last_backup_check_mono = now_m
+            try:
+                from app.services.backup_storage import run_auto_backup_if_due
+
+                run_auto_backup_if_due(self.db, interval_hours=24.0)
+            except Exception:
+                pass
         return {
             "reminders_triggered": triggered_reminders,
             "jobs_executed": executed_jobs,

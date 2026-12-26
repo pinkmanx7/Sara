@@ -1221,6 +1221,26 @@ globalThis.tailwind.config = {
             <h3 class="font-display text-lg font-bold text-dark-primary">Live Hardware &amp; Database Specs</h3>
             <div id="systemSpecsBody" class="flex flex-col gap-2 text-sm text-dark-on-surface-variant">Loading specifications...</div>
           </div>
+
+          <!-- 10 GB Storage Guard & Atomic Safe Backup Vault -->
+          <div class="lg:col-span-2 bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-5 flex flex-col gap-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 class="font-display text-lg font-bold text-dark-primary">10 GB Storage Guard &amp; Auto-Backup Vault</h3>
+                <p class="text-xs text-dark-on-surface-variant">Monitors AI models + personal data against a 10 GB budget and keeps automatic 24h SQLite hot-backups.</p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" id="pruneStorageBtn" class="px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs font-bold hover:border-dark-primary">Prune &amp; Vacuum</button>
+                <button type="button" id="createBackupBtn" class="px-3 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container text-xs font-bold">+ Backup Now</button>
+              </div>
+            </div>
+            <div id="storageGuardSummary" class="font-mono text-xs text-dark-on-surface">Scanning disk usage...</div>
+            <div id="storageBreakdownList" class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs"></div>
+            <div class="pt-2 border-t border-dark-outline-variant flex flex-col gap-2">
+              <div class="font-mono text-[11px] uppercase text-dark-primary">Verified Backup Snapshots (Latest 7 Kept Locally)</div>
+              <div id="backupSnapshotsList" class="flex flex-col gap-1.5 text-xs text-dark-on-surface-variant">Loading backups...</div>
+            </div>
+          </div>
         </div>
       </div>
 

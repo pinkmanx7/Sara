@@ -37,6 +37,9 @@ data/*.db
 data/*.db-wal
 data/*.db-shm
 data/google_*.json
+data/backups/
+data/screenshots/
+data/exports/
 *.log
 
 # Large local voice model weights
