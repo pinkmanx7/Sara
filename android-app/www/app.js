@@ -826,9 +826,10 @@ if (typeof window !== "undefined") {
           }
         }
         try {
-          const [finRes, stoRes] = await Promise.all([
+          const [finRes, stoRes, digRes] = await Promise.all([
             fetch(`${baseUrl()}/api/finance/summary`, { headers: headers() }),
             fetch(`${baseUrl()}/api/system/storage`, { headers: headers() }),
+            fetch(`${baseUrl()}/api/phone/digest`, { headers: headers() }),
           ]);
           if (finRes.ok && $("#mobileFinanceBalance")) {
             const fin = await finRes.json();
@@ -837,6 +838,10 @@ if (typeof window !== "undefined") {
           if (stoRes.ok && $("#mobileStorageGuardBox")) {
             const st = await stoRes.json();
             $("#mobileStorageGuardBox").textContent = `PC AI Stack: ${st.active_stack_gb} GB / ${st.budget_gb} GB (${st.usage_pct}%) · Backups: ${st.backups_mb} MB`;
+          }
+          if (digRes.ok && $("#mobilePhoneDigestBox")) {
+            const dig = await digRes.json();
+            $("#mobilePhoneDigestBox").textContent = dig.summary || "Inbox calm.";
           }
         } catch (_) {}
         if (agRes.ok) {
@@ -1051,6 +1056,37 @@ if (typeof window !== "undefined") {
         syncProTelemetry();
       } catch (err) {
         toast(`Finance log failed: ${err.message}`);
+      }
+    });
+
+    $("#mobileEncBackupBtn")?.addEventListener("click", async () => {
+      if (!state.phoneToken) return toast("Pair token in Pro tab first");
+      try {
+        const res = await fetch(`${baseUrl()}/api/system/backup/encrypted`, { method: "POST", headers: headers(), body: JSON.stringify({}) });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d = await res.json();
+        toast(`AES-256 Vault saved: ${d.filename}`);
+        syncProTelemetry();
+      } catch (err) {
+        toast(`Encrypted backup failed: ${err.message}`);
+      }
+    });
+
+    $("#mobileDocSearchBtn")?.addEventListener("click", async () => {
+      if (!state.phoneToken) return toast("Pair token in Pro tab first");
+      const q = ($("#mobileDocSearchInput")?.value || "").trim();
+      if (!q) return;
+      try {
+        const res = await fetch(`${baseUrl()}/api/docs/search?q=${encodeURIComponent(q)}&limit=3`, { headers: headers() });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d = await res.json();
+        if ($("#mobileDocResults")) {
+          $("#mobileDocResults").textContent = (d.results || []).length
+            ? d.results.map((r) => `[${r.filename}] ${r.excerpt.slice(0, 90)}`).join(" | ")
+            : "No doc matches found.";
+        }
+      } catch (err) {
+        toast(`Doc search failed: ${err.message}`);
       }
     });
 

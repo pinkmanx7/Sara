@@ -1385,6 +1385,99 @@ class JarvisTestSuite(unittest.TestCase):
         self.assertEqual(prune.status_code, 200)
         self.assertTrue(prune.json()["ok"])
 
+    def test_all_5_advanced_features_suite(self) -> None:
+        html = self.client.get("/").text
+        for token in ("docVaultPanel", "createEncBackupBtn", "phoneSmartDigestBox", "hotkeyTrayBadge", "voiceCudaBadge"):
+            self.assertIn(token, html)
+
+        # 1. AES-256-GCM Encrypted Backup + DPAPI / Passphrase Decrypt-Restore + External Sync Dir
+        with tempfile.TemporaryDirectory() as sync_td:
+            sync_res = self.client.post("/api/system/backup/sync-dir", json={"backup_sync_dir": sync_td})
+            self.assertEqual(sync_res.status_code, 200)
+
+            self.client.post("/api/tasks", json={"title": "Encrypted Vault Marker Task", "priority": "urgent"})
+            enc = self.client.post("/api/system/backup/encrypted", json={"passphrase": "BossSecretKey!99"}).json()
+            self.assertTrue(enc["ok"])
+            self.assertTrue(enc["encrypted"])
+            self.assertTrue(enc["filename"].endswith(".saraenc"))
+            self.assertTrue((Path(sync_td) / enc["filename"]).exists())
+
+            self.client.post("/api/tasks", json={"title": "Ephemeral Post-Encrypt Task", "priority": "low"})
+            dec = self.client.post(
+                "/api/system/backup/decrypt-restore",
+                json={"filename": enc["filename"], "passphrase": "BossSecretKey!99"},
+            )
+            self.assertEqual(dec.status_code, 200)
+            self.assertTrue(dec.json()["restored"])
+            titles = [t["title"] for t in self.client.get("/api/tasks").json()]
+            self.assertIn("Encrypted Vault Marker Task", titles)
+            self.assertNotIn("Ephemeral Post-Encrypt Task", titles)
+
+        # 2. Hardware CUDA Whisper telemetry (guards against missing cuBLAS/cuDNN DLLs)
+        vt = self.client.get("/api/voice/engine-status")
+        self.assertEqual(vt.status_code, 200)
+        self.assertIn("cuda_available", vt.json())
+        self.assertIn("cuda_runtime_dlls", vt.json())
+        self.assertIn("whisper_device", vt.json())
+
+        # 3. Local Document & PDF Semantic RAG + tool execution
+        doc = self.client.post(
+            "/api/docs/index-text",
+            json={"title": "Architecture Spec", "filename": "arch_spec.md", "content": "SARA uses RTX 4050 CUDA Whisper and SQLite FTS5 vector chunks."},
+        )
+        self.assertEqual(doc.status_code, 201)
+        doc_id = doc.json()["id"]
+        sr = self.client.get("/api/docs/search?q=RTX+4050+CUDA+Whisper").json()
+        self.assertGreaterEqual(len(sr["results"]), 1)
+        self.assertEqual(sr["results"][0]["filename"], "arch_spec.md")
+        del_doc = self.client.delete(f"/api/docs/{doc_id}")
+        self.assertEqual(del_doc.status_code, 200)
+
+        # 4. Proactive Phone OTP / Finance / Urgent SMS Digest
+        st = self.client.get("/api/phone/status").json()
+        tok = st["pairing_token"]
+        wh = self.client.post(
+            "/api/phone/webhook",
+            headers={"X-Sara-Phone-Token": tok},
+            json={"channel": "sms", "sender": "ICICI", "body": "OTP 839201 for INR 2400 debited via UPI"},
+        )
+        self.assertEqual(wh.status_code, 201)
+        self.assertEqual(wh.json()["triage"]["otp_code"], "839201")
+        dig = self.client.get("/api/phone/digest").json()
+        self.assertGreaterEqual(dig["urgent_count"], 1)
+        self.assertEqual(dig["latest_otps"][0]["otp_code"], "839201")
+
+        # 5. Global Alt+Space Hotkey Quick Command Shell status + py_compile
+        tr = self.client.get("/api/pro/tray-status")
+        self.assertEqual(tr.status_code, 200)
+        self.assertTrue(tr.json()["tray_script_ready"])
+        self.assertEqual(tr.json()["hotkey"], "Alt+Space")
+
+        # 6. Inside-app "voice" command, fast voice command trainer/analytics & low-memory optimizer
+        vt_turn = self.client.post("/api/voice/alexa-turn", data={"text": "voice", "speak": "false"})
+        self.assertEqual(vt_turn.status_code, 200)
+        self.assertEqual(vt_turn.json()["ui_action"], "voice:listen")
+
+        tr_cmd = self.client.post(
+            "/api/voice/train-command",
+            json={"phrase": "check reactor status", "reply_template": "Reactor nominal, Boss.", "ui_action": "view:monitor"},
+        )
+        self.assertEqual(tr_cmd.status_code, 201)
+        hit_turn = self.client.post("/api/voice/alexa-turn", data={"text": "Hey SARA, check reactor status", "speak": "false"})
+        self.assertEqual(hit_turn.status_code, 200)
+        self.assertEqual(hit_turn.json()["ui_action"], "view:monitor")
+        self.assertIn("Reactor nominal", hit_turn.json()["reply"])
+
+        va = self.client.get("/api/voice/analytics").json()
+        self.assertGreaterEqual(va["trained_count"], 10)
+        self.assertGreaterEqual(va["total_fast_hits"], 1)
+
+        lm = self.client.post("/api/system/memory-optimize", json={"enabled": True})
+        self.assertEqual(lm.status_code, 200)
+        self.assertTrue(lm.json()["ok"])
+        launcher_src = Path("scripts/sara_launcher.pyw").read_text(encoding="utf-8")
+        self.assertIn("CREATE_BREAKAWAY_FROM_JOB", launcher_src)
+
 
 if __name__ == "__main__":
     unittest.main()

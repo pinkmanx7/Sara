@@ -487,15 +487,33 @@ def alexa_unified_turn(
     elif cmd_low in ("fullscreen", "full screen", "toggle fullscreen", "exit fullscreen"):
         ui_action = "fullscreen"
         res = {"reply": "Toggled full screen mode, Boss.", "conversation_id": conversation_id, "model_used": "sara-voice-ui", "tool_events": []}
+    elif cmd_low in ("voice", "voice mode", "start voice", "open voice", "voice listening", "voice listen"):
+        ui_action = "voice:listen"
+        res = {"reply": "Voice listening active, Boss. Go ahead.", "conversation_id": conversation_id, "model_used": "sara-voice-trainer", "tool_events": []}
+    elif cmd_low in ("stop voice", "voice stop", "pause voice"):
+        ui_action = "voice:stop"
+        res = {"reply": "Voice listening paused, Boss.", "conversation_id": conversation_id, "model_used": "sara-voice-trainer", "tool_events": []}
     elif cmd_low in ("open phone screen", "show phone screen"):
         ui_action = "phone_screen"
         res = {"reply": "Opened the Phone Screen Guild window, Boss.", "conversation_id": conversation_id, "model_used": "sara-voice-ui", "tool_events": []}
     else:
-        res = request.app.state.agent.handle_chat(
-            user_message=command_text,
-            conversation_id=conversation_id,
-            voice_fast_path=True,
-        )
+        from app.services.voice_command_trainer import analyze_voice_command
+
+        trained_hit = analyze_voice_command(request.app.state.db, command_text)
+        if trained_hit.get("matched"):
+            ui_action = str(trained_hit.get("ui_action") or "")
+            res = {
+                "reply": str(trained_hit.get("reply") or "Done, Boss."),
+                "conversation_id": conversation_id,
+                "model_used": f"sara-voice-trained ({trained_hit.get('latency_ms', 1)}ms)",
+                "tool_events": [],
+            }
+        else:
+            res = request.app.state.agent.handle_chat(
+                user_message=command_text,
+                conversation_id=conversation_id,
+                voice_fast_path=True,
+            )
     reply = (res.get("reply") or "").strip()
     audio_b64 = ""
     if speak and reply:
@@ -1029,3 +1047,148 @@ def restore_system_backup(payload: dict[str, str], request: Request) -> dict[str
         return restore_backup(request.app.state.db, fname)
     except (ValueError, FileNotFoundError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/system/backup/encrypted")
+def create_encrypted_system_backup(payload: dict[str, Any] | None = None, request: Request = None) -> dict[str, Any]:
+    from app.services.backup_storage import create_encrypted_backup
+
+    body = payload or {}
+    return create_encrypted_backup(
+        request.app.state.db,
+        passphrase=body.get("passphrase"),
+        keep_latest=int(body.get("keep_latest", 7)),
+        reason=str(body.get("reason") or "encrypted_vault"),
+    )
+
+
+@router.post("/system/backup/decrypt-restore")
+def decrypt_restore_system_backup(payload: dict[str, Any], request: Request) -> dict[str, Any]:
+    from app.services.backup_storage import decrypt_and_restore_backup
+
+    fname = str((payload or {}).get("filename") or "").strip()
+    if not fname:
+        raise HTTPException(status_code=400, detail="filename is required")
+    try:
+        return decrypt_and_restore_backup(request.app.state.db, fname, passphrase=payload.get("passphrase"))
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/system/backup/sync-dir")
+def set_backup_sync_directory(payload: dict[str, str], request: Request) -> dict[str, Any]:
+    sync_dir = str((payload or {}).get("backup_sync_dir") or "").strip()
+    request.app.state.db.set_setting("backup_sync_dir", sync_dir)
+    return {"ok": True, "backup_sync_dir": sync_dir}
+
+
+@router.get("/voice/engine-status")
+def voice_engine_status() -> dict[str, Any]:
+    from app.services.voice import get_voice_engine_telemetry
+
+    return get_voice_engine_telemetry()
+
+
+@router.get("/voice/analytics")
+def voice_command_analytics(request: Request) -> dict[str, Any]:
+    from app.services.voice_command_trainer import get_voice_analytics
+
+    return get_voice_analytics(request.app.state.db)
+
+
+@router.post("/voice/train-command", status_code=201)
+def train_voice_command_route(payload: dict[str, str], request: Request) -> dict[str, Any]:
+    from app.services.voice_command_trainer import train_voice_command
+
+    phrase = str(payload.get("phrase") or "").strip()
+    if not phrase:
+        raise HTTPException(status_code=400, detail="phrase is required")
+    return train_voice_command(
+        request.app.state.db,
+        phrase=phrase,
+        reply_template=str(payload.get("reply_template") or ""),
+        ui_action=str(payload.get("ui_action") or ""),
+        intent=str(payload.get("intent") or "custom_voice"),
+    )
+
+
+@router.get("/system/memory-optimize")
+def get_low_mem_status(request: Request) -> dict[str, Any]:
+    from app.services.low_mem import get_memory_stats
+
+    s = request.app.state.db.get_settings_map()
+    return {
+        "low_memory_mode": s.get("low_memory_mode", "true") == "true",
+        "ollama_keep_alive": s.get("ollama_keep_alive", "5m"),
+        **get_memory_stats(),
+    }
+
+
+@router.post("/system/memory-optimize")
+def run_low_mem_optimize(payload: dict[str, Any] | None = None, request: Request = None) -> dict[str, Any]:
+    from app.services.low_mem import apply_low_memory_profile
+
+    enabled = bool((payload or {}).get("enabled", True))
+    return apply_low_memory_profile(request.app.state.db, enabled=enabled)
+
+
+@router.get("/docs")
+def list_vault_docs(request: Request) -> list[dict[str, Any]]:
+    from app.services.doc_vault import list_documents
+
+    return list_documents(request.app.state.db)
+
+
+@router.post("/docs/upload", status_code=201)
+def upload_vault_doc(
+    request: Request,
+    file: UploadFile = File(...),
+    title: str = Form(default=""),
+) -> dict[str, Any]:
+    from app.services.doc_vault import index_document_bytes
+
+    raw = file.file.read()
+    try:
+        return index_document_bytes(request.app.state.db, title=title or (file.filename or "doc"), filename=file.filename or "doc.txt", raw=raw)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/docs/index-text", status_code=201)
+def index_text_vault_doc(payload: dict[str, str], request: Request) -> dict[str, Any]:
+    from app.services.doc_vault import index_document_bytes
+
+    title = str(payload.get("title") or "Quick Note").strip()
+    filename = str(payload.get("filename") or f"{_slugify(title)}.md").strip()
+    content = str(payload.get("content") or "").strip()
+    if not content:
+        raise HTTPException(status_code=400, detail="content is required")
+    return index_document_bytes(request.app.state.db, title=title, filename=filename, raw=content.encode("utf-8"))
+
+
+@router.get("/docs/search")
+def search_vault_docs(request: Request, q: str = "", limit: int = 5) -> dict[str, Any]:
+    from app.services.doc_vault import search_documents
+
+    return {"query": q, "results": search_documents(request.app.state.db, q, limit=limit)}
+
+
+@router.delete("/docs/{doc_id}")
+def remove_vault_doc(doc_id: int, request: Request) -> dict[str, Any]:
+    from app.services.doc_vault import delete_document
+
+    if not delete_document(request.app.state.db, doc_id):
+        raise HTTPException(status_code=404, detail="Document not found")
+    return {"deleted": True, "id": doc_id}
+
+
+@router.get("/pro/tray-status")
+def get_tray_hotkey_status() -> dict[str, Any]:
+    from app.config import BASE_DIR
+
+    tray_path = BASE_DIR / "scripts" / "sara_tray.pyw"
+    return {
+        "tray_script_ready": tray_path.exists(),
+        "hotkey": "Alt+Space",
+        "launcher_script": str(tray_path),
+    }

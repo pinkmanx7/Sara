@@ -127,16 +127,86 @@ def list_available_voices() -> list[dict[str, str]]:
     return voices
 
 
-def _get_whisper_model(multilingual: bool = False) -> Any:
+_WHISPER_RUNTIME: dict[str, Any] = {"device": "cpu", "compute_type": "int8", "cuda_count": 0}
+
+
+def _detect_cuda_count() -> int:
+    try:
+        import ctranslate2
+
+        cnt = int(ctranslate2.get_cuda_device_count())
+        if cnt <= 0:
+            return 0
+        # Verify cuBLAS + cuDNN runtime DLLs actually exist on Win32 before using CUDA,
+        # otherwise CTranslate2 can hang or fail inside native inference when toolkit isn't installed.
+        if os.name == "nt":
+            import ctypes
+
+            for req_dll in ("cublas64_12.dll",):
+                try:
+                    ctypes.WinDLL(req_dll)
+                except OSError:
+                    return 0
+            has_cudnn = False
+            for cudnn_dll in ("cudnn_ops64_8.dll", "cudnn64_9.dll", "cudnn64_8.dll"):
+                try:
+                    ctypes.WinDLL(cudnn_dll)
+                    has_cudnn = True
+                    break
+                except OSError:
+                    pass
+            if not has_cudnn:
+                return 0
+        return cnt
+    except Exception:
+        return 0
+
+
+def get_voice_engine_telemetry() -> dict[str, Any]:
+    cuda_cnt = _detect_cuda_count()
+    try:
+        import ctranslate2
+
+        raw_gpu_cnt = int(ctranslate2.get_cuda_device_count())
+    except Exception:
+        raw_gpu_cnt = 0
+    _WHISPER_RUNTIME["cuda_count"] = cuda_cnt
+    return {
+        "cuda_available": cuda_cnt > 0,
+        "cuda_devices": cuda_cnt,
+        "gpu_detected_raw": raw_gpu_cnt,
+        "cuda_runtime_dlls": cuda_cnt > 0,
+        "whisper_device": _WHISPER_RUNTIME["device"],
+        "compute_type": _WHISPER_RUNTIME["compute_type"],
+        "loaded_models": list(_whisper_models.keys()),
+        "piper_models": [m["name"] for m in list_piper_models()],
+        "bilingual": ["en", "ta"],
+    }
+
+
+def _get_whisper_model(multilingual: bool = False, force_cpu: bool = False) -> Any:
     model_id = "base" if multilingual else "base.en"
-    if model_id in _whisper_models:
-        return _whisper_models[model_id]
+    cache_key = f"{model_id}:{'cpu' if force_cpu else 'auto'}"
+    if cache_key in _whisper_models:
+        return _whisper_models[cache_key]
     with _whisper_lock:
-        if model_id not in _whisper_models:
+        if cache_key not in _whisper_models:
             from faster_whisper import WhisperModel
 
-            _whisper_models[model_id] = WhisperModel(model_id, device="cpu", compute_type="int8")
-    return _whisper_models[model_id]
+            cuda_cnt = 0 if force_cpu else _detect_cuda_count()
+            _WHISPER_RUNTIME["cuda_count"] = cuda_cnt
+            if cuda_cnt > 0:
+                try:
+                    _whisper_models[cache_key] = WhisperModel(model_id, device="cuda", compute_type="float16")
+                    _WHISPER_RUNTIME["device"] = "cuda"
+                    _WHISPER_RUNTIME["compute_type"] = "float16"
+                    return _whisper_models[cache_key]
+                except Exception:
+                    pass
+            _whisper_models[cache_key] = WhisperModel(model_id, device="cpu", compute_type="int8")
+            _WHISPER_RUNTIME["device"] = "cpu"
+            _WHISPER_RUNTIME["compute_type"] = "int8"
+    return _whisper_models[cache_key]
 
 
 def _decode_audio_to_16k_mono(file_path: str) -> Any:
@@ -185,15 +255,27 @@ def transcribe_audio_with_meta(
             if use_multi
             else "Hey Sara, Sara, open notepad, calculator, local files, workspace, mute volume, open projects, USD, INR, system status"
         )
-        segments, info = model.transcribe(
-            audio_np,
-            beam_size=2,
-            vad_filter=True,
-            vad_parameters={"min_silence_duration_ms": 400},
-            language=whisper_lang,
-            initial_prompt=prompt,
-        )
-        text = " ".join(seg.text.strip() for seg in segments if seg.text.strip()).strip()
+        try:
+            segments, info = model.transcribe(
+                audio_np,
+                beam_size=2,
+                vad_filter=True,
+                vad_parameters={"min_silence_duration_ms": 400},
+                language=whisper_lang,
+                initial_prompt=prompt,
+            )
+            text = " ".join(seg.text.strip() for seg in segments if seg.text.strip()).strip()
+        except Exception:
+            cpu_model = _get_whisper_model(multilingual=use_multi, force_cpu=True)
+            segments, info = cpu_model.transcribe(
+                audio_np,
+                beam_size=2,
+                vad_filter=True,
+                vad_parameters={"min_silence_duration_ms": 400},
+                language=whisper_lang,
+                initial_prompt=prompt,
+            )
+            text = " ".join(seg.text.strip() for seg in segments if seg.text.strip()).strip()
         detected = getattr(info, "language", None) or (whisper_lang or "en")
         return {"text": text, "language": str(detected)}
     finally:

@@ -193,7 +193,79 @@ def create_safe_backup(
         "sha256": zip_sha,
         "reason": reason,
         "rotated_removed": rotated,
+        "synced_path": _sync_to_external_dir(db, zip_path),
     }
+
+
+def _sync_to_external_dir(db: Any, file_path: Path) -> str:
+    """Optionally replicate backup archive to a user-configured OneDrive/Google Drive/LAN folder."""
+    sync_dir_raw = (db.get_settings_map().get("backup_sync_dir") or "").strip()
+    if not sync_dir_raw:
+        return ""
+    try:
+        dest_dir = Path(sync_dir_raw)
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest_file = dest_dir / file_path.name
+        shutil.copy2(file_path, dest_file)
+        return str(dest_file)
+    except Exception:
+        return ""
+
+
+def create_encrypted_backup(
+    db: Any,
+    passphrase: str | None = None,
+    keep_latest: int = 7,
+    reason: str = "encrypted_vault",
+) -> dict[str, Any]:
+    """Create an AES-256-GCM encrypted `.saraenc` backup protected by Windows DPAPI or passphrase."""
+    from app.services.vault_crypto import encrypt_file, ensure_vault_passphrase
+
+    res = create_safe_backup(db, keep_latest=keep_latest, reason=reason)
+    zip_path = Path(res["path"])
+    enc_path = zip_path.with_suffix(".saraenc")
+    secret = (passphrase or "").strip() or ensure_vault_passphrase(db)
+    encrypt_file(zip_path, enc_path, secret)
+    synced_enc = _sync_to_external_dir(db, enc_path)
+    db.log_activity("system.backup_encrypted", f"Encrypted AES-256 backup {enc_path.name}")
+    return {
+        "ok": True,
+        "filename": enc_path.name,
+        "zip_filename": res["filename"],
+        "size_kb": round(enc_path.stat().st_size / 1024.0, 1),
+        "encrypted": True,
+        "cipher": "AES-256-GCM (PBKDF2-SHA256 + Windows DPAPI)",
+        "synced_path": synced_enc,
+    }
+
+
+def decrypt_and_restore_backup(
+    db: Any,
+    filename: str,
+    passphrase: str | None = None,
+    backup_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Decrypt a `.saraenc` backup using DPAPI/passphrase and restore SQLite atomically."""
+    from app.services.vault_crypto import decrypt_file, ensure_vault_passphrase
+
+    clean_name = Path(filename or "").name.strip()
+    if not clean_name or not clean_name.endswith(".saraenc") or not set(clean_name).issubset(_SAFE_FILENAME_CHARS):
+        raise ValueError("Invalid encrypted backup filename.")
+    db_path = Path(getattr(db, "db_path", settings.db_path))
+    target_dir = (backup_dir or get_backup_dir(db_path)).resolve()
+    enc_path = (target_dir / clean_name).resolve()
+    if not str(enc_path).startswith(str(target_dir)) or not enc_path.exists():
+        raise FileNotFoundError(f"Encrypted backup '{clean_name}' not found.")
+
+    secret = (passphrase or "").strip() or ensure_vault_passphrase(db)
+    temp_zip = target_dir / f"_dec_{clean_name[:-8]}.zip"
+    try:
+        decrypt_file(enc_path, temp_zip, secret)
+        out = restore_backup(db, temp_zip.name, backup_dir=target_dir)
+    finally:
+        if temp_zip.exists():
+            temp_zip.unlink(missing_ok=True)
+    return {"ok": True, "restored": clean_name, "encrypted": True, **out}
 
 
 def _rotate_backups(backup_dir: Path, keep_latest: int = 7) -> int:
@@ -214,11 +286,16 @@ def list_backups(db: Any, backup_dir: Path | None = None) -> list[dict[str, Any]
     if not target_dir.exists():
         return []
     out: list[dict[str, Any]] = []
-    for p in sorted(target_dir.glob("sara_backup_*.zip"), key=lambda x: x.stat().st_mtime, reverse=True)[:30]:
+    for p in sorted(
+        list(target_dir.glob("sara_backup_*.zip")) + list(target_dir.glob("sara_backup_*.saraenc")),
+        key=lambda x: x.stat().st_mtime,
+        reverse=True,
+    )[:30]:
         st = p.stat()
         out.append(
             {
                 "filename": p.name,
+                "encrypted": p.suffix == ".saraenc",
                 "size_kb": round(st.st_size / 1024.0, 1),
                 "size_mb": round(st.st_size / (1024**2), 3),
                 "modified_at": datetime.fromtimestamp(st.st_mtime, tz=timezone.utc).isoformat(),

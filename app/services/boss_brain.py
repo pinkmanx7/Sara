@@ -96,6 +96,8 @@ class BossBrainService:
     def _init_schema(self) -> None:
         with self.connect() as conn:
             conn.executescript(BOSS_SCHEMA_SQL)
+            # Recover any stale 'running' todos from a prior crash so queue never stalls
+            conn.execute("UPDATE boss_todos SET status = 'queued' WHERE status = 'running'")
 
     def set_profile(self, key: str, value: str) -> None:
         now = utc_now()
@@ -326,8 +328,16 @@ class BossBrainService:
         output = ""
         try:
             if self.agent is not None:
-                res = self.agent.handle_chat(user_message=command)
-                output = (res.get("reply") or "Task executed.").strip()
+                direct = None
+                try:
+                    direct = self.agent._try_direct_command(command, conv_id=0, project_id=None)
+                except Exception:
+                    direct = None
+                if direct is not None:
+                    output = (direct[0] or "Task executed.").strip()
+                else:
+                    res = self.agent.handle_chat(user_message=command, voice_fast_path=True)
+                    output = (res.get("reply") or "Task executed.").strip()
             elif self.tool_executor is not None:
                 res = self.tool_executor.invoke("get_daily_briefing", {})
                 output = f"Executed briefing fallback for '{row['title']}': {res.get('output')}"
@@ -363,8 +373,10 @@ class BossBrainService:
         live_sync.broadcast("boss_todo.updated", updated)
         return updated
 
-    def run_pending_todos(self, limit: int = 3) -> list[dict[str, Any]]:
-        """Execute queued auto-executable Boss todos in priority order."""
+    def run_pending_todos(self, limit: int = 5) -> list[dict[str, Any]]:
+        """Execute queued auto-executable Boss todos concurrently with fast deterministic priority."""
+        from concurrent.futures import ThreadPoolExecutor
+
         with self.connect() as conn:
             rows = conn.execute(
                 """
@@ -375,9 +387,15 @@ class BossBrainService:
                 """,
                 (limit,),
             ).fetchall()
+        todo_ids = [int(r["id"]) for r in rows]
+        if not todo_ids:
+            return []
+        if len(todo_ids) == 1:
+            return [self.execute_todo(todo_ids[0])]
         results: list[dict[str, Any]] = []
-        for r in rows:
-            results.append(self.execute_todo(int(r["id"])))
+        with ThreadPoolExecutor(max_workers=min(4, len(todo_ids))) as pool:
+            for res in pool.map(self.execute_todo, todo_ids):
+                results.append(res)
         return results
 
     def get_prompt_context(self) -> str:

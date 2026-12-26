@@ -391,13 +391,13 @@ async function toggleVoiceMic() {
         }
         holoWaveState.micLevel = Math.min(1, peak * 3.5);
         const now = performance.now();
-        if (peak > 0.04) {
+        if (peak > 0.032) {
           heardSpeech = true;
           lastVoiceAt = now;
-        } else if (heardSpeech && now - lastVoiceAt > 1100) {
+        } else if (heardSpeech && now - lastVoiceAt > 650) {
           if (recorder.state === "recording") recorder.stop();
           return;
-        } else if (!heardSpeech && now - startedAt > 6500) {
+        } else if (!heardSpeech && now - startedAt > 4500) {
           if (recorder.state === "recording") recorder.stop();
           return;
         }
@@ -473,7 +473,12 @@ async function toggleVoiceMic() {
           if (badge) badge.textContent = `LANG: ${String(data.detected_language).toUpperCase()}`;
         }
         if (data.ui_action) {
-          if (data.ui_action.startsWith("view:")) switchView(data.ui_action.slice(5));
+          if (data.ui_action === "voice:listen") {
+            switchView("chat");
+            if (!state.isListening) setTimeout(toggleVoiceMic, 250);
+          } else if (data.ui_action === "voice:stop") {
+            if (state.isListening) toggleVoiceMic();
+          } else if (data.ui_action.startsWith("view:")) switchView(data.ui_action.slice(5));
           else if (data.ui_action === "new_chat") $("#sidebarNewChatBtn")?.click();
           else if (data.ui_action === "fullscreen") $("#fullscreenBtn")?.click();
           else if (data.ui_action === "phone_screen") $("#toggle-phone-screen-btn")?.click();
@@ -885,6 +890,22 @@ async function loadApprovals() {
 async function sendChatMessage(text, fromVoice = false) {
   const trimmed = text.trim();
   if (!trimmed) return;
+  const lowerCmd = trimmed.toLowerCase().replace(/[.!?]+$/g, "").trim();
+  if (["voice", "voice mode", "start voice", "open voice", "voice listen", "voice listening"].includes(lowerCmd)) {
+    switchView("chat");
+    appendMessageBubble("user", trimmed);
+    appendMessageBubble("assistant", "Voice listening active, Boss. Speak now.");
+    $("#chatInput").value = "";
+    if (!state.isListening) setTimeout(toggleVoiceMic, 120);
+    return;
+  }
+  if (["stop voice", "voice stop", "pause voice"].includes(lowerCmd)) {
+    appendMessageBubble("user", trimmed);
+    appendMessageBubble("assistant", "Voice listening paused.");
+    $("#chatInput").value = "";
+    if (state.isListening) toggleVoiceMic();
+    return;
+  }
   appendMessageBubble("user", trimmed);
   $("#chatInput").value = "";
   $("#sendChatBtn").disabled = true;
@@ -1239,10 +1260,15 @@ async function loadWakeStatus() {
 }
 
 async function loadPhoneBridge() {
-  const [pStatus, msgs] = await Promise.all([
+  const [pStatus, msgs, dig] = await Promise.all([
     api("/api/phone/status"),
     api("/api/phone/messages?limit=12"),
+    api("/api/phone/digest").catch(() => null),
   ]);
+
+  if ($("#phoneSmartDigestBox") && dig) {
+    $("#phoneSmartDigestBox").textContent = `SMART DIGEST: ${dig.summary} (${dig.total_scanned} scanned)`;
+  }
 
   renderPhoneDeviceDemo(pStatus.phone_device || {});
 
@@ -2780,6 +2806,7 @@ async function loadMemoryMatrixView() {
       api(`/api/pro/memory-graph?q=${encodeURIComponent(q)}`),
       refreshProTelemetry(),
       loadMemoryVaultList(),
+      loadDocVault(),
     ]);
     renderMemoryGraphSvg(graph);
   } catch (err) {
@@ -3236,7 +3263,33 @@ async function loadStorageAndBackups() {
   const bkEl = $("#backupSnapshotsList");
   if (!sumEl && !bkEl) return;
   try {
-    const [st, bk] = await Promise.all([api("/api/system/storage"), api("/api/system/backups")]);
+    const [st, bk, vt, tr, va, lm] = await Promise.all([
+      api("/api/system/storage"),
+      api("/api/system/backups"),
+      api("/api/voice/engine-status").catch(() => null),
+      api("/api/pro/tray-status").catch(() => null),
+      api("/api/voice/analytics").catch(() => null),
+      api("/api/system/memory-optimize").catch(() => null),
+    ]);
+    if ($("#voiceAnalyticsBox") && va) {
+      $("#voiceAnalyticsBox").textContent = `${va.trained_count} phrases · ${va.total_fast_hits} hits · avg ${va.avg_fast_latency_ms}ms`;
+    }
+    if ($("#voiceTrainedList") && va && Array.isArray(va.commands)) {
+      $("#voiceTrainedList").innerHTML = va.commands.slice(0, 10).map((c) => `
+        <span class="px-2 py-0.5 rounded bg-dark-surface-container-lowest border border-dark-outline-variant text-dark-primary">&quot;${escapeHtml(c.phrase)}&quot; (${c.hit_count})</span>
+      `).join("");
+    }
+    if ($("#lowMemStatusBox") && lm) {
+      $("#lowMemStatusBox").textContent = `RSS: ${lm.process_rss_mb} MB · KeepAlive: ${lm.ollama_keep_alive}`;
+    }
+    if ($("#voiceCudaBadge") && vt) {
+      $("#voiceCudaBadge").textContent = vt.cuda_available
+        ? `STT: RTX CUDA (${vt.cuda_devices} GPU · ${vt.whisper_device})`
+        : `STT: CPU (${vt.whisper_device} ${vt.compute_type})`;
+    }
+    if ($("#hotkeyTrayBadge") && tr) {
+      $("#hotkeyTrayBadge").textContent = tr.tray_script_ready ? `Hotkey: ${tr.hotkey} Shell Ready` : "Hotkey Ready";
+    }
     if (sumEl) {
       const badge = st.within_budget ? "WITHIN 10 GB BUDGET" : "OVER 10 GB CAP";
       sumEl.innerHTML = `<strong class="${st.within_budget ? "text-success" : "text-dark-tertiary"}">${badge}</strong> · Active AI Stack: <strong>${st.active_stack_gb} GB</strong> / ${st.budget_gb} GB (${st.usage_pct}%) · Backups: ${st.backups_mb} MB`;
@@ -3265,12 +3318,40 @@ async function loadStorageAndBackups() {
         btn.addEventListener("click", async () => {
           const fname = btn.dataset.restoreBackup;
           if (!window.confirm(`Restore personal data from ${fname}?`)) return;
-          await api("/api/system/backup/restore", { method: "POST", body: JSON.stringify({ filename: fname }) });
+          await api(fname.endsWith(".saraenc") ? "/api/system/backup/decrypt-restore" : "/api/system/backup/restore", {
+            method: "POST",
+            body: JSON.stringify({ filename: fname }),
+          });
           toast(`Restored ${fname}`, "success");
           await Promise.all([refreshHealth(), loadProjectsAndTasks(), loadSettings()]);
         });
       });
     }
+  } catch (_) {}
+}
+
+async function loadDocVault() {
+  const box = $("#docVaultList");
+  if (!box) return;
+  try {
+    const docs = await api("/api/docs");
+    box.innerHTML = (Array.isArray(docs) && docs.length)
+      ? docs.map((d) => `
+        <div class="p-2.5 rounded bg-dark-surface-container-lowest border border-dark-outline-variant flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <strong class="text-dark-primary block truncate">${escapeHtml(d.title)}</strong>
+            <span class="font-mono text-[10px] text-dark-on-surface-variant">${escapeHtml(d.file_type)} · ${d.chunk_count} chunks</span>
+          </div>
+          <button type="button" class="text-dark-error text-xs px-1.5" data-del-doc="${d.id}">✕</button>
+        </div>
+      `).join("")
+      : `<div class="md:col-span-3 text-dark-on-surface-variant">No local docs or PDFs indexed yet.</div>`;
+    $$("#docVaultList [data-del-doc]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        await api(`/api/docs/${btn.dataset.delDoc}`, { method: "DELETE" });
+        loadDocVault();
+      });
+    });
   } catch (_) {}
 }
 
@@ -3281,10 +3362,82 @@ function bindStorageBackupEvents() {
     loadStorageAndBackups();
   });
 
+  $("#createEncBackupBtn")?.addEventListener("click", async () => {
+    const pass = window.prompt("Optional encryption passphrase (leave blank to use hardware Windows DPAPI key):", "");
+    if (pass === null) return;
+    const res = await api("/api/system/backup/encrypted", {
+      method: "POST",
+      body: JSON.stringify({ passphrase: pass.trim() || null, keep_latest: 7 }),
+    });
+    toast(`Encrypted Vault saved: ${res.filename} (${res.cipher})`, "success");
+    loadStorageAndBackups();
+  });
+
+  $("#backupSyncDirForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const dir = ($("#backupSyncDirInput")?.value || "").trim();
+    await api("/api/system/backup/sync-dir", { method: "POST", body: JSON.stringify({ backup_sync_dir: dir }) });
+    toast(dir ? `Sync folder active: ${dir}` : "Cleared external sync folder", "success");
+  });
+
   $("#pruneStorageBtn")?.addEventListener("click", async () => {
     const res = await api("/api/system/storage/prune", { method: "POST", body: JSON.stringify({ keep_backups: 7, max_screenshot_days: 7 }) });
     toast(`Pruned ${res.deleted_screenshots} old shots · Compacted DB`, "success");
     loadStorageAndBackups();
+  });
+
+  $("#lowMemOptimizeBtn")?.addEventListener("click", async () => {
+    const res = await api("/api/system/memory-optimize", { method: "POST", body: JSON.stringify({ enabled: true }) });
+    toast(`RAM trimmed: ${res.before_rss_mb} MB -> ${res.after_rss_mb} MB (reclaimed ${res.reclaimed_mb} MB)`, "success");
+    loadStorageAndBackups();
+  });
+
+  $("#vtSaveBtn")?.addEventListener("click", async () => {
+    const phrase = ($("#vtPhraseInput")?.value || "").trim();
+    const reply = ($("#vtReplyInput")?.value || "").trim();
+    if (!phrase || !reply) {
+      toast("Enter both phrase and trained reply", "error");
+      return;
+    }
+    const saved = await api("/api/voice/train-command", {
+      method: "POST",
+      body: JSON.stringify({ phrase, reply_template: reply }),
+    });
+    $("#vtPhraseInput").value = "";
+    $("#vtReplyInput").value = "";
+    toast(`Trained '${saved.phrase}' (${saved.intent})`, "success");
+    loadStorageAndBackups();
+  });
+
+  $("#docUploadForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const file = $("#docFileInput")?.files?.[0];
+    if (!file) return;
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("title", file.name);
+    const res = await fetch("/api/docs/upload", { method: "POST", body: fd });
+    if (!res.ok) {
+      toast("Failed to index file", "error");
+      return;
+    }
+    const d = await res.json();
+    $("#docFileInput").value = "";
+    toast(`Indexed ${d.filename} (${d.chunk_count} chunks)`, "success");
+    loadDocVault();
+  });
+
+  $("#docSearchForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const q = ($("#docSearchInput")?.value || "").trim();
+    if (!q) return;
+    const res = await api(`/api/docs/search?q=${encodeURIComponent(q)}&limit=5`);
+    const out = $("#docSearchResults");
+    if (out) {
+      out.innerHTML = (res.results || []).length
+        ? res.results.map((r) => `<div class="p-2 rounded bg-dark-surface-container-lowest border border-dark-outline-variant"><strong class="text-dark-primary">${escapeHtml(r.filename)}</strong> (${r.score}): ${escapeHtml(r.excerpt)}</div>`).join("")
+        : `<div class="text-dark-on-surface-variant">No matching chunks found.</div>`;
+    }
   });
 }
 

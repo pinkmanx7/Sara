@@ -600,6 +600,21 @@ OLLAMA_TOOLS_SCHEMA: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "doc_search",
+            "description": "Search indexed local documents and PDFs in SARA's zero-cloud semantic document vault.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string"},
+                    "limit": {"type": "integer"},
+                },
+                "required": ["query"],
+            },
+        },
+    },
 ]
 
 CONFIRM_REQUIRED_TOOLS = {
@@ -1385,6 +1400,13 @@ class ToolExecutor:
                 "status": get_plane_status(self.db),
                 "works": list_work_items(self.db, category=args.get("category"), state=args.get("state")),
             }
+
+        if tool_name == "doc_search":
+            from app.services.doc_vault import search_documents
+
+            q = str(args.get("query") or "").strip()
+            lim = int(args.get("limit") or 5)
+            return {"query": q, "results": search_documents(self.db, q, limit=lim)}
 
         raise ValueError(f"Unknown tool: {tool_name}")
 

@@ -84,3 +84,82 @@ def push_to_ntfy_if_configured(db: Database, title: str, body: str, topic_url: s
             return resp.status_code < 400
     except Exception:
         return False
+
+
+def triage_phone_message(item: dict[str, Any]) -> dict[str, Any]:
+    """Score incoming SMS/notification by OTP, Finance/Bank, Security, or Call urgency."""
+    import re
+
+    text = f"{item.get('title', '')} {item.get('sender', '')} {item.get('app_name', '')} {item.get('body', '')}"
+    low = text.lower()
+    score = 15
+    category = "general"
+    otp_code = ""
+
+    otp_hit = re.search(r"(?:otp|verification code|code|pin)\D{0,16}(\b\d{4,8}\b)", text, flags=re.IGNORECASE)
+    if otp_hit or ("otp" in low and re.search(r"\b\d{4,8}\b", text)):
+        code_m = otp_hit.group(1) if otp_hit else re.search(r"\b(\d{4,8})\b", text).group(1)
+        otp_code = code_m
+        score = max(score, 95)
+        category = "otp"
+
+    if any(k in low for k in ("debited", "credited", "upi", "bank", "rs.", "inr", "payment", "card ending", "txn", "balance")):
+        score = max(score, 85 if category != "otp" else 96)
+        if category == "general":
+            category = "finance"
+
+    if any(k in low for k in ("security alert", "suspicious", "login", "password reset", "2fa", "unauthorized")):
+        score = max(score, 90)
+        if category == "general":
+            category = "security"
+
+    if any(k in low for k in ("missed call", "urgent", "asap", "emergency", "deadline", "boss", "meeting now")):
+        score = max(score, 78)
+        if category == "general":
+            category = "urgent"
+
+    tier = "critical" if score >= 90 else ("high" if score >= 75 else "normal")
+    return {"category": category, "priority_score": score, "urgency_tier": tier, "otp_code": otp_code}
+
+
+def get_urgent_phone_digest(db: Database, limit: int = 25) -> dict[str, Any]:
+    """Produce a priority-sorted phone OTP, finance, and urgent SMS digest."""
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT * FROM phone_messages WHERE direction = 'inbound' ORDER BY id DESC LIMIT ?",
+            (max(5, int(limit)),),
+        ).fetchall()
+
+    triaged: list[dict[str, Any]] = []
+    latest_otps: list[dict[str, Any]] = []
+    finance_count = 0
+    urgent_count = 0
+    for r in rows:
+        item = dict(r)
+        meta = triage_phone_message(item)
+        item["triage"] = meta
+        triaged.append(item)
+        if meta["otp_code"]:
+            latest_otps.append({"otp_code": meta["otp_code"], "sender": item.get("sender") or item.get("app_name"), "id": item["id"]})
+        if meta["category"] == "finance":
+            finance_count += 1
+        if meta["priority_score"] >= 75:
+            urgent_count += 1
+
+    triaged.sort(key=lambda x: (x["triage"]["priority_score"], x["id"]), reverse=True)
+    summary_parts: list[str] = []
+    if latest_otps:
+        summary_parts.append(f"Latest OTP {latest_otps[0]['otp_code']}")
+    if finance_count:
+        summary_parts.append(f"{finance_count} finance/bank alerts")
+    if urgent_count:
+        summary_parts.append(f"{urgent_count} high-priority messages")
+    summary = " · ".join(summary_parts) if summary_parts else "Inbox calm — no urgent OTP or financial alerts."
+    return {
+        "total_scanned": len(triaged),
+        "urgent_count": urgent_count,
+        "finance_count": finance_count,
+        "latest_otps": latest_otps[:5],
+        "summary": summary,
+        "items": triaged[:15],
+    }

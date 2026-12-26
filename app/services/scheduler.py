@@ -76,8 +76,11 @@ class BackgroundScheduler:
             self._last_backup_check_mono = now_m
             try:
                 from app.services.backup_storage import run_auto_backup_if_due
+                from app.services.low_mem import trim_process_memory
 
                 run_auto_backup_if_due(self.db, interval_hours=24.0)
+                if self.db.get_settings_map().get("low_memory_mode", "true") == "true":
+                    trim_process_memory()
             except Exception:
                 pass
         return {

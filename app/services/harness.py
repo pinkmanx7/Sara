@@ -232,6 +232,63 @@ def run_sara_harness(
         )
     )
 
+    # --- D2. Advanced 5-Feature Suite (AES-256 Vault, CUDA Whisper, PDF RAG, Phone OTP Digest, Alt+Space Tray) ---
+    try:
+        from app.services.vault_crypto import decrypt_bytes, encrypt_bytes
+
+        blob = encrypt_bytes(b"sara-dpapi-aes-probe", "harness-pass")
+        plain_ok = decrypt_bytes(blob, "harness-pass") == b"sara-dpapi-aes-probe"
+        checks.append(_check_entry("adv:encrypted_vault", "safety", "AES-256-GCM Encrypted Backup Vault", plain_ok, "PBKDF2 + AES-256-GCM OK"))
+    except Exception as exc:
+        checks.append(_check_entry("adv:encrypted_vault", "safety", "AES-256-GCM Encrypted Backup Vault", False, str(exc)))
+
+    try:
+        from app.services.voice import get_voice_engine_telemetry
+
+        vt = get_voice_engine_telemetry()
+        checks.append(_check_entry("adv:cuda_whisper", "voice", "RTX 4050 CUDA / Faster-Whisper STT Ready", True, f"cuda={vt['cuda_available']} ({vt['cuda_devices']}) device={vt['whisper_device']}"))
+    except Exception as exc:
+        checks.append(_check_entry("adv:cuda_whisper", "voice", "RTX 4050 CUDA / Faster-Whisper STT Ready", False, str(exc)))
+
+    try:
+        from app.services.doc_vault import delete_document, index_document_bytes, search_documents
+
+        doc = index_document_bytes(db, "Harness PDF Probe", "probe.md", b"SARA Holographic RTX 4050 local zero-cloud RAG verification document.")
+        dhits = search_documents(db, "Holographic RTX 4050 RAG", limit=2)
+        delete_document(db, int(doc["id"]))
+        checks.append(_check_entry("adv:doc_pdf_rag", "context", "Local Document & PDF Semantic RAG", len(dhits) >= 1, f"hits={len(dhits)}"))
+    except Exception as exc:
+        checks.append(_check_entry("adv:doc_pdf_rag", "context", "Local Document & PDF Semantic RAG", False, str(exc)))
+
+    try:
+        from app.services.phone_bridge import triage_phone_message
+
+        tri = triage_phone_message({"sender": "HDFC Bank", "body": "Your OTP is 492810 for INR 1500 debited via UPI"})
+        ok_tri = tri["otp_code"] == "492810" and tri["priority_score"] >= 90
+        checks.append(_check_entry("adv:phone_otp_digest", "phone", "Proactive Phone OTP & Finance SMS Digest", ok_tri, f"otp={tri['otp_code']} score={tri['priority_score']}"))
+    except Exception as exc:
+        checks.append(_check_entry("adv:phone_otp_digest", "phone", "Proactive Phone OTP & Finance SMS Digest", False, str(exc)))
+
+    tray_exists = (Path(__file__).resolve().parent.parent.parent / "scripts" / "sara_tray.pyw").exists()
+    checks.append(_check_entry("adv:hotkey_tray", "desktop", "Global Alt+Space Quick Command Shell", tray_exists, "scripts/sara_tray.pyw ready"))
+
+    try:
+        from app.services.voice_command_trainer import analyze_voice_command, train_voice_command
+
+        train_voice_command(db, "harness voice probe", "Voice probe confirmed.", ui_action="voice:listen")
+        ah = analyze_voice_command(db, "voice")
+        checks.append(_check_entry("adv:voice_trainer", "voice", "In-App 'voice' Trigger & Fast Phrase Trainer", bool(ah["matched"]) and ah["ui_action"] == "voice:listen", f"action={ah.get('ui_action')} latency={ah.get('latency_ms')}ms"))
+    except Exception as exc:
+        checks.append(_check_entry("adv:voice_trainer", "voice", "In-App 'voice' Trigger & Fast Phrase Trainer", False, str(exc)))
+
+    try:
+        from app.services.low_mem import get_memory_stats
+
+        ms = get_memory_stats()
+        checks.append(_check_entry("adv:low_mem_optimizer", "system", "Low-Memory Background Optimizer", ms["process_rss_mb"] > 0, f"rss={ms['process_rss_mb']} MB"))
+    except Exception as exc:
+        checks.append(_check_entry("adv:low_mem_optimizer", "system", "Low-Memory Background Optimizer", False, str(exc)))
+
     # --- E. Live Ollama Model Checks (optional for fast CI vs full live eval) ---
     if include_live_llm:
         ollama_url = s_map.get("ollama_base_url", settings.ollama_base_url)

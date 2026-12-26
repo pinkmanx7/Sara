@@ -58,9 +58,27 @@ def _spawn_background_server() -> None:
     err_log = (data_dir / "autostart.err.log").open("a", encoding="utf-8", errors="ignore")
     flags = 0
     if sys.platform == "win32":
-        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) | getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
+        flags = (
+            getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+            | getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
+            | getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0x01000000)
+        )
     subprocess.Popen(
-        [_find_pythonw(), "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"],
+        [
+            _find_pythonw(),
+            "-m",
+            "uvicorn",
+            "app.main:app",
+            "--host",
+            "0.0.0.0",
+            "--port",
+            "8000",
+            "--workers",
+            "1",
+            "--no-access-log",
+            "--limit-concurrency",
+            "64",
+        ],
         cwd=str(ROOT),
         stdout=out_log,
         stderr=err_log,
@@ -75,6 +93,23 @@ def _open_or_focus_hud() -> None:
         from app.services.wake_word import open_sara_app
 
         open_sara_app(APP_URL, fullscreen=False)
+    except Exception:
+        pass
+
+
+def _ensure_hotkey_tray_running() -> None:
+    """Ensure the Alt+Space quick-command shell runs silently once alongside SARA."""
+    tray_script = ROOT / "scripts" / "sara_tray.pyw"
+    if not tray_script.exists() or sys.platform != "win32":
+        return
+    try:
+        handle = ctypes.windll.kernel32.CreateMutexW(None, False, "Local\\SARA_AGENT_TRAY_MUTEX")
+        err = ctypes.windll.kernel32.GetLastError()
+        if err == 183:  # Already running
+            return
+        ctypes.windll.kernel32.CloseHandle(handle)
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) | getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
+        subprocess.Popen([_find_pythonw(), str(tray_script)], cwd=str(ROOT), creationflags=flags, close_fds=True)
     except Exception:
         pass
 
@@ -147,6 +182,7 @@ def main() -> None:
     args = parser.parse_args()
 
     _mutex_handle, acquired = _acquire_single_instance_mutex()
+    _ensure_hotkey_tray_running()
     if _is_server_alive():
         if not args.startup and not args.no_browser:
             _open_or_focus_hud()

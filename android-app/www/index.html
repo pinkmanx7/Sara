@@ -292,6 +292,7 @@
           <button id="autoSpeakVoiceBtn" class="chip active" type="button">Voice Reply: ON</button>
         </div>
         <div class="row">
+          <button type="button" class="chip" data-voice-cmd="voice">voice</button>
           <button type="button" class="chip" data-voice-cmd="Give me today's briefing">Morning Briefing</button>
           <button type="button" class="chip" data-voice-cmd="system status">System Telemetry</button>
         </div>
@@ -394,6 +395,11 @@
       </div>
 
       <div class="card">
+        <div class="card-title">Smart Phone OTP &amp; Urgent SMS Digest</div>
+        <div id="mobilePhoneDigestBox" class="brand-host">Scanning OTPs &amp; urgent alerts...</div>
+      </div>
+
+      <div class="card">
         <div class="card-title">Synced Reminders</div>
         <div id="remindersList" style="display:flex;flex-direction:column;gap:8px;"></div>
       </div>
@@ -458,8 +464,14 @@
         <div id="phoneTelemetry" class="brand-host">Battery &amp; Network: checking...</div>
         <div class="row" style="margin-top:8px;">
           <button id="mobileBackupNowBtn" class="btn" type="button" style="flex:1;">Hot Backup PC</button>
-          <button id="mobilePruneBtn" class="btn secondary" type="button" style="flex:1;">Prune &amp; Vacuum</button>
+          <button id="mobileEncBackupBtn" class="btn secondary" type="button" style="flex:1;">AES-256 Vault</button>
+          <button id="mobilePruneBtn" class="btn secondary" type="button" style="flex:1;">Prune DB</button>
         </div>
+        <div class="row" style="margin-top:8px;flex-wrap:nowrap;">
+          <input id="mobileDocSearchInput" type="text" placeholder="Search indexed PC docs/PDFs..." style="flex:1;margin:0;" />
+          <button id="mobileDocSearchBtn" class="chip active" style="flex:0 0 auto;" type="button">Search</button>
+        </div>
+        <div id="mobileDocResults" class="brand-host" style="margin-top:4px;"></div>
         <div class="row" style="margin-top:6px;">
           <button id="exportBackupBtn" class="btn secondary" type="button" style="flex:1;">Export Local JSON</button>
           <button id="clearCacheBtn" class="btn secondary" type="button" style="flex:1;">Clear Cache</button>

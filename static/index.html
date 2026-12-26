@@ -481,6 +481,7 @@ globalThis.tailwind.config = {
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
+              <button type="button" class="chip-btn px-3 py-1 rounded-full bg-dark-surface-container-low border border-dark-outline-variant font-label text-label-sm text-dark-primary hover:border-dark-primary" data-prompt="voice">/voice</button>
               <button type="button" class="chip-btn px-3 py-1 rounded-full bg-dark-surface-container-low border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary" data-prompt="List my open tasks">/tasks</button>
               <button type="button" class="chip-btn px-3 py-1 rounded-full bg-dark-surface-container-low border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary" data-prompt="list local files in workspace">/files</button>
               <button type="button" class="chip-btn px-3 py-1 rounded-full bg-dark-surface-container-low border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary" data-prompt="Convert 100 USD into INR">/usd to inr</button>
@@ -675,6 +676,26 @@ globalThis.tailwind.config = {
           <button type="button" class="pill-filter px-3 py-1 rounded-full bg-dark-surface-container-lowest border border-dark-outline-variant text-xs font-bold" data-mem-kind="daily_summary">Daily Summaries</button>
         </div>
         <div id="memoryVaultList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-80 overflow-y-auto"></div>
+      </div>
+
+      <!-- Zero-Cloud Local Document & PDF Semantic RAG Vault -->
+      <div id="docVaultPanel" class="holo-panel p-5 flex flex-col gap-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="font-display text-lg font-bold text-dark-primary">Local Document &amp; PDF Semantic Vault (Zero-Cloud RAG)</h3>
+            <p class="text-xs text-dark-on-surface-variant">Index `.pdf`, `.md`, `.txt`, `.py`, `.csv` files locally into FTS5 + `nomic-embed-text` for private instant answers.</p>
+          </div>
+          <form id="docUploadForm" class="flex flex-wrap items-center gap-2">
+            <input id="docFileInput" type="file" accept=".pdf,.txt,.md,.py,.csv,.json,.log" class="text-xs text-dark-on-surface-variant" required>
+            <button type="submit" class="px-3 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container text-xs font-bold">+ Index Doc/PDF</button>
+          </form>
+        </div>
+        <form id="docSearchForm" class="flex gap-2">
+          <input id="docSearchInput" type="text" placeholder="Search across your indexed PDFs and local docs..." class="flex-1 rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-3 py-2 text-sm text-dark-on-surface">
+          <button type="submit" class="px-4 py-2 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs font-bold hover:border-dark-primary">Search Vault</button>
+        </form>
+        <div id="docSearchResults" class="flex flex-col gap-1.5 text-xs"></div>
+        <div id="docVaultList" class="grid grid-cols-1 md:grid-cols-3 gap-2 text-xs">Loading indexed documents...</div>
       </div>
     </section>
 
@@ -1038,6 +1059,19 @@ globalThis.tailwind.config = {
               <button type="button" id="saveWakeWordsBtn" class="px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-primary text-dark-primary text-xs font-bold">Save Wake Words</button>
             </div>
           </div>
+
+          <div class="pt-3 border-t border-dark-outline-variant flex flex-col gap-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <strong class="text-xs text-dark-primary">Voice Command Trainer &amp; Fast Analyzer (&quot;voice&quot; activates Mic)</strong>
+              <span id="voiceAnalyticsBox" class="font-mono text-[11px] text-dark-on-surface-variant">Loading voice stats...</span>
+            </div>
+            <div id="voiceTrainerInputs" class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <input id="vtPhraseInput" type="text" placeholder="Phrase (e.g. start patrol)" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-2.5 py-1.5 text-xs text-dark-on-surface">
+              <input id="vtReplyInput" type="text" placeholder="Trained fast reply..." class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-2.5 py-1.5 text-xs text-dark-on-surface">
+              <button type="button" id="vtSaveBtn" class="px-3 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container text-xs font-bold">+ Train Voice Phrase</button>
+            </div>
+            <div id="voiceTrainedList" class="flex flex-wrap gap-1.5 text-[11px] font-mono"></div>
+          </div>
         </form>
       </div>
 
@@ -1184,6 +1218,7 @@ globalThis.tailwind.config = {
               <input id="phoneSendBody" type="text" placeholder="Message text..." required class="flex-1 rounded bg-dark-surface-container-lowest border border-dark-outline-variant p-2 text-sm">
               <button type="submit" class="px-4 py-2 rounded bg-dark-primary-container text-dark-on-primary-container text-sm font-bold">Send</button>
             </form>
+            <div id="phoneSmartDigestBox" class="p-2.5 rounded bg-dark-surface-container-lowest border border-dark-outline-variant font-mono text-xs text-dark-primary">Scanning OTP &amp; urgent alerts...</div>
             <div id="phoneMessagesList" class="flex flex-col gap-2 text-sm text-dark-on-surface-variant">No phone messages synced yet.</div>
           </div>
         </div>
@@ -1231,9 +1266,20 @@ globalThis.tailwind.config = {
               </div>
               <div class="flex flex-wrap gap-2">
                 <button type="button" id="pruneStorageBtn" class="px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs font-bold hover:border-dark-primary">Prune &amp; Vacuum</button>
+                <button type="button" id="createEncBackupBtn" class="px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-primary text-dark-primary text-xs font-bold">+ AES-256 Vault</button>
                 <button type="button" id="createBackupBtn" class="px-3 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container text-xs font-bold">+ Backup Now</button>
               </div>
             </div>
+            <div class="flex flex-wrap gap-2 font-mono text-[11px]">
+              <span id="voiceCudaBadge" class="px-2 py-0.5 rounded bg-dark-surface-container-lowest border border-dark-outline-variant text-dark-primary">STT: checking...</span>
+              <span id="hotkeyTrayBadge" class="px-2 py-0.5 rounded bg-dark-surface-container-lowest border border-dark-outline-variant text-success">Hotkey: Alt+Space Ready</span>
+              <span id="lowMemStatusBox" class="px-2 py-0.5 rounded bg-dark-surface-container-lowest border border-dark-outline-variant text-dark-on-surface-variant">RAM: checking...</span>
+              <button type="button" id="lowMemOptimizeBtn" class="px-2.5 py-0.5 rounded bg-dark-surface-container-high border border-dark-primary text-dark-primary font-bold">Trim RAM Now</button>
+            </div>
+            <form id="backupSyncDirForm" class="flex flex-wrap gap-2">
+              <input id="backupSyncDirInput" type="text" placeholder="Optional OneDrive / Google Drive / NAS backup sync folder..." class="flex-1 min-w-[220px] rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-3 py-1.5 text-xs text-dark-on-surface">
+              <button type="submit" class="px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs font-bold">Save Sync Folder</button>
+            </form>
             <div id="storageGuardSummary" class="font-mono text-xs text-dark-on-surface">Scanning disk usage...</div>
             <div id="storageBreakdownList" class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs"></div>
             <div class="pt-2 border-t border-dark-outline-variant flex flex-col gap-2">

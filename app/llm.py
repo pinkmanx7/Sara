@@ -813,6 +813,19 @@ class JarvisAgent:
 
         if lower.startswith(("remember ", "note:", "save memory", "fact:")):
             clean = re.sub(r"^(remember\s+that|remember|note:|save memory:?|fact:)\s*", "", text, flags=re.IGNORECASE).strip()
+            if clean:
+                res = self.tool_executor.invoke("save_memory", {"content": clean, "kind": "fact"}, conversation_id=conv_id)
+                events.append(res)
+                return f"Saved to long-term memory: _{clean}_", events
+
+        try:
+            from app.services.voice_command_trainer import analyze_voice_command
+
+            vhit = analyze_voice_command(self.db, text)
+            if vhit.get("matched") and float(vhit.get("confidence", 0.0)) >= 0.88:
+                return str(vhit.get("reply") or "Done, Boss."), events
+        except Exception:
+            pass
             res = self.tool_executor.invoke("save_memory", {"content": clean, "kind": "fact", "project_id": project_id}, conversation_id=conv_id)
             events.append(res)
             err = self._tool_error(res, "store that memory")

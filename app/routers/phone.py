@@ -99,7 +99,9 @@ def phone_inbound_webhook(
     db = request.app.state.db
     if not verify_phone_token(db, x_sara_phone_token):
         raise HTTPException(status_code=401, detail="Invalid or missing X-Sara-Phone-Token")
-    return record_phone_event(
+    from app.services.phone_bridge import triage_phone_message
+
+    ev = record_phone_event(
         db=db,
         direction="inbound",
         channel=payload.channel,
@@ -110,6 +112,15 @@ def phone_inbound_webhook(
         title=payload.title,
         status="received",
     )
+    ev["triage"] = triage_phone_message(ev)
+    return ev
+
+
+@router.get("/digest")
+def phone_smart_digest(request: Request, limit: int = 25) -> dict[str, Any]:
+    from app.services.phone_bridge import get_urgent_phone_digest
+
+    return get_urgent_phone_digest(request.app.state.db, limit=limit)
 
 
 @router.get("/messages")
