@@ -228,9 +228,9 @@ globalThis.tailwind.config = {
       <button class="nav-btn px-2.5 py-1 rounded text-xs font-headline border border-transparent hover:border-dark-outline-variant" data-view="system" data-hub-group="system" type="button">Settings</button>
     </div>
 
-    <!-- MK-VI Spatial Workspace Container (Collapsible Left Nav Rail + Active Stage) -->
-    <div id="mk6ShellRow" class="flex-1 flex gap-5 items-start">
-      <aside id="mk6SideRail" class="hidden lg:flex flex-col justify-between w-48 shrink-0 sticky top-3 rounded-xl bg-dark-surface-container-low/90 border border-dark-outline-variant/50 p-2.5 min-h-[700px]">
+    <!-- MK-VI Spatial Workspace Container (Left Nav Rail + Active Stage) -->
+    <div id="mk6ShellRow" class="flex-1 flex gap-4 items-stretch">
+      <aside id="mk6SideRail" class="mk6-side-rail">
         <div class="flex flex-col gap-1">
           <div class="px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider text-dark-on-surface-variant">SARA MK-VI</div>
           <button type="button" class="mk6-side-btn active" data-side-view="chat">
@@ -272,6 +272,21 @@ globalThis.tailwind.config = {
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
             <span>Settings</span>
           </button>
+          <!-- Docked Mini-Telemetry Bar (zero content overlap) -->
+          <div id="floatingMiniDock" class="p-2 rounded-lg bg-dark-surface-container-lowest border border-dark-outline-variant/60 flex flex-col gap-1.5 text-[10px]">
+            <div class="flex items-center justify-between">
+              <span class="font-display font-bold text-dark-primary">LIVE</span>
+              <span id="dockModelText" class="hidden"></span>
+              <div class="flex items-center gap-1">
+                <button id="dockQuickMicBtn" type="button" title="Voice Input" class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-dark-primary-container text-dark-on-primary-container">
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+                </button>
+                <button id="dockStudioBtn" type="button" title="Open Pro Studio" class="px-1.5 py-0.5 rounded bg-dark-surface-container-high border border-dark-outline-variant font-mono text-[9px] hover:border-dark-primary">Studio</button>
+                <button id="dockCollapseBtn" type="button" title="Hide Mini-Dock" class="text-dark-on-surface-variant hover:text-dark-on-surface px-0.5">×</button>
+              </div>
+            </div>
+            <span id="dockTelemetryText" class="font-mono text-dark-on-surface-variant tabular-nums truncate">CPU --%</span>
+          </div>
         </div>
       </aside>
       <div class="flex-1 min-w-0 flex flex-col gap-4">
@@ -284,7 +299,7 @@ globalThis.tailwind.config = {
         <div id="voice-hud-stage" class="lg:col-span-7 flex flex-col gap-4">
 
           <!-- Holographic 5-State SarahCore Voice Card -->
-          <div id="voiceCoreCard" class="relative overflow-hidden minimal-card pro-grid-bg p-5 sm:p-6 flex flex-col items-center text-center gap-4">
+          <div id="voiceCoreCard" class="relative overflow-hidden minimal-card pro-grid-bg p-4 flex flex-col items-center text-center gap-2.5">
             <canvas id="holoWaveCanvas" class="absolute inset-0 w-full h-full pointer-events-none opacity-60"></canvas>
 
             <div class="relative z-10 w-full flex items-center justify-between gap-2 text-[11px] font-mono text-dark-on-surface-variant">
@@ -296,10 +311,10 @@ globalThis.tailwind.config = {
             </div>
 
             <!-- Interactive Multi-Ring 5-State Holographic Orb (Idle/Listening/Processing/Speaking/Error) -->
-            <button id="voice-core-btn" data-orb-state="idle" type="button" aria-pressed="false" aria-label="Toggle SARA voice listening" class="relative z-10 group flex items-center justify-center w-44 h-44 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-dark-primary">
+            <button id="voice-core-btn" data-orb-state="idle" type="button" aria-pressed="false" aria-label="Toggle SARA voice listening" class="relative z-10 group flex items-center justify-center w-36 h-36 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-dark-primary">
               <div class="sarah-orb-outer absolute inset-2 rounded-full border border-dark-primary/40 border-dashed"></div>
-              <div class="sarah-orb-inner absolute inset-6 rounded-full border-2 border-dark-primary/80" style="box-shadow: 0 0 28px rgba(57, 217, 255, 0.25);"></div>
-              <div class="sarah-orb-core relative w-24 h-24 rounded-full flex items-center justify-center">
+              <div class="sarah-orb-inner absolute inset-5 rounded-full border-2 border-dark-primary/80" style="box-shadow: 0 0 28px rgba(57, 217, 255, 0.25);"></div>
+              <div class="sarah-orb-core relative w-20 h-20 rounded-full flex items-center justify-center">
                 <svg viewBox="0 0 64 32" class="w-12 h-6" aria-hidden="true">
                   <rect x="8" y="8" width="4" height="16" rx="2" fill="#050914" class="eq-bar-paused" style="animation-delay:0ms;"></rect>
                   <rect x="18" y="4" width="4" height="24" rx="2" fill="#050914" class="eq-bar-paused" style="animation-delay:120ms;"></rect>
@@ -463,7 +478,7 @@ globalThis.tailwind.config = {
           </div>
 
           <!-- MK-VI Compact 6-Pillar KPI Strip -->
-          <div id="mk6KpiGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          <div id="mk6KpiGrid" class="mk6-kpi-grid">
             <button type="button" class="mk6-kpi-card" data-side-view="pillars">
               <div class="font-mono text-[10px] text-dark-on-surface-variant uppercase">LLM Eval</div>
               <div id="kpiEvalVal" class="font-display text-lg font-bold text-success tabular-nums">100%</div>
@@ -1589,18 +1604,6 @@ globalThis.tailwind.config = {
         <button type="button" class="cmd-jump-btn px-2.5 py-1 rounded bg-dark-surface-container-high border border-dark-outline-variant hover:border-dark-primary" data-jump-action="clipboard">Clipboard</button>
       </div>
     </div>
-  </div>
-
-  <!-- Minimal Floating Mini-Dock Pill -->
-  <div id="floatingMiniDock" class="mini-dock-pill fixed bottom-3 left-3 z-40 flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-dark-surface-container/90 border border-dark-outline-variant/60 text-[11px]">
-    <span class="font-display font-bold tracking-wider text-dark-primary">SARA</span>
-    <span id="dockTelemetryText" class="font-mono text-dark-on-surface-variant tabular-nums">CPU --%</span>
-    <span id="dockModelText" class="hidden"></span>
-    <button id="dockQuickMicBtn" type="button" title="Voice Input" class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-dark-primary-container text-dark-on-primary-container hover:bg-light-primary">
-      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
-    </button>
-    <button id="dockStudioBtn" type="button" title="Open Pro Studio" class="px-2 py-0.5 rounded-full bg-dark-surface-container-high border border-dark-outline-variant font-mono text-[10px] hover:border-dark-primary">Studio</button>
-    <button id="dockCollapseBtn" type="button" title="Hide Mini-Dock" class="text-dark-on-surface-variant hover:text-dark-on-surface px-1">×</button>
   </div>
 
   <button id="selectionReadPopup" class="selection-read-popup hidden" type="button">Read Aloud</button>
