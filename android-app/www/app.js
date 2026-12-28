@@ -1059,6 +1059,23 @@ if (typeof window !== "undefined") {
       }
     });
 
+    $("#mobileEcoMemBtn")?.addEventListener("click", async () => {
+      if (!state.phoneToken) return toast("Pair token in Pro tab first");
+      try {
+        const res = await fetch(`${baseUrl()}/api/system/memory-optimize`, {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify({ enabled: true, eco_mic: true }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d = await res.json();
+        toast(`Eco-Mic + RAM trimmed: ${d.before_rss_mb} -> ${d.after_rss_mb} MB`);
+        syncProTelemetry();
+      } catch (err) {
+        toast(`Eco optimize failed: ${err.message}`);
+      }
+    });
+
     $("#mobileEncBackupBtn")?.addEventListener("click", async () => {
       if (!state.phoneToken) return toast("Pair token in Pro tab first");
       try {

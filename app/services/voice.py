@@ -24,6 +24,7 @@ _kokoro_lock = threading.Lock()
 _kokoro_instance: Any = None
 _wake_suppress_until: float = 0.0
 _wake_suppress_lock = threading.Lock()
+_LAST_VOICE_USE_MONO: float = 0.0
 
 
 def mark_tts_active(duration_seconds: float = 3.0) -> None:
@@ -130,6 +131,41 @@ def list_available_voices() -> list[dict[str, str]]:
 _WHISPER_RUNTIME: dict[str, Any] = {"device": "cpu", "compute_type": "int8", "cuda_count": 0}
 
 
+def touch_voice_activity() -> None:
+    import time
+
+    global _LAST_VOICE_USE_MONO
+    _LAST_VOICE_USE_MONO = time.monotonic()
+
+
+def unload_idle_voice_models(max_idle_seconds: float = 90.0, force: bool = False) -> dict[str, Any]:
+    """Free Faster-Whisper & Piper/Kokoro weights from RAM when idle so background footprint stays tiny."""
+    import gc
+    import time
+
+    global _kokoro_instance
+    now = time.monotonic()
+    idle_for = (now - _LAST_VOICE_USE_MONO) if _LAST_VOICE_USE_MONO > 0 else max_idle_seconds + 1.0
+    if not force and idle_for < max_idle_seconds:
+        return {"unloaded": False, "idle_seconds": round(idle_for, 1), "loaded_models": len(_whisper_models) + len(_piper_cache)}
+
+    cleared_whisper = 0
+    cleared_tts = 0
+    with _whisper_lock:
+        cleared_whisper = len(_whisper_models)
+        _whisper_models.clear()
+    with _piper_lock:
+        cleared_tts = len(_piper_cache)
+        _piper_cache.clear()
+    with _kokoro_lock:
+        if _kokoro_instance is not None:
+            _kokoro_instance = None
+            cleared_tts += 1
+    if cleared_whisper or cleared_tts:
+        gc.collect()
+    return {"unloaded": bool(cleared_whisper or cleared_tts), "cleared_whisper": cleared_whisper, "cleared_tts": cleared_tts}
+
+
 def _detect_cuda_count() -> int:
     try:
         import ctranslate2
@@ -179,12 +215,15 @@ def get_voice_engine_telemetry() -> dict[str, Any]:
         "whisper_device": _WHISPER_RUNTIME["device"],
         "compute_type": _WHISPER_RUNTIME["compute_type"],
         "loaded_models": list(_whisper_models.keys()),
+        "models_loaded_in_ram": len(_whisper_models) + len(_piper_cache),
+        "eco_auto_unload": True,
         "piper_models": [m["name"] for m in list_piper_models()],
         "bilingual": ["en", "ta"],
     }
 
 
 def _get_whisper_model(multilingual: bool = False, force_cpu: bool = False) -> Any:
+    touch_voice_activity()
     model_id = "base" if multilingual else "base.en"
     cache_key = f"{model_id}:{'cpu' if force_cpu else 'auto'}"
     if cache_key in _whisper_models:
@@ -291,6 +330,7 @@ def transcribe_audio(audio_bytes: bytes, suffix: str = ".webm", language: str | 
 
 
 def _get_piper_voice(voice_name: str | None = None) -> Any | None:
+    touch_voice_activity()
     models = list_piper_models()
     if not models:
         return None

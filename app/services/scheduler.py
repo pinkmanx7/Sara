@@ -72,7 +72,7 @@ class BackgroundScheduler:
         if self.boss_brain is not None:
             boss_todos_run = len(self.boss_brain.run_pending_todos(limit=2))
         now_m = time.monotonic()
-        if (now_m - self._last_backup_check_mono) >= 300.0:
+        if (now_m - self._last_backup_check_mono) >= 120.0:
             self._last_backup_check_mono = now_m
             try:
                 from app.services.backup_storage import run_auto_backup_if_due
@@ -80,7 +80,7 @@ class BackgroundScheduler:
 
                 run_auto_backup_if_due(self.db, interval_hours=24.0)
                 if self.db.get_settings_map().get("low_memory_mode", "true") == "true":
-                    trim_process_memory()
+                    trim_process_memory(deep=False, max_voice_idle_seconds=90.0)
             except Exception:
                 pass
         return {

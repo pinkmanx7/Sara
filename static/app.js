@@ -1243,10 +1243,12 @@ async function loadWakeStatus() {
     const el = $("#wakeStatusText");
     const btn = $("#wakeToggleBtn");
     const wordsInput = $("#wakeWordsInput");
-    if (el) el.textContent = w.running ? `ACTIVE (${w.wake_word || "Hey JARVIS / SARA"} · Thr ${w.threshold})` : `PAUSED (${w.last_error || "Standby"})`;
+    if (el) el.textContent = w.running
+      ? `ALWAYS-ON MIC (${w.wake_word || "Hey SARA"} · Thr ${w.threshold})`
+      : "ECO ON-DEMAND (Mic Off · Use Alt+Space / Ctrl+M / 'voice')";
     if (btn) {
       btn.dataset.enabled = String(Boolean(w.running));
-      btn.textContent = w.running ? '🎙 Wake: ON' : '🎙 Wake: OFF';
+      btn.textContent = w.running ? "🎙 Always-On Mic: ON" : "🎙 Eco-Mic (On-Demand)";
     }
     if (wordsInput && Array.isArray(w.wake_words) && w.wake_words.length) {
       wordsInput.value = w.wake_words.join(", ");
@@ -3387,9 +3389,9 @@ function bindStorageBackupEvents() {
   });
 
   $("#lowMemOptimizeBtn")?.addEventListener("click", async () => {
-    const res = await api("/api/system/memory-optimize", { method: "POST", body: JSON.stringify({ enabled: true }) });
-    toast(`RAM trimmed: ${res.before_rss_mb} MB -> ${res.after_rss_mb} MB (reclaimed ${res.reclaimed_mb} MB)`, "success");
-    loadStorageAndBackups();
+    const res = await api("/api/system/memory-optimize", { method: "POST", body: JSON.stringify({ enabled: true, eco_mic: true }) });
+    toast(`Eco-Mic + RAM trimmed: ${res.before_rss_mb} MB -> ${res.after_rss_mb} MB (reclaimed ${res.reclaimed_mb} MB)`, "success");
+    await Promise.all([loadStorageAndBackups(), loadWakeStatus()]);
   });
 
   $("#vtSaveBtn")?.addEventListener("click", async () => {

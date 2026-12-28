@@ -263,12 +263,14 @@ class WakeWordListener:
         return sanitize_wake_words(raw)
 
     def status(self) -> dict[str, Any]:
+        active = self.running and (self._thread is not None and self._thread.is_alive())
         return {
-            "running": self.running and (self._thread is not None and self._thread.is_alive()),
+            "running": active,
+            "mic_mode": "always_on" if active else "on_demand_eco",
             "wake_word": "Hey SARA / SARA",
             "wake_words": self.get_custom_words(),
             "strict_mode": True,
-            "continuous_ring_buffer": True,
+            "continuous_ring_buffer": active,
             "system_audio_guard": True,
             "threshold": self.threshold,
             "trigger_count": self.trigger_count,

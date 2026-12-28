@@ -80,7 +80,8 @@ def create_app(db_path: Path | None = None) -> FastAPI:
             "voice_pitch": "5",
             "voice_rate": "2",
             "voice_auto_speak": "true",
-            "wake_word_enabled": "true",
+            "wake_word_enabled": "false",
+            "low_memory_mode": "true",
             "wake_word_list": "Hey SARA, SARA",
             "voice_language": "auto",
             "permission_level2_mode": "auto",
@@ -130,12 +131,11 @@ def create_app(db_path: Path | None = None) -> FastAPI:
         import asyncio
         live_sync.set_loop(asyncio.get_running_loop())
         scheduler.start()
-        if db_path is None and db.get_settings_map().get("wake_word_enabled", "true") == "true":
+        settings_map = db.get_settings_map()
+        if db_path is None and settings_map.get("wake_word_enabled", "false") == "true":
             wake_listener.start()
-        # Warm the models in the background so startup is instant but the first
-        # prompt is not a cold 5-15s model load.
-        if settings.prewarm_models:
-            settings_map = db.get_settings_map()
+        # Only prewarm heavy models eagerly if low_memory_mode is disabled
+        if settings.prewarm_models and settings_map.get("low_memory_mode", "true") != "true":
             thread = threading.Thread(
                 target=_prewarm,
                 args=(

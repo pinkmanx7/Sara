@@ -1472,9 +1472,16 @@ class JarvisTestSuite(unittest.TestCase):
         self.assertGreaterEqual(va["trained_count"], 10)
         self.assertGreaterEqual(va["total_fast_hits"], 1)
 
-        lm = self.client.post("/api/system/memory-optimize", json={"enabled": True})
+        lm = self.client.post("/api/system/memory-optimize", json={"enabled": True, "eco_mic": True})
         self.assertEqual(lm.status_code, 200)
-        self.assertTrue(lm.json()["ok"])
+        lm_body = lm.json()
+        self.assertTrue(lm_body["ok"])
+        self.assertTrue(lm_body["eco_mic_enabled"])
+        ws = self.client.get("/api/voice/wake-status").json()
+        self.assertFalse(ws["running"])
+        self.assertEqual(ws["mic_mode"], "on_demand_eco")
+        vt_after = self.client.get("/api/voice/engine-status").json()
+        self.assertEqual(vt_after["models_loaded_in_ram"], 0)
         launcher_src = Path("scripts/sara_launcher.pyw").read_text(encoding="utf-8")
         self.assertIn("CREATE_BREAKAWAY_FROM_JOB", launcher_src)
 

@@ -1,3 +1,6 @@
+param(
+    [switch]$TaskScheduler
+)
 $ErrorActionPreference = "Stop"
 $Root = $PSScriptRoot
 $PythonW = "C:\Users\hogri\AppData\Local\Python\pythoncore-3.12-64\pythonw.exe"
@@ -17,7 +20,7 @@ End If
 "@
 Set-Content -Path $VbsPath -Value $VbsContent -Encoding ASCII
 
-# 2. Remove duplicate competing HKCU Run / ScheduledTask logon triggers so only ONE instance starts at boot
+# 2. Remove duplicate competing HKCU Run trigger so only ONE instance starts at boot
 $RunKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 if (Get-ItemProperty -Path $RunKey -Name "SaraAgent" -ErrorAction SilentlyContinue) {
     Remove-ItemProperty -Path $RunKey -Name "SaraAgent" -ErrorAction SilentlyContinue
@@ -25,6 +28,18 @@ if (Get-ItemProperty -Path $RunKey -Name "SaraAgent" -ErrorAction SilentlyContin
 try {
     Unregister-ScheduledTask -TaskName "SARA_AGENT_Background" -Confirm:$false -ErrorAction SilentlyContinue
 } catch {}
+
+if ($TaskScheduler) {
+    try {
+        $Action = New-ScheduledTaskAction -Execute $PythonW -Argument "`"$Launcher`" --startup" -WorkingDirectory $Root
+        $Trigger = New-ScheduledTaskTrigger -AtLogOn
+        $Settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit (New-TimeSpan -Days 0)
+        Register-ScheduledTask -TaskName "SARA_AGENT_Background" -Action $Action -Trigger $Trigger -Settings $Settings -Force | Out-Null
+        Write-Host "Task Scheduler 'SARA_AGENT_Background' registered (with auto-restart)." -ForegroundColor Cyan
+    } catch {
+        Write-Host "Task Scheduler skipped: $($_.Exception.Message)" -ForegroundColor Yellow
+    }
+}
 
 # 3. Ensure GitHub self-hosted runner (if installed) starts hidden in background instead of a black CMD window
 $OldRunnerBat = Join-Path $StartupDir "github-runner-sara.bat"

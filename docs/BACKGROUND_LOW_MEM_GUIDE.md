@@ -9,20 +9,21 @@ When a process starts inside an IDE/agent shell (`run_command`), Windows places 
 
 ---
 
-## 2. Three Ways to Run Boot-to-Shutdown on Windows
-1. **Single-Instance Startup VBScript (Recommended & Active):**
+## 2. Four Ways to Run Boot-to-Shutdown on Windows
+1. **Single-Instance Startup VBScript (Recommended & Active Default):**
    - `C:\Users\hogri\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\SARA_Agent_AutoStart.vbs`
-   - Runs `pythonw.exe D:\SARA\scripts\sara_launcher.pyw --startup` silently with zero CMD/PowerShell windows.
-2. **Windows Task Scheduler (`AtLogOn`, Highest Reliability):**
-   - Trigger: *At log on* -> Action: `pythonw.exe D:\SARA\scripts\sara_launcher.pyw --startup` with *Run whether on battery* enabled & *Restart on failure (3 retries)*.
-3. **One-Click Tray + `Alt+Space` Hotkey Shell (`scripts/sara_tray.pyw`):**
-   - Press `Alt+Space` anywhere in Windows for instant command execution even while the main browser window is minimized or closed.
+   - Runs `pythonw.exe D:\SARA\scripts\sara_launcher.pyw --startup` silently with zero CMD/PowerShell windows and Eco-Mic (`wake_word_enabled=false`, zero 24/7 mic usage).
+2. **Windows Task Scheduler (`-TaskScheduler`, Auto-Restart Service):**
+   - Run `powershell -ExecutionPolicy Bypass -File D:\SARA\install_background_service.ps1 -TaskScheduler`
+   - Registers `SARA_AGENT_Background` at logon with battery support + auto-restart on failure (3 retries).
+3. **One-Click `Alt+Space` Hotkey Shell ([sara_tray.pyw](file:///D:/SARA/scripts/sara_tray.pyw)):**
+   - Uses ~20 MB RAM and stays ready anywhere in Windows without holding the microphone open. Press `Alt+Space` anytime for instant commands.
+4. **Native Windows Service Wrapper (NSSM):**
+   - Install [NSSM](https://nssm.cc/) and point it to `python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1 --no-access-log` in `D:\SARA` if you need Session-0 boot before user login.
 
 ---
 
-## 3. Low-Memory Optimization & Fast Voice Pipeline
-- **Auto RAM Trim (`app/services/low_mem.py`):** Calls Python `gc.collect()` + Windows `EmptyWorkingSet` every 5 minutes in `BackgroundScheduler` (`POST /api/system/memory-optimize`) and sets `ollama_keep_alive = 5m` so 4.7 GB Ollama weights unload cleanly after idle use.
-- **RMS Speech Gate:** `WakeWordListener` skips Whisper CPU work (`0%` inference load) whenever room microphone RMS is below your ambient threshold.
-- **Fast Inside-App `"voice"` Command & Trainer:**
-  - Say or type **`"voice"`** / **`"start voice"`** inside SARA → immediately switches to Voice HUD & starts active listening (`650ms` fast VAD silence trigger).
-  - Use **Settings → Voice & Speech → Voice Command Trainer** (`POST /api/voice/train-command`) to bind custom spoken phrases to sub-10ms trained replies and UI navigation actions.
+## 3. Eco-Mic & Low-Memory Optimization (Saves ~1 GB Private RAM)
+- **Why full-time mic used high RAM:** Always-on wake mode keeps Windows `audiodg.exe` + `sounddevice` WASAPI stream open 24/7 AND pins `faster-whisper` (`~250–600 MB`) in RAM.
+- **Eco-Mic On-Demand Default:** Continuous mic is OFF when idle (`mic_mode: "on_demand_eco"`). Activate voice anytime via `Alt+Space`, `Ctrl+M`, the **`"voice"`** command, or UI **Start Listening**.
+- **90-Second Idle Voice Model Unload + WorkingSet Trim:** `unload_idle_voice_models()` clears Whisper & Piper/Kokoro caches after 90s idle + runs `gc.collect()` & Win32 `EmptyWorkingSet` (`POST /api/system/memory-optimize`), and `ollama_keep_alive` is set to `5m`.

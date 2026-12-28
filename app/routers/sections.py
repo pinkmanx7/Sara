@@ -1128,8 +1128,11 @@ def get_low_mem_status(request: Request) -> dict[str, Any]:
 def run_low_mem_optimize(payload: dict[str, Any] | None = None, request: Request = None) -> dict[str, Any]:
     from app.services.low_mem import apply_low_memory_profile
 
-    enabled = bool((payload or {}).get("enabled", True))
-    return apply_low_memory_profile(request.app.state.db, enabled=enabled)
+    body = payload or {}
+    enabled = bool(body.get("enabled", True))
+    eco_mic = bool(body.get("eco_mic", True))
+    wl = getattr(request.app.state, "wake_listener", None)
+    return apply_low_memory_profile(request.app.state.db, enabled=enabled, stop_continuous_mic=eco_mic, wake_listener=wl)
 
 
 @router.get("/docs")
