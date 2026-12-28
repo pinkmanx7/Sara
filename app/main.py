@@ -207,6 +207,13 @@ def create_app(db_path: Path | None = None) -> FastAPI:
         """Simple liveness alias for local monitors that probe /health."""
         return {"status": "ok"}
 
+    @application.post("/mcp", include_in_schema=False)
+    def mcp_jsonrpc_endpoint(payload: dict) -> dict:
+        """Model Context Protocol JSON-RPC 2.0 endpoint over HTTP."""
+        from app.mcp_server import handle_mcp_jsonrpc
+
+        return handle_mcp_jsonrpc(payload, application.state)
+
     return application
 
 

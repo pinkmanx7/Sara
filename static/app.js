@@ -572,6 +572,7 @@ const HUB_VIEW_MAP = {
   studio: "workspace",
   projects: "workspace",
   devstudio: "workspace",
+  pillars: "system",
   memory: "system",
   monitor: "system",
   sessions: "system",
@@ -582,6 +583,9 @@ function syncHubNavigation(viewName) {
   const hub = HUB_VIEW_MAP[viewName] || "command";
   $$("#primaryHubNav .hub-pill").forEach((pill) => {
     pill.classList.toggle("active", pill.dataset.hub === hub);
+  });
+  $$("#mk6SideRail .mk6-side-btn[data-side-view]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.sideView === viewName && !btn.dataset.focusEl);
   });
   const subBar = $("#subHubBar");
   const subLabel = $("#subHubLabel");
@@ -629,6 +633,7 @@ function switchView(viewName) {
   if (viewName === "memory") loadMemoryMatrixView();
   if (viewName === "monitor") loadMonitorView();
   if (viewName === "devstudio") loadDevStudioView();
+  if (viewName === "pillars") loadPillarsView();
 }
 
 async function refreshHealth() {
@@ -1496,6 +1501,15 @@ function setupModals() {
 function bindEvents() {
   $("#brandHomeBtn")?.addEventListener("click", () => switchView("chat"));
   $$(".nav-btn[data-view]").forEach((btn) => btn.addEventListener("click", () => switchView(btn.dataset.view)));
+  $$("[data-side-view]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      switchView(btn.dataset.sideView);
+      const focusSel = btn.dataset.focusEl;
+      if (focusSel) {
+        setTimeout(() => document.querySelector(focusSel)?.scrollIntoView({ behavior: "smooth", block: "center" }), 120);
+      }
+    });
+  });
   $$("#primaryHubNav .hub-pill").forEach((pill) => {
     pill.addEventListener("click", () => {
       const hub = pill.dataset.hub || "command";
@@ -2353,6 +2367,7 @@ async function init() {
   ]);
   await refreshHudCards();
   await refreshProTelemetry();
+  await refreshMk6Kpis();
   await checkPhoneLivePresence();
   connectLiveSync();
   setInterval(() => {
@@ -2988,6 +3003,21 @@ async function loadMonitorView() {
     if ($("#monAiStatusBadge")) {
       $("#monAiStatusBadge").textContent = ai.ollama_connected ? `OLLAMA (${ai.models_count})` : "LOCAL FALLBACK";
     }
+
+    const mm = await api("/api/monitoring/models").catch(() => null);
+    if (mm) {
+      if ($("#mmHealthBadge")) $("#mmHealthBadge").textContent = mm.health_state || "HEALTHY";
+      if ($("#mmAvgTps")) $("#mmAvgTps").textContent = `${mm.avg_tokens_per_sec ?? 0} tok/s`;
+      if ($("#mmP50")) $("#mmP50").textContent = `${mm.p50_latency_ms ?? 0} ms`;
+      if ($("#mmP95")) $("#mmP95").textContent = `${mm.p95_latency_ms ?? 0} ms`;
+      if ($("#mmErrTotal")) $("#mmErrTotal").textContent = `${mm.error_rate_pct ?? 0}% / ${mm.total_calls ?? 0}`;
+      const box = $("#mmModelBreakdown");
+      if (box) {
+        const resTags = (mm.resident_models || []).map((rm) => `<div class="p-2 rounded bg-dark-surface-container-lowest border border-success/40 flex justify-between"><span>VRAM: ${escapeHtml(rm.name)}</span><strong class="text-success">${rm.size_vram_mb || rm.size_mb} MB</strong></div>`).join("");
+        const modRows = (mm.by_model || []).map((m) => `<div class="p-2 rounded bg-dark-surface-container-lowest border border-dark-outline-variant flex justify-between"><span>${escapeHtml(m.model)} (${m.calls}x)</span><span class="text-dark-primary">${m.avg_tok_per_sec} tok/s · ${m.avg_latency_ms}ms</span></div>`).join("");
+        box.innerHTML = resTags + modRows || "Run any chat or eval to record real LLM inference speed metrics.";
+      }
+    }
   } catch (err) {
     toast(err.message, "error");
   }
@@ -3112,6 +3142,24 @@ async function loadLifeFinanceDashboard() {
         ? list.slice(0, 5).map((e) => `<div class="py-1 border-b border-dark-outline-variant/50"><strong class="text-dark-on-surface">${escapeHtml(e.subject || "Email")}</strong><div class="truncate text-[10px]">${escapeHtml(e.from || "")}</div></div>`).join("")
         : "No synced emails (link Gmail in Settings).";
     }
+    await loadMoneyBasics();
+  } catch (_) {}
+}
+
+async function loadMoneyBasics() {
+  const out = $("#moneyBasicsSummary");
+  if (!out) return;
+  try {
+    const inc = Number($("#mbIncomeInput")?.value || 60000);
+    const sip = Number($("#mbSipInput")?.value || 5000);
+    const mb = await api(`/api/finance/money-basics?monthly_income=${inc}&sip_monthly=${sip}&years=5`);
+    const r = mb.rule_50_30_20;
+    const ef = mb.emergency_fund;
+    const sp = mb.sip_projection;
+    out.innerHTML = `
+      <div>50% Needs: <strong class="text-dark-primary">₹${r.needs.target.toFixed(0)}</strong> · 30% Wants: <strong class="text-violet">₹${r.wants.target.toFixed(0)}</strong> · 20% Save: <strong class="text-success">₹${r.savings.target.toFixed(0)}</strong></div>
+      <div class="mt-1">6M Emergency Target: <strong>₹${ef.target_6m.toFixed(0)}</strong> (${ef.runway_months}m runway) · 5Y SIP @12%: <strong class="text-success">₹${sp.future_value.toFixed(0)}</strong></div>
+    `;
   } catch (_) {}
 }
 
@@ -3577,6 +3625,144 @@ function bindStorageBackupEvents() {
   });
 }
 
+async function refreshMk6Kpis() {
+  try {
+    const [sec, mcp, mm, ev] = await Promise.all([
+      api("/api/security/llm-review").catch(() => null),
+      api("/api/mcp/info").catch(() => null),
+      api("/api/monitoring/models").catch(() => null),
+      api("/api/eval/history?limit=1").catch(() => null),
+    ]);
+    if (sec && $("#kpiSecVal")) $("#kpiSecVal").textContent = `Grade ${sec.grade}`;
+    if (mcp && $("#kpiMcpVal")) $("#kpiMcpVal").textContent = `${mcp.exposed_tools_count} Tools`;
+    if (mm && $("#kpiTokVal")) {
+      $("#kpiTokVal").textContent = `${mm.avg_tokens_per_sec ?? 0} tok/s`;
+      if ($("#kpiLatencyVal")) $("#kpiLatencyVal").textContent = `p50 ${mm.p50_latency_ms ?? 0} ms`;
+    }
+    const latest = ev?.latest || (ev?.history || [])[0];
+    if (latest && $("#kpiEvalVal")) $("#kpiEvalVal").textContent = `${latest.pass_rate}%`;
+  } catch (_) {}
+}
+
+let _cachedMcpConfig = "";
+
+async function loadPillarsView() {
+  try {
+    const [sec, mcp, ev] = await Promise.all([
+      api("/api/security/llm-review"),
+      api("/api/mcp/info"),
+      api("/api/eval/history?limit=5"),
+    ]);
+    if ($("#secReviewGradeBadge")) $("#secReviewGradeBadge").textContent = `Grade ${sec.grade} (${sec.passed}/${sec.total})`;
+    if ($("#secReviewList")) {
+      $("#secReviewList").innerHTML = (sec.checks || []).map((c) => `
+        <div class="flex items-center justify-between gap-2 p-2 rounded bg-dark-surface-container-lowest border border-dark-outline-variant">
+          <span class="truncate">${escapeHtml(c.name)}</span>
+          <span class="font-mono text-[11px] shrink-0 ${c.passed ? "text-success" : "text-dark-error"}">${c.passed ? "PASS" : "FAIL"}</span>
+        </div>
+      `).join("");
+    }
+
+    if ($("#mcpStatusBadge")) $("#mcpStatusBadge").textContent = `${mcp.exposed_tools_count} SAFE TOOLS`;
+    if ($("#mcpToolsGrid")) {
+      $("#mcpToolsGrid").innerHTML = (mcp.tools || []).slice(0, 18).map((t) => `
+        <span class="px-2 py-0.5 rounded bg-dark-surface-container-lowest border border-dark-outline-variant text-dark-primary">${escapeHtml(t.name)}</span>
+      `).join("");
+    }
+    _cachedMcpConfig = JSON.stringify(mcp.stdio_config || {}, null, 2);
+    if ($("#mcpConfigPre")) $("#mcpConfigPre").textContent = _cachedMcpConfig;
+
+    const latest = ev.latest;
+    if ($("#evalPassRateBadge")) {
+      const rate = latest ? latest.pass_rate : ((ev.history || [])[0]?.pass_rate ?? "--");
+      $("#evalPassRateBadge").textContent = `${rate}%`;
+    }
+    if ($("#evalHistoryBox")) {
+      const rows = ev.history || [];
+      $("#evalHistoryBox").innerHTML = rows.length
+        ? rows.map((r) => `<div class="flex justify-between p-1.5 rounded bg-dark-surface-container-lowest border border-dark-outline-variant"><span>${escapeHtml(r.model)} · ${r.passed}/${r.total}</span><strong class="text-success">${r.pass_rate}%</strong></div>`).join("")
+        : `<div class="text-dark-on-surface-variant">Click Run Fast Eval or Run Live LLM Eval above to record a benchmark.</div>`;
+    }
+    if ($("#evalChecksBox") && latest) {
+      $("#evalChecksBox").innerHTML = (latest.checks || []).slice(0, 12).map((c) => `
+        <div class="flex justify-between"><span>${escapeHtml(c.name)}</span><span class="${c.passed ? "text-success" : "text-dark-error"}">${c.passed ? "PASS" : "FAIL"} (${c.latency_ms}ms)</span></div>
+      `).join("");
+    }
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+function bindPillarsEvents() {
+  $("#mbRecalcBtn")?.addEventListener("click", loadMoneyBasics);
+  $("#runSecReviewBtn")?.addEventListener("click", async () => {
+    await loadPillarsView();
+    refreshMk6Kpis();
+    toast("LLM Security Review refreshed", "success");
+  });
+
+  $("#secPromptScanForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const text = ($("#secPromptInput")?.value || "").trim();
+    if (!text) return;
+    const res = await api("/api/security/scan-prompt", { method: "POST", body: JSON.stringify({ text }) });
+    if ($("#secPromptResult")) {
+      $("#secPromptResult").textContent = res.flagged
+        ? `BLOCKED (${res.patterns.join(", ")}) · Redacted secrets: ${res.secrets_redacted}`
+        : `CLEAN · Redacted secrets: ${res.secrets_redacted}`;
+    }
+  });
+
+  $("#copyMcpConfigBtn")?.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(_cachedMcpConfig);
+      toast("Copied MCP JSON config!", "success");
+    } catch (_) {
+      toast("Select config snippet to copy", "info");
+    }
+  });
+
+  const runEval = async (live) => {
+    toast(live ? "Running Live Ollama LLM Evaluation..." : "Running Fast Evaluation Suite...", "info");
+    const rep = await api("/api/eval/run", { method: "POST", body: JSON.stringify({ include_live_llm: live }) });
+    toast(`Evaluation: ${rep.passed}/${rep.total} passed (${rep.pass_rate}%)`, rep.failed === 0 ? "success" : "error");
+    await Promise.all([loadPillarsView(), refreshMk6Kpis()]);
+  };
+  $("#evalRunFastBtn")?.addEventListener("click", () => runEval(false));
+  $("#evalRunLiveBtn")?.addEventListener("click", () => runEval(true));
+
+  $("#safetyUrlForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const url = ($("#safetyUrlInput")?.value || "").trim();
+    if (!url) return;
+    const res = await api("/api/safety/check-url", { method: "POST", body: JSON.stringify({ url }) });
+    if ($("#safetyUrlResult")) {
+      $("#safetyUrlResult").textContent = `[${String(res.verdict).toUpperCase()} · ${res.risk_score}/100] ${(res.reasons || []).join("; ")}`;
+    }
+  });
+
+  $("#safetyMsgForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const text = ($("#safetyMsgInput")?.value || "").trim();
+    if (!text) return;
+    const res = await api("/api/safety/check-message", { method: "POST", body: JSON.stringify({ text }) });
+    if ($("#safetyMsgResult")) {
+      $("#safetyMsgResult").textContent = `[${String(res.verdict).toUpperCase()} · ${res.risk_score}/100] ${(res.findings || []).join("; ")}`;
+    }
+  });
+
+  $("#safetyPwForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const password = $("#safetyPwInput")?.value || "";
+    if (!password) return;
+    const res = await api("/api/safety/password-hygiene", { method: "POST", body: JSON.stringify({ password }) });
+    if ($("#safetyPwResult")) {
+      $("#safetyPwResult").textContent = `[${String(res.strength).toUpperCase()} · ${res.entropy_bits} bits] ${(res.warnings || []).join(" ")}`;
+    }
+  });
+}
+
 bindStorageBackupEvents();
 bindPlaneEvents();
+bindPillarsEvents();
 init();

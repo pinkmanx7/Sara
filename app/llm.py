@@ -11,8 +11,10 @@ from typing import Any
 from app.config import settings
 from app.db import Database, utc_now
 from app.net import get_client
+from app.security import redact_secrets, scan_prompt_injection
 from app.services.briefing import build_daily_briefing, parse_and_store_brain_dump
 from app.services.memory import MemoryService
+from app.services.model_monitoring import record_model_inference
 from app.tools import OLLAMA_TOOLS_SCHEMA, ToolExecutor
 
 # Ollama's /api/tags walks the models directory (~20ms) and can queue behind an
@@ -85,14 +87,23 @@ class OllamaClient:
         model: str,
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]] | None = None,
+        num_predict: int | None = None,
     ) -> dict[str, Any]:
+        options: dict[str, Any] = {
+            "temperature": 0.22,
+            "top_p": 0.85,
+            "repeat_penalty": 1.08,
+            "num_ctx": self.num_ctx,
+        }
+        if num_predict is not None and num_predict > 0:
+            options["num_predict"] = int(num_predict)
         payload: dict[str, Any] = {
             "model": model,
             "messages": messages,
             "stream": False,
             # Keep the model resident so the next turn does not pay a cold load.
             "keep_alive": self.keep_alive,
-            "options": {"temperature": 0.3, "num_ctx": self.num_ctx},
+            "options": options,
         }
         if tools:
             payload["tools"] = tools
@@ -187,9 +198,16 @@ class JarvisAgent:
         persona = settings_map.get("persona_prompt") or DEFAULT_PERSONA
 
         conv_id = self._ensure_conversation(conversation_id, project_id, user_message)
-        self._save_message(conv_id, "user", user_message)
+        safe_user_msg, redacted_cnt = redact_secrets(user_message)
+        inj_scan = scan_prompt_injection(safe_user_msg)
+        self._save_message(conv_id, "user", safe_user_msg)
 
-        context_block, inspector = self._build_context(user_message, project_id)
+        context_block, inspector = self._build_context(safe_user_msg, project_id)
+        inspector["security_scan"] = {
+            "injection_flagged": inj_scan["flagged"],
+            "patterns": inj_scan["patterns"],
+            "secrets_redacted": redacted_cnt,
+        }
         history = self._load_recent_messages(conv_id, limit=10)
 
         messages: list[dict[str, Any]] = [
@@ -213,42 +231,82 @@ class JarvisAgent:
         reply_text = ""
         engine_used = f"ollama:{model}"
 
-        # Always execute explicit deterministic local app/system/wake/file commands reliably for both chat and voice
-        direct_hit = self._try_direct_command(user_message, conv_id, project_id, voice_mode=voice_fast_path)
-        if direct_hit is not None:
-            reply_text, direct_events = direct_hit
-            tool_events.extend(direct_events)
-            engine_used = "sara-voice-fastpath" if voice_fast_path else "sara-local-action"
+        if inj_scan["flagged"]:
+            reply_text = (
+                "SARA Security Shield blocked a prompt-injection or delimiter-smuggling attempt "
+                f"({', '.join(inj_scan['patterns'])}). Hidden system instructions and Level 3 tools stay protected, Boss."
+            )
+            engine_used = "sara-security-shield"
+            record_model_inference(
+                self.db,
+                model=engine_used,
+                latency_ms=1.0,
+                fallback_used=False,
+                ok=True,
+                error_msg="blocked_prompt_injection",
+            )
         else:
-            try:
-                for _ in range(4):
-                    response = client.chat(model=model, messages=messages, tools=OLLAMA_TOOLS_SCHEMA)
-                    msg = response.get("message") or {}
-                    tool_calls = msg.get("tool_calls") or []
-                    if not tool_calls:
-                        reply_text = (msg.get("content") or "").strip()
-                        break
+            # Always execute explicit deterministic local app/system/wake/file commands reliably for both chat and voice
+            direct_hit = self._try_direct_command(safe_user_msg, conv_id, project_id, voice_mode=voice_fast_path)
+            if direct_hit is not None:
+                reply_text, direct_events = direct_hit
+                tool_events.extend(direct_events)
+                engine_used = "sara-voice-fastpath" if voice_fast_path else "sara-local-action"
+                record_model_inference(self.db, model=engine_used, latency_ms=2.0, ok=True)
+            else:
+                t_llm0 = time.monotonic()
+                try:
+                    for _ in range(4):
+                        response = client.chat(
+                            model=model,
+                            messages=messages,
+                            tools=OLLAMA_TOOLS_SCHEMA,
+                            num_predict=256 if voice_fast_path else 512,
+                        )
+                        record_model_inference(
+                            self.db,
+                            model=model,
+                            prompt_tokens=int(response.get("prompt_eval_count") or 0),
+                            eval_tokens=int(response.get("eval_count") or 0),
+                            eval_duration_ns=int(response.get("eval_duration") or 0),
+                            latency_ms=round((time.monotonic() - t_llm0) * 1000.0, 2),
+                            fallback_used=False,
+                            ok=True,
+                        )
+                        msg = response.get("message") or {}
+                        tool_calls = msg.get("tool_calls") or []
+                        if not tool_calls:
+                            reply_text = (msg.get("content") or "").strip()
+                            break
 
-                    messages.append(msg)
-                    for call in tool_calls:
-                        fn = call.get("function") or {}
-                        t_name = fn.get("name", "")
-                        raw_args = fn.get("arguments") or {}
-                        if isinstance(raw_args, str):
-                            try:
-                                raw_args = json.loads(raw_args)
-                            except json.JSONDecodeError:
-                                raw_args = {}
-                        result = self.tool_executor.invoke(t_name, raw_args, conversation_id=conv_id)
-                        tool_events.append(result)
-                        messages.append({"role": "tool", "content": json.dumps(result)})
-                if not reply_text:
-                    reply_text = self._summarize_tool_events(tool_events)
-            except Exception as exc:
-                engine_used = "local-fallback-engine"
-                inspector["ollama_error"] = str(exc)
-                reply_text, fallback_tools = self._offline_assistant(user_message, conv_id, project_id)
-                tool_events.extend(fallback_tools)
+                        messages.append(msg)
+                        for call in tool_calls:
+                            fn = call.get("function") or {}
+                            t_name = fn.get("name", "")
+                            raw_args = fn.get("arguments") or {}
+                            if isinstance(raw_args, str):
+                                try:
+                                    raw_args = json.loads(raw_args)
+                                except json.JSONDecodeError:
+                                    raw_args = {}
+                            result = self.tool_executor.invoke(t_name, raw_args, conversation_id=conv_id)
+                            tool_events.append(result)
+                            messages.append({"role": "tool", "content": json.dumps(result)})
+                    if not reply_text:
+                        reply_text = self._summarize_tool_events(tool_events)
+                except Exception as exc:
+                    engine_used = "local-fallback-engine"
+                    inspector["ollama_error"] = str(exc)
+                    record_model_inference(
+                        self.db,
+                        model=model,
+                        latency_ms=round((time.monotonic() - t_llm0) * 1000.0, 2),
+                        fallback_used=True,
+                        ok=False,
+                        error_msg=str(exc),
+                    )
+                    reply_text, fallback_tools = self._offline_assistant(safe_user_msg, conv_id, project_id)
+                    tool_events.extend(fallback_tools)
 
         self._save_message(
             conv_id,

@@ -157,3 +157,81 @@ def get_finance_summary(db: Any) -> dict[str, Any]:
         "alerts": alerts,
         "recent_transactions": [dict(r) for r in rows[:25]],
     }
+
+
+def compute_money_basics_plan(
+    db: Any,
+    *,
+    monthly_income: float | None = None,
+    monthly_essentials: float | None = None,
+    sip_monthly: float = 5000.0,
+    annual_return_pct: float = 12.0,
+    years: int = 5,
+    current_emergency_fund: float = 0.0,
+) -> dict[str, Any]:
+    """Compute Boss's 50/30/20 Money Basics breakdown, emergency runway, and compound/SIP projection."""
+    summary = get_finance_summary(db)
+    by_cat = summary.get("by_category") or {}
+    inferred_income = float(summary.get("total_income") or 0.0)
+    income = round(float(monthly_income), 2) if monthly_income and float(monthly_income) > 0 else (inferred_income if inferred_income > 0 else 60000.0)
+
+    needs_cats = ("Bills & Utilities", "Health", "Transport", "Food & Dining")
+    actual_needs = round(sum(float(by_cat.get(c, 0.0)) for c in needs_cats), 2)
+    if monthly_essentials and float(monthly_essentials) > 0:
+        actual_needs = round(float(monthly_essentials), 2)
+    actual_wants = round(float(by_cat.get("Shopping", 0.0)) + float(by_cat.get("Tech & Cloud", 0.0)) + float(by_cat.get("General", 0.0)), 2)
+    actual_expense = round(float(summary.get("total_expense") or (actual_needs + actual_wants)), 2)
+    actual_savings = round(max(0.0, income - actual_expense), 2)
+
+    target_needs = round(income * 0.50, 2)
+    target_wants = round(income * 0.30, 2)
+    target_savings = round(income * 0.20, 2)
+
+    monthly_burn = max(actual_needs, target_needs * 0.65, 1.0)
+    target_6m_fund = round(monthly_burn * 6.0, 2)
+    runway_months = round(float(current_emergency_fund) / monthly_burn, 1) if current_emergency_fund > 0 else round(actual_savings / monthly_burn, 1)
+
+    # Compound SIP Future Value: P * [((1 + r)^n - 1) / r] * (1 + r)
+    p = max(0.0, float(sip_monthly))
+    r = max(0.0, float(annual_return_pct)) / 100.0 / 12.0
+    n = max(1, int(years)) * 12
+    invested = round(p * n, 2)
+    if r > 0:
+        fv = p * (((1.0 + r) ** n - 1.0) / r) * (1.0 + r)
+    else:
+        fv = invested
+    fv = round(fv, 2)
+
+    tips: list[str] = []
+    if actual_wants > target_wants:
+        tips.append(f"Wants spend ({actual_wants:.0f}) exceeds the 30% cap ({target_wants:.0f}). Trim discretionary subscriptions/orders.")
+    if actual_savings < target_savings:
+        tips.append(f"Savings rate is below 20% ({target_savings:.0f} target). Automate savings on payday first.")
+    if runway_months < 6.0:
+        tips.append(f"Build emergency fund toward 6 months of essentials ({target_6m_fund:.0f}) before taking high-risk bets.")
+    if not tips:
+        tips.append("Healthy 50/30/20 allocation and cash cushion on track.")
+
+    return {
+        "ok": True,
+        "monthly_income": income,
+        "rule_50_30_20": {
+            "needs": {"target": target_needs, "actual": actual_needs, "target_pct": 50},
+            "wants": {"target": target_wants, "actual": actual_wants, "target_pct": 30},
+            "savings": {"target": target_savings, "actual": actual_savings, "target_pct": 20},
+        },
+        "emergency_fund": {
+            "monthly_burn": round(monthly_burn, 2),
+            "target_6m": target_6m_fund,
+            "runway_months": runway_months,
+        },
+        "sip_projection": {
+            "monthly_sip": round(p, 2),
+            "years": max(1, int(years)),
+            "annual_return_pct": round(float(annual_return_pct), 1),
+            "total_invested": invested,
+            "future_value": fv,
+            "wealth_gain": round(fv - invested, 2),
+        },
+        "tips": tips,
+    }

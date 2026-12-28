@@ -826,14 +826,30 @@ if (typeof window !== "undefined") {
           }
         }
         try {
-          const [finRes, stoRes, digRes] = await Promise.all([
+          const [finRes, stoRes, digRes, mmRes, mbRes, secRes] = await Promise.all([
             fetch(`${baseUrl()}/api/finance/summary`, { headers: headers() }),
             fetch(`${baseUrl()}/api/system/storage`, { headers: headers() }),
             fetch(`${baseUrl()}/api/phone/digest`, { headers: headers() }),
+            fetch(`${baseUrl()}/api/monitoring/models`, { headers: headers() }),
+            fetch(`${baseUrl()}/api/finance/money-basics`, { headers: headers() }),
+            fetch(`${baseUrl()}/api/security/llm-review`, { headers: headers() }),
           ]);
           if (finRes.ok && $("#mobileFinanceBalance")) {
             const fin = await finRes.json();
             $("#mobileFinanceBalance").textContent = `Income ₹${Number(fin.total_income || 0).toFixed(0)} · Expense ₹${Number(fin.total_expense || 0).toFixed(0)} · Net ₹${Number(fin.net_balance || 0).toFixed(0)}`;
+          }
+          if (mmRes.ok && $("#proTickerTok")) {
+            const mm = await mmRes.json();
+            $("#proTickerTok").textContent = `${mm.avg_tokens_per_sec || 0} tok/s`;
+          }
+          if (mbRes.ok && $("#mobileMoneyBasicsBar")) {
+            const mb = await mbRes.json();
+            const r = mb.rule_50_30_20;
+            $("#mobileMoneyBasicsBar").textContent = `50/30/20: ₹${r.needs.target.toFixed(0)} / ₹${r.wants.target.toFixed(0)} / ₹${r.savings.target.toFixed(0)} · 5Y SIP ₹${mb.sip_projection.future_value.toFixed(0)}`;
+          }
+          if (secRes.ok && $("#mobileSafetyBadge")) {
+            const sec = await secRes.json();
+            $("#mobileSafetyBadge").textContent = `GRADE ${sec.grade || "A+"}`;
           }
           if (stoRes.ok && $("#mobileStorageGuardBox")) {
             const st = await stoRes.json();
@@ -1130,6 +1146,29 @@ if (typeof window !== "undefined") {
         syncProTelemetry();
       } catch (err) {
         toast(`Prune failed: ${err.message}`);
+      }
+    });
+
+    $("#mobileSafetyScanBtn")?.addEventListener("click", async () => {
+      if (!state.phoneToken) return toast("Pair token in Node tab first");
+      const raw = ($("#mobileSafetyUrlInput")?.value || "").trim();
+      if (!raw) return toast("Enter a URL or message to scan");
+      try {
+        const isUrl = /^https?:\/\//i.test(raw) || (!raw.includes(" ") && raw.includes("."));
+        const res = await fetch(`${baseUrl()}${isUrl ? "/api/safety/check-url" : "/api/safety/check-message"}`, {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify(isUrl ? { url: raw } : { text: raw }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d = await res.json();
+        const detail = (d.reasons || d.findings || []).join("; ");
+        if ($("#mobileSafetyResult")) {
+          $("#mobileSafetyResult").textContent = `[${String(d.verdict).toUpperCase()} · ${d.risk_score}/100] ${detail}`;
+        }
+        toast(`Safety Scan: ${String(d.verdict).toUpperCase()}`);
+      } catch (err) {
+        toast(`Safety scan failed: ${err.message}`);
       }
     });
 

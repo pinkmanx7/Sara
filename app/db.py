@@ -301,6 +301,32 @@ CREATE TABLE IF NOT EXISTS voice_commands_trained (
     avg_latency_ms REAL NOT NULL DEFAULT 0.0,
     created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS model_telemetry (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    model TEXT NOT NULL,
+    prompt_tokens INTEGER NOT NULL DEFAULT 0,
+    eval_tokens INTEGER NOT NULL DEFAULT 0,
+    tokens_per_sec REAL NOT NULL DEFAULT 0.0,
+    latency_ms REAL NOT NULL DEFAULT 0.0,
+    fallback_used INTEGER NOT NULL DEFAULT 0,
+    ok INTEGER NOT NULL DEFAULT 1,
+    error_msg TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_model_telemetry_created ON model_telemetry(id DESC, model);
+
+CREATE TABLE IF NOT EXISTS llm_evaluations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    model TEXT NOT NULL,
+    total INTEGER NOT NULL DEFAULT 0,
+    passed INTEGER NOT NULL DEFAULT 0,
+    pass_rate REAL NOT NULL DEFAULT 0.0,
+    avg_latency_ms REAL NOT NULL DEFAULT 0.0,
+    report_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL
+);
 """
 
 

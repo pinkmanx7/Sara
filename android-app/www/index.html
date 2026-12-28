@@ -3,21 +3,21 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>SARA AGENT PRO</title>
-  <meta name="theme-color" content="#051425" />
+  <title>SARA AGENT MK-VI</title>
+  <meta name="theme-color" content="#05080F" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Cinzel:wght@700;900&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #050914;
-      --surface: #0c1423;
-      --card: #121f32;
-      --border: rgba(57, 217, 255, 0.22);
-      --primary: #247bff;
-      --accent: #39d9ff;
+      --bg: #05080f;
+      --surface: #0a101d;
+      --card: #0e1729;
+      --border: rgba(56, 189, 248, 0.22);
+      --primary: #38bdf8;
+      --accent: #38bdf8;
       --text: #f4f8ff;
       --muted: #8d9bb1;
-      --ok: #38d996;
+      --ok: #34d399;
       --warn: #ffb547;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -214,14 +214,14 @@
   <div id="splash">
     <div class="splash-ring"><div class="splash-core"></div></div>
     <div class="splash-title">SARA AGENT</div>
-    <div class="splash-sub">MK-V PRO MOBILE COMMAND</div>
+    <div class="splash-sub">MK-VI MOBILE COMMAND</div>
   </div>
 
   <header>
     <div class="brand">
       <span class="brand-dot"></span>
       <div style="min-width:0;">
-        <div class="brand-name" id="brandTitle">SARA AGENT</div>
+        <div class="brand-name" id="brandTitle">SARA AGENT MK-VI</div>
         <div class="brand-host" id="hostLabel">Not paired</div>
       </div>
     </div>
@@ -231,7 +231,8 @@
     </div>
   </header>
   <div id="proTickerBar" class="pro-ticker">
-    <span id="proTickerCpu">PC CPU --% · RAM --</span>
+    <span id="proTickerCpu">CPU --% · RAM --</span>
+    <span id="proTickerTok" style="color:var(--ok);">-- tok/s</span>
     <span id="proTickerFx">USD→INR ₹--</span>
   </div>
 
@@ -381,12 +382,25 @@
         </div>
       </div>
 
+      <div id="mobileSafetyCard" class="card">
+        <div class="item-top">
+          <div class="card-title" style="color:#34d399;">Online Safety &amp; Security Shield</div>
+          <span id="mobileSafetyBadge" class="badge" style="color:#34d399;">PROTECTED</span>
+        </div>
+        <div class="row" style="flex-wrap:nowrap;">
+          <input id="mobileSafetyUrlInput" type="text" placeholder="Scan URL or suspicious SMS..." style="flex:1;margin:0;" />
+          <button id="mobileSafetyScanBtn" class="chip active" style="flex:0 0 auto;" type="button">Scan</button>
+        </div>
+        <div id="mobileSafetyResult" class="brand-host">Phishing, lookalike domain &amp; OTP/UPI scam scanner ready.</div>
+      </div>
+
       <div class="card">
         <div class="item-top">
-          <div class="card-title">PC RTX 4050 &amp; Finance Snapshot</div>
+          <div class="card-title">Money Basics (50/30/20) &amp; RTX Snapshot</div>
           <span id="mobileGpuSummary" class="badge">GPU --%</span>
         </div>
-        <div id="mobileFinanceBalance" class="brand-host" style="margin-bottom:8px;">Finance Net: loading...</div>
+        <div id="mobileFinanceBalance" class="brand-host" style="margin-bottom:4px;">Finance Net: loading...</div>
+        <div id="mobileMoneyBasicsBar" class="brand-host" style="color:#34d399;margin-bottom:6px;">50% Needs · 30% Wants · 20% Savings · 6M Emergency Target</div>
         <div class="row" style="flex-wrap:nowrap;">
           <input id="mobileFinAmount" type="number" step="1" min="1" placeholder="₹ Amt" style="width:90px;margin:0;" />
           <input id="mobileFinDesc" type="text" placeholder="Expense note (e.g. Coffee)..." style="flex:1;margin:0;" />

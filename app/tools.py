@@ -615,6 +615,56 @@ OLLAMA_TOOLS_SCHEMA: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "money_basics_advisor",
+            "description": "Analyze Boss's 50/30/20 Needs/Wants/Savings split, 6-month emergency fund runway, and SIP compound growth.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "monthly_income": {"type": "number"},
+                    "sip_monthly": {"type": "number"},
+                    "annual_return_pct": {"type": "number"},
+                    "years": {"type": "integer"},
+                    "current_emergency_fund": {"type": "number"},
+                },
+                "required": [],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "check_online_safety",
+            "description": "Scan a URL, SMS/email text, or password pattern locally for phishing, lookalike domains, OTP/UPI scams, or weak hygiene.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "url": {"type": "string"},
+                    "message": {"type": "string"},
+                    "password": {"type": "string"},
+                },
+                "required": [],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "model_monitoring_summary",
+            "description": "Check live LLM inference latency (p50/p95), tokens/sec throughput, error rate, and VRAM model residency.",
+            "parameters": {"type": "object", "properties": {}, "required": []},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_security_review",
+            "description": "Run live LLM & MCP security review checking prompt-injection guards, secret redaction, Level 3 gates, and path sandboxing.",
+            "parameters": {"type": "object", "properties": {}, "required": []},
+        },
+    },
 ]
 
 CONFIRM_REQUIRED_TOOLS = {
@@ -1407,6 +1457,39 @@ class ToolExecutor:
             q = str(args.get("query") or "").strip()
             lim = int(args.get("limit") or 5)
             return {"query": q, "results": search_documents(self.db, q, limit=lim)}
+
+        if tool_name == "money_basics_advisor":
+            from app.services.finance import compute_money_basics_plan
+
+            return compute_money_basics_plan(
+                self.db,
+                monthly_income=args.get("monthly_income"),
+                sip_monthly=float(args.get("sip_monthly") or 5000.0),
+                annual_return_pct=float(args.get("annual_return_pct") or 12.0),
+                years=int(args.get("years") or 5),
+                current_emergency_fund=float(args.get("current_emergency_fund") or 0.0),
+            )
+
+        if tool_name == "check_online_safety":
+            from app.services.online_safety import check_password_hygiene, inspect_message_safety, inspect_url_safety
+
+            if args.get("password"):
+                return check_password_hygiene(str(args.get("password") or ""))
+            if args.get("message"):
+                return inspect_message_safety(str(args.get("message") or ""))
+            if args.get("url"):
+                return inspect_url_safety(str(args.get("url") or ""))
+            return {"ok": False, "error": "Provide url, message, or password to inspect"}
+
+        if tool_name == "model_monitoring_summary":
+            from app.services.model_monitoring import get_model_monitoring_summary
+
+            return get_model_monitoring_summary(self.db)
+
+        if tool_name == "run_security_review":
+            from app.security import run_llm_security_review
+
+            return run_llm_security_review(self.db, self)
 
         raise ValueError(f"Unknown tool: {tool_name}")
 

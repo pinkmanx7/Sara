@@ -1216,3 +1216,107 @@ def get_tray_hotkey_status() -> dict[str, Any]:
         "hotkey": "Alt+Space",
         "launcher_script": str(tray_path),
     }
+
+
+@router.get("/eval/history")
+def list_eval_history(request: Request, limit: int = 10) -> dict[str, Any]:
+    from app.services.harness import get_eval_history, get_latest_harness_report
+
+    return {
+        "latest": get_latest_harness_report(),
+        "history": get_eval_history(request.app.state.db, limit=limit),
+    }
+
+
+@router.post("/eval/run")
+def run_eval_now(payload: dict[str, Any] | None = None, request: Request = None) -> dict[str, Any]:
+    from app.services.harness import run_sara_harness
+
+    body = payload or {}
+    return run_sara_harness(
+        db=request.app.state.db,
+        memory_service=request.app.state.memory_service,
+        agent=request.app.state.agent,
+        tool_executor=request.app.state.tool_executor,
+        include_live_llm=bool(body.get("include_live_llm", False)),
+        models=body.get("models"),
+    )
+
+
+@router.get("/security/llm-review")
+def api_llm_security_review(request: Request) -> dict[str, Any]:
+    from app.security import run_llm_security_review
+
+    return run_llm_security_review(request.app.state.db, request.app.state.tool_executor)
+
+
+@router.post("/security/scan-prompt")
+def api_scan_prompt(payload: dict[str, Any]) -> dict[str, Any]:
+    from app.security import redact_secrets, scan_prompt_injection
+
+    raw = str(payload.get("text") or "")
+    red_text, count = redact_secrets(raw)
+    scan = scan_prompt_injection(raw)
+    return {**scan, "secrets_redacted": count, "redacted_preview": red_text}
+
+
+@router.get("/mcp/info")
+def api_mcp_info(request: Request) -> dict[str, Any]:
+    from app.mcp_server import get_mcp_server_metadata, list_mcp_prompts, list_mcp_resources, list_mcp_tools
+
+    base = f"{request.url.scheme}://{request.headers.get('host', '127.0.0.1:8000')}"
+    return {
+        **get_mcp_server_metadata(base_url=base),
+        "tools": list_mcp_tools(),
+        "resources": list_mcp_resources(),
+        "prompts": list_mcp_prompts(),
+    }
+
+
+@router.get("/monitoring/models")
+def api_model_monitoring(request: Request) -> dict[str, Any]:
+    from app.services.model_monitoring import get_model_monitoring_summary
+
+    return get_model_monitoring_summary(request.app.state.db)
+
+
+@router.post("/safety/check-url")
+def api_safety_url(payload: dict[str, Any]) -> dict[str, Any]:
+    from app.services.online_safety import inspect_url_safety
+
+    return inspect_url_safety(str(payload.get("url") or ""))
+
+
+@router.post("/safety/check-message")
+def api_safety_message(payload: dict[str, Any]) -> dict[str, Any]:
+    from app.services.online_safety import inspect_message_safety
+
+    return inspect_message_safety(str(payload.get("text") or ""), str(payload.get("sender") or ""))
+
+
+@router.post("/safety/password-hygiene")
+def api_safety_password(payload: dict[str, Any]) -> dict[str, Any]:
+    from app.services.online_safety import check_password_hygiene
+
+    return check_password_hygiene(str(payload.get("password") or ""))
+
+
+@router.get("/finance/money-basics")
+def api_money_basics(
+    request: Request,
+    monthly_income: float | None = None,
+    sip_monthly: float = 5000.0,
+    annual_return_pct: float = 12.0,
+    years: int = 5,
+    current_emergency_fund: float = 0.0,
+) -> dict[str, Any]:
+    from app.services.finance import compute_money_basics_plan
+
+    return compute_money_basics_plan(
+        request.app.state.db,
+        monthly_income=monthly_income,
+        sip_monthly=sip_monthly,
+        annual_return_pct=annual_return_pct,
+        years=years,
+        current_emergency_fund=current_emergency_fund,
+    )

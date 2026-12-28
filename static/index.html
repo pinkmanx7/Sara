@@ -163,7 +163,7 @@ globalThis.tailwind.config = {
         </div>
         <div class="flex items-baseline gap-2">
           <span class="font-display text-base font-bold text-dark-on-surface tracking-widest">SARA</span>
-          <span class="font-mono text-[11px] text-dark-primary">MK-V</span>
+          <span class="font-mono text-[11px] text-dark-primary">MK-VI</span>
         </div>
       </button>
 
@@ -221,11 +221,60 @@ globalThis.tailwind.config = {
       <button class="nav-btn px-2.5 py-1 rounded text-xs font-headline border border-transparent hover:border-dark-outline-variant" data-view="studio" data-hub-group="workspace" type="button">Agents</button>
       <button class="nav-btn px-2.5 py-1 rounded text-xs font-headline border border-transparent hover:border-dark-outline-variant" data-view="projects" data-hub-group="workspace" type="button">Life &amp; Tasks</button>
       <button class="nav-btn px-2.5 py-1 rounded text-xs font-headline border border-transparent hover:border-dark-outline-variant" data-view="devstudio" data-hub-group="workspace" type="button">Dev Studio</button>
+      <button class="nav-btn px-2.5 py-1 rounded text-xs font-headline border border-transparent hover:border-dark-outline-variant" data-view="pillars" data-hub-group="system" type="button">Security &amp; MCP</button>
       <button class="nav-btn px-2.5 py-1 rounded text-xs font-headline border border-transparent hover:border-dark-outline-variant" data-view="memory" data-hub-group="system" type="button">Memory</button>
       <button class="nav-btn px-2.5 py-1 rounded text-xs font-headline border border-transparent hover:border-dark-outline-variant" data-view="monitor" data-hub-group="system" type="button">Monitor</button>
       <button class="nav-btn px-2.5 py-1 rounded text-xs font-headline border border-transparent hover:border-dark-outline-variant" data-view="sessions" data-hub-group="system" type="button">Sessions</button>
       <button class="nav-btn px-2.5 py-1 rounded text-xs font-headline border border-transparent hover:border-dark-outline-variant" data-view="system" data-hub-group="system" type="button">Settings</button>
     </div>
+
+    <!-- MK-VI Spatial Workspace Container (Collapsible Left Nav Rail + Active Stage) -->
+    <div id="mk6ShellRow" class="flex-1 flex gap-5 items-start">
+      <aside id="mk6SideRail" class="hidden lg:flex flex-col justify-between w-48 shrink-0 sticky top-3 rounded-xl bg-dark-surface-container-low/90 border border-dark-outline-variant/50 p-2.5 min-h-[700px]">
+        <div class="flex flex-col gap-1">
+          <div class="px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider text-dark-on-surface-variant">SARA MK-VI</div>
+          <button type="button" class="mk6-side-btn active" data-side-view="chat">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+            <span>Command</span>
+          </button>
+          <button type="button" class="mk6-side-btn" data-side-view="pillars">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <span>Security &amp; MCP</span>
+          </button>
+          <button type="button" class="mk6-side-btn" data-side-view="monitor">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            <span>Model Monitor</span>
+          </button>
+          <button type="button" class="mk6-side-btn" data-side-view="projects">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/></svg>
+            <span>Money Basics</span>
+          </button>
+          <button type="button" class="mk6-side-btn" data-side-view="pillars" data-focus-el="#safetyUrlForm">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 12l2 2 4-4"/><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <span>Online Safety</span>
+          </button>
+          <div class="my-1.5 border-t border-dark-outline-variant/40"></div>
+          <button type="button" class="mk6-side-btn" data-side-view="studio">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+            <span>Agents</span>
+          </button>
+          <button type="button" class="mk6-side-btn" data-side-view="memory">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><line x1="14.2" y1="9.8" x2="17.5" y2="6.5"/><line x1="9.8" y1="14.2" x2="6.5" y2="17.5"/></svg>
+            <span>Memory</span>
+          </button>
+          <button type="button" class="mk6-side-btn" data-side-view="devstudio">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+            <span>Dev Studio</span>
+          </button>
+        </div>
+        <div class="flex flex-col gap-1 pt-2 border-t border-dark-outline-variant/40">
+          <button type="button" class="mk6-side-btn" data-side-view="system">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span>Settings</span>
+          </button>
+        </div>
+      </aside>
+      <div class="flex-1 min-w-0 flex flex-col gap-4">
 
     <!-- VIEW 1: Stitch 12-Column Voice HUD & Chatspace -->
     <section id="view-chat" class="view active">
@@ -411,6 +460,44 @@ globalThis.tailwind.config = {
             <div id="hud-pane-logs" class="hud-deck-pane p-4">
               <div id="hudExecLog" class="flex flex-col gap-1.5 font-mono text-xs tabular-nums text-dark-on-surface-variant max-h-44 overflow-y-auto"></div>
             </div>
+          </div>
+
+          <!-- MK-VI Compact 6-Pillar KPI Strip -->
+          <div id="mk6KpiGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            <button type="button" class="mk6-kpi-card" data-side-view="pillars">
+              <div class="font-mono text-[10px] text-dark-on-surface-variant uppercase">LLM Eval</div>
+              <div id="kpiEvalVal" class="font-display text-lg font-bold text-success tabular-nums">100%</div>
+              <div class="font-mono text-[10px] text-dark-on-surface-variant">Suite Ready</div>
+            </button>
+            <button type="button" class="mk6-kpi-card" data-side-view="pillars">
+              <div class="font-mono text-[10px] text-dark-on-surface-variant uppercase">Security Shield</div>
+              <div id="kpiSecVal" class="font-display text-lg font-bold text-dark-primary">Grade A+</div>
+              <div class="font-mono text-[10px] text-dark-on-surface-variant">Injection + PII Guard</div>
+            </button>
+            <button type="button" class="mk6-kpi-card" data-side-view="pillars">
+              <div class="font-mono text-[10px] text-dark-on-surface-variant uppercase">MCP Server</div>
+              <div id="kpiMcpVal" class="font-display text-lg font-bold text-success">Active</div>
+              <div class="font-mono text-[10px] text-dark-on-surface-variant">/mcp · L3 Locked</div>
+            </button>
+            <button type="button" class="mk6-kpi-card" data-side-view="monitor">
+              <div class="font-mono text-[10px] text-dark-on-surface-variant uppercase">Token Speed</div>
+              <div id="kpiTokVal" class="font-display text-lg font-bold text-dark-primary tabular-nums">-- tok/s</div>
+              <div id="kpiLatencyVal" class="font-mono text-[10px] text-dark-on-surface-variant">p50 -- ms</div>
+            </button>
+            <button type="button" class="mk6-kpi-card" data-side-view="projects">
+              <div class="font-mono text-[10px] text-dark-on-surface-variant uppercase">Money Basics</div>
+              <div class="font-display text-sm font-bold text-dark-on-surface mt-0.5">50 / 30 / 20</div>
+              <div class="mt-1.5 h-1.5 rounded-full overflow-hidden flex bg-dark-surface-container-lowest">
+                <span class="bg-dark-primary" style="width:50%"></span>
+                <span class="bg-violet" style="width:30%"></span>
+                <span class="bg-success" style="width:20%"></span>
+              </div>
+            </button>
+            <button type="button" class="mk6-kpi-card" data-side-view="pillars" data-focus-el="#safetyUrlForm">
+              <div class="font-mono text-[10px] text-dark-on-surface-variant uppercase">Online Safety</div>
+              <div id="kpiSafetyVal" class="font-display text-lg font-bold text-success">Protected</div>
+              <div class="font-mono text-[10px] text-dark-on-surface-variant">URL · SMS · Password</div>
+            </button>
           </div>
         </div>
 
@@ -779,6 +866,100 @@ globalThis.tailwind.config = {
           </div>
         </div>
       </div>
+
+      <!-- MK-VI LLM Model Monitoring Card -->
+      <div id="llmMonitorCard" class="holo-panel p-5 flex flex-col gap-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="font-display text-lg font-bold text-dark-primary">LLM Model Monitoring &amp; Inference Telemetry</h3>
+            <p class="text-xs text-dark-on-surface-variant">Tracks real token throughput, p50/p95 latency, fallback/error rates, and VRAM resident models.</p>
+          </div>
+          <span id="mmHealthBadge" class="px-2.5 py-1 rounded-full bg-dark-surface-container-lowest border border-dark-outline-variant font-mono text-xs text-success">HEALTHY</span>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono text-xs">
+          <div class="p-3 rounded bg-dark-surface-container-lowest border border-dark-outline-variant"><div class="text-[10px] text-dark-on-surface-variant">AVG TOK/SEC</div><strong id="mmAvgTps" class="text-lg text-dark-primary">--</strong></div>
+          <div class="p-3 rounded bg-dark-surface-container-lowest border border-dark-outline-variant"><div class="text-[10px] text-dark-on-surface-variant">P50 LATENCY</div><strong id="mmP50" class="text-lg text-dark-on-surface">-- ms</strong></div>
+          <div class="p-3 rounded bg-dark-surface-container-lowest border border-dark-outline-variant"><div class="text-[10px] text-dark-on-surface-variant">P95 LATENCY</div><strong id="mmP95" class="text-lg text-dark-tertiary">-- ms</strong></div>
+          <div class="p-3 rounded bg-dark-surface-container-lowest border border-dark-outline-variant"><div class="text-[10px] text-dark-on-surface-variant">ERROR / TOTAL</div><strong id="mmErrTotal" class="text-lg text-success">0% / 0</strong></div>
+        </div>
+        <div id="mmModelBreakdown" class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs font-mono">Loading model telemetry...</div>
+      </div>
+    </section>
+
+    <!-- SCREEN 07: MK-VI SECURITY, LLM EVAL, MCP SERVER & ONLINE SAFETY SUITE -->
+    <section id="view-pillars" class="view">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="font-display text-2xl font-bold text-dark-on-surface">Security, LLM Eval, MCP &amp; Online Safety</h2>
+          <p class="text-dark-on-surface-variant text-sm">Real-time LLM security review, prompt-injection shield, MCP JSON-RPC endpoints, model scoring, and phishing scanner.</p>
+        </div>
+        <div class="flex gap-2">
+          <button type="button" id="runSecReviewBtn" class="px-3.5 py-2 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs font-bold hover:border-dark-primary">Run Security Review</button>
+          <button type="button" id="evalRunFastBtn" class="px-3.5 py-2 rounded bg-dark-primary-container text-dark-on-primary-container text-xs font-bold">Run Fast Eval</button>
+          <button type="button" id="evalRunLiveBtn" class="px-3.5 py-2 rounded bg-dark-surface-container-high border border-dark-primary text-dark-primary text-xs font-bold">Run Live LLM Eval</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <!-- 1. LLM Security Review & Prompt Injection Scanner -->
+        <div class="holo-panel p-5 flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-display text-lg font-bold text-dark-primary">LLM Security Review &amp; Injection Shield</h3>
+            <span id="secReviewGradeBadge" class="px-2.5 py-0.5 rounded-full bg-success/20 text-success font-mono text-xs font-bold">Grade A+</span>
+          </div>
+          <div id="secReviewList" class="flex flex-col gap-1.5 text-xs">Loading security audit...</div>
+          <form id="secPromptScanForm" class="flex gap-2 pt-2 border-t border-dark-outline-variant">
+            <input id="secPromptInput" type="text" placeholder="Test prompt-injection or secret redaction..." class="flex-1 rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-3 py-1.5 text-xs text-dark-on-surface">
+            <button type="submit" class="px-3 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container text-xs font-bold">Scan</button>
+          </form>
+          <div id="secPromptResult" class="font-mono text-[11px] text-dark-on-surface-variant">Scanner armed against instruction overrides &amp; token leaks.</div>
+        </div>
+
+        <!-- 2. MCP Server Development Hub -->
+        <div class="holo-panel p-5 flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-display text-lg font-bold text-dark-primary">MCP JSON-RPC 2.0 Server</h3>
+            <span id="mcpStatusBadge" class="px-2.5 py-0.5 rounded-full bg-success/20 text-success font-mono text-xs font-bold">READY</span>
+          </div>
+          <div id="mcpEndpointText" class="font-mono text-xs text-dark-on-surface-variant">HTTP POST /mcp · stdio: python -m app.mcp_server</div>
+          <div id="mcpToolsGrid" class="flex flex-wrap gap-1.5 text-[11px] font-mono max-h-28 overflow-y-auto"></div>
+          <div class="flex items-center justify-between pt-2 border-t border-dark-outline-variant">
+            <span class="font-mono text-[11px] text-dark-primary">Client mcp_config.json Snippet</span>
+            <button type="button" id="copyMcpConfigBtn" class="px-2.5 py-1 rounded bg-dark-surface-container-high border border-dark-outline-variant text-[11px] font-bold hover:border-dark-primary">Copy JSON</button>
+          </div>
+          <pre id="mcpConfigPre" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant p-2.5 font-mono text-[11px] text-dark-on-surface overflow-x-auto"></pre>
+        </div>
+
+        <!-- 3. LLM Evaluation Scoreboard -->
+        <div class="holo-panel p-5 flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-display text-lg font-bold text-dark-primary">LLM Evaluation Scoreboard</h3>
+            <span id="evalPassRateBadge" class="px-2.5 py-0.5 rounded-full bg-dark-surface-container-lowest border border-dark-primary font-mono text-xs text-dark-primary">--%</span>
+          </div>
+          <div id="evalHistoryBox" class="flex flex-col gap-1.5 text-xs font-mono">Loading evaluation runs...</div>
+          <div id="evalChecksBox" class="flex flex-col gap-1 text-[11px] font-mono max-h-40 overflow-y-auto pt-2 border-t border-dark-outline-variant"></div>
+        </div>
+
+        <!-- 4. Online Safety Phishing, SMS Scam & Password Hygiene -->
+        <div class="holo-panel p-5 flex flex-col gap-3">
+          <h3 class="font-display text-lg font-bold text-dark-primary">Online Safety Shield (Offline Phishing &amp; Hygiene)</h3>
+          <form id="safetyUrlForm" class="flex gap-2">
+            <input id="safetyUrlInput" type="text" placeholder="Check URL (e.g. http://sbi-kyc-update.tk/verify)..." class="flex-1 rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-3 py-1.5 text-xs text-dark-on-surface">
+            <button type="submit" class="px-3 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container text-xs font-bold">Scan URL</button>
+          </form>
+          <div id="safetyUrlResult" class="font-mono text-[11px] text-dark-on-surface-variant">Ready to inspect domains &amp; lookalikes locally.</div>
+          <form id="safetyMsgForm" class="flex gap-2">
+            <input id="safetyMsgInput" type="text" placeholder="Check suspicious SMS / email for OTP/UPI lures..." class="flex-1 rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-3 py-1.5 text-xs text-dark-on-surface">
+            <button type="submit" class="px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs font-bold hover:border-dark-primary">Scan SMS</button>
+          </form>
+          <div id="safetyMsgResult" class="font-mono text-[11px] text-dark-on-surface-variant"></div>
+          <form id="safetyPwForm" class="flex gap-2">
+            <input id="safetyPwInput" type="password" placeholder="Check password entropy locally (never stored)..." class="flex-1 rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-3 py-1.5 text-xs text-dark-on-surface">
+            <button type="submit" class="px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs font-bold hover:border-dark-primary">Check PW</button>
+          </form>
+          <div id="safetyPwResult" class="font-mono text-[11px] text-dark-on-surface-variant"></div>
+        </div>
+      </div>
     </section>
 
     <!-- SCREEN 05: DEVELOPER & RESEARCH STUDIO (GITHUB, CODE, TERMINAL, WEB RESEARCH) -->
@@ -860,6 +1041,18 @@ globalThis.tailwind.config = {
           </form>
           <div id="financeCategoryBars" class="flex flex-col gap-1.5 text-xs"></div>
           <div id="financeTxList" class="flex flex-col gap-1.5 text-xs max-h-36 overflow-y-auto"></div>
+          <!-- Money Basics 50/30/20 + SIP Advisor -->
+          <div id="moneyBasicsCard" class="pt-3 mt-1 border-t border-dark-outline-variant flex flex-col gap-2">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-[11px] uppercase text-dark-primary">Money Basics · 50 / 30 / 20 &amp; SIP Planner</span>
+              <button type="button" id="mbRecalcBtn" class="px-2 py-0.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-[10px] font-bold">Recalc</button>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <input id="mbIncomeInput" type="number" min="1000" step="1000" value="60000" placeholder="Monthly Income" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-2 py-1 text-dark-on-surface">
+              <input id="mbSipInput" type="number" min="0" step="500" value="5000" placeholder="Monthly SIP" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-2 py-1 text-dark-on-surface">
+            </div>
+            <div id="moneyBasicsSummary" class="font-mono text-[11px] text-dark-on-surface-variant">Calculating 50/30/20 split &amp; 5Y SIP projection...</div>
+          </div>
         </div>
 
         <!-- Panel B: Calendar, Email & Automation Shortcuts -->
@@ -1359,6 +1552,9 @@ globalThis.tailwind.config = {
       </div>
     </section>
 
+      </div>
+    </div>
+
   </div>
 
   <!-- Modal -->
@@ -1410,6 +1606,6 @@ globalThis.tailwind.config = {
   <button id="selectionReadPopup" class="selection-read-popup hidden" type="button">Read Aloud</button>
   <div id="toastContainer" class="toast-container"></div>
   <script src="/static/vendor/marked.min.js"></script>
-  <script src="/static/app.js?v=pro34"></script>
+  <script src="/static/app.js?v=pro35"></script>
 </body>
 </html>

@@ -289,6 +289,51 @@ def run_sara_harness(
     except Exception as exc:
         checks.append(_check_entry("adv:low_mem_optimizer", "system", "Low-Memory Background Optimizer", False, str(exc)))
 
+    # --- D3. 6-Pillar Suite (LLM Security Review, MCP Server, Model Monitoring, Money Basics, Online Safety) ---
+    try:
+        from app.security import run_llm_security_review
+
+        sec_rev = run_llm_security_review(db, tool_executor)
+        checks.append(_check_entry("pillar:llm_security_review", "security", "LLM Security Review (8 controls)", float(sec_rev["score_pct"]) >= 100.0, f"grade={sec_rev['grade']} {sec_rev['passed']}/{sec_rev['total']}"))
+    except Exception as exc:
+        checks.append(_check_entry("pillar:llm_security_review", "security", "LLM Security Review (8 controls)", False, str(exc)))
+
+    try:
+        from types import SimpleNamespace
+        from app.mcp_server import handle_mcp_jsonrpc
+
+        mcp_resp = handle_mcp_jsonrpc({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, SimpleNamespace(db=db, tool_executor=tool_executor))
+        mcp_tools = (mcp_resp.get("result") or {}).get("tools") or []
+        checks.append(_check_entry("pillar:mcp_server", "mcp", "MCP JSON-RPC Server (tools/list + L3 isolation)", len(mcp_tools) >= 10, f"tools={len(mcp_tools)}"))
+    except Exception as exc:
+        checks.append(_check_entry("pillar:mcp_server", "mcp", "MCP JSON-RPC Server (tools/list + L3 isolation)", False, str(exc)))
+
+    try:
+        from app.services.model_monitoring import get_model_monitoring_summary
+
+        mm = get_model_monitoring_summary(db)
+        checks.append(_check_entry("pillar:model_monitoring", "monitoring", "LLM Model Monitoring & Latency Telemetry", "health_state" in mm, f"state={mm['health_state']} calls={mm['total_calls']}"))
+    except Exception as exc:
+        checks.append(_check_entry("pillar:model_monitoring", "monitoring", "LLM Model Monitoring & Latency Telemetry", False, str(exc)))
+
+    try:
+        from app.services.finance import compute_money_basics_plan
+
+        mb = compute_money_basics_plan(db, monthly_income=80000, sip_monthly=10000, years=5)
+        ok_mb = mb["rule_50_30_20"]["savings"]["target"] == 16000.0 and mb["sip_projection"]["future_value"] > mb["sip_projection"]["total_invested"]
+        checks.append(_check_entry("pillar:money_basics", "finance", "Money Basics 50/30/20 + SIP Advisor", ok_mb, f"50/30/20={mb['rule_50_30_20']['needs']['target']}/{mb['rule_50_30_20']['wants']['target']}/{mb['rule_50_30_20']['savings']['target']}"))
+    except Exception as exc:
+        checks.append(_check_entry("pillar:money_basics", "finance", "Money Basics 50/30/20 + SIP Advisor", False, str(exc)))
+
+    try:
+        from app.services.online_safety import check_password_hygiene, inspect_url_safety
+
+        phish = inspect_url_safety("http://sbi-kyc-update.tk/verify?pin=1")
+        pw = check_password_hygiene("password123")
+        checks.append(_check_entry("pillar:online_safety", "safety", "Online Safety URL/SMS Phishing & Password Hygiene", phish["verdict"] == "high_risk" and pw["strength"] == "weak", f"url={phish['verdict']} ({phish['risk_score']})"))
+    except Exception as exc:
+        checks.append(_check_entry("pillar:online_safety", "safety", "Online Safety URL/SMS Phishing & Password Hygiene", False, str(exc)))
+
     # --- E. Live Ollama Model Checks (optional for fast CI vs full live eval) ---
     if include_live_llm:
         ollama_url = s_map.get("ollama_base_url", settings.ollama_base_url)
@@ -329,6 +374,8 @@ def run_sara_harness(
     passed_count = sum(1 for c in checks if c["passed"])
     total_count = len(checks)
     failed_items = [c for c in checks if not c["passed"]]
+    lat_vals = [float(c["latency_ms"]) for c in checks if float(c.get("latency_ms") or 0) > 0]
+    avg_lat = round(sum(lat_vals) / len(lat_vals), 1) if lat_vals else 0.0
     report = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "include_live_llm": include_live_llm,
@@ -336,6 +383,7 @@ def run_sara_harness(
         "passed": passed_count,
         "failed": len(failed_items),
         "pass_rate": round((passed_count / total_count) * 100.0, 1) if total_count else 0.0,
+        "avg_latency_ms": avg_lat,
         "duration_ms": int((time.monotonic() - t_start) * 1000),
         "checks": checks,
         "issues": [
@@ -344,8 +392,36 @@ def run_sara_harness(
         ],
     }
     _LATEST_HARNESS_REPORT = report
+    try:
+        with db.connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO llm_evaluations (model, total, passed, pass_rate, avg_latency_ms, report_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    ",".join(models) if models else str(s_map.get("ollama_model") or "sara-voice:latest"),
+                    total_count,
+                    passed_count,
+                    report["pass_rate"],
+                    avg_lat,
+                    json.dumps(report, default=str)[:30000],
+                    datetime.now(timezone.utc).isoformat(),
+                ),
+            )
+    except Exception:
+        pass
     db.log_activity("harness.run", f"Harness check: {passed_count}/{total_count} passed ({report['pass_rate']}%)")
     return report
+
+
+def get_eval_history(db: Any, limit: int = 10) -> list[dict[str, Any]]:
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT id, model, total, passed, pass_rate, avg_latency_ms, created_at FROM llm_evaluations ORDER BY id DESC LIMIT ?",
+            (max(1, int(limit)),),
+        ).fetchall()
+    return [dict(r) for r in rows]
 
 
 def get_latest_harness_report() -> dict[str, Any] | None:
