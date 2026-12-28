@@ -1133,6 +1133,24 @@ if (typeof window !== "undefined") {
       }
     });
 
+    $("#mobileDeepSweepBtn")?.addEventListener("click", async () => {
+      if (!state.phoneToken) return toast("Pair token in Node tab first");
+      try {
+        const res = await fetch(`${baseUrl()}/api/system/cache-sweep`, {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify({ evict_ollama: true, clean_logs: true }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d = await res.json();
+        try { localStorage.removeItem("sara_mobile_cache_v1"); } catch (_) {}
+        toast(`Deep Sweep: reclaimed ${d.reclaimed_mb || 0} MB · RSS ${d.memory_trim?.after_rss_mb || "--"} MB`);
+        syncProTelemetry();
+      } catch (err) {
+        toast(`Deep sweep failed: ${err.message}`);
+      }
+    });
+
     $("#autoFindBtn")?.addEventListener("click", autoFindPc);
     $("#refreshBtn")?.addEventListener("click", () => { syncSnapshot(); syncPlaneWorks(); });
 

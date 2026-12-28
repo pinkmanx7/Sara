@@ -1135,6 +1135,27 @@ def run_low_mem_optimize(payload: dict[str, Any] | None = None, request: Request
     return apply_low_memory_profile(request.app.state.db, enabled=enabled, stop_continuous_mic=eco_mic, wake_listener=wl)
 
 
+@router.post("/system/cache-sweep")
+def run_deep_cache_sweep(payload: dict[str, Any] | None = None, request: Request = None) -> dict[str, Any]:
+    from app.services.backup_storage import deep_junk_and_cache_sweep
+    from app.services.low_mem import trim_process_memory
+    from app.services.voice import unload_idle_voice_models
+
+    body = payload or {}
+    unloaded = unload_idle_voice_models(force=True)
+    mem_trim = trim_process_memory(deep=True)
+    sweep = deep_junk_and_cache_sweep(
+        request.app.state.db,
+        evict_ollama=bool(body.get("evict_ollama", True)),
+        clean_logs=bool(body.get("clean_logs", True)),
+        max_screenshot_days=max(0, int(body.get("max_screenshot_days", 1))),
+        keep_backups=max(3, int(body.get("keep_backups", 7))),
+    )
+    sweep["voice_models_unloaded"] = unloaded
+    sweep["memory_trim"] = mem_trim
+    return sweep
+
+
 @router.get("/docs")
 def list_vault_docs(request: Request) -> list[dict[str, Any]]:
     from app.services.doc_vault import list_documents

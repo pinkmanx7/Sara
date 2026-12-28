@@ -167,16 +167,11 @@ globalThis.tailwind.config = {
         </div>
       </button>
 
-      <!-- Minimal Navigation Tabs (6 Core Holographic Screens + Sessions/Settings) -->
-      <nav class="flex flex-wrap items-center gap-1" aria-label="Primary">
-        <button class="nav-btn active px-3 py-1.5 rounded text-xs font-headline tracking-wide border border-transparent hover:border-dark-outline-variant" data-view="chat" type="button">Voice HUD</button>
-        <button class="nav-btn px-3 py-1.5 rounded text-xs font-headline tracking-wide border border-transparent hover:border-dark-outline-variant" data-view="studio" type="button">Agents</button>
-        <button class="nav-btn px-3 py-1.5 rounded text-xs font-headline tracking-wide border border-transparent hover:border-dark-outline-variant" data-view="memory" type="button">Memory</button>
-        <button class="nav-btn px-3 py-1.5 rounded text-xs font-headline tracking-wide border border-transparent hover:border-dark-outline-variant" data-view="monitor" type="button">Monitor</button>
-        <button class="nav-btn px-3 py-1.5 rounded text-xs font-headline tracking-wide border border-transparent hover:border-dark-outline-variant" data-view="devstudio" type="button">Dev Studio</button>
-        <button class="nav-btn px-3 py-1.5 rounded text-xs font-headline tracking-wide border border-transparent hover:border-dark-outline-variant" data-view="projects" type="button">Life &amp; Tasks</button>
-        <button class="nav-btn px-3 py-1.5 rounded text-xs font-headline tracking-wide border border-transparent hover:border-dark-outline-variant" data-view="sessions" type="button">Sessions</button>
-        <button class="nav-btn px-3 py-1.5 rounded text-xs font-headline tracking-wide border border-transparent hover:border-dark-outline-variant" data-view="system" type="button">Settings</button>
+      <!-- Clean 3-Hub Navigation Bar -->
+      <nav id="primaryHubNav" class="flex flex-wrap items-center gap-1" aria-label="Primary Hubs">
+        <button id="hubCmdBtn" class="hub-pill active px-3.5 py-1.5 rounded text-xs font-headline font-bold tracking-wide" data-hub="command" type="button">Command HUD</button>
+        <button id="hubWorkBtn" class="hub-pill px-3.5 py-1.5 rounded text-xs font-headline font-bold tracking-wide" data-hub="workspace" type="button">Workspace</button>
+        <button id="hubSysBtn" class="hub-pill px-3.5 py-1.5 rounded text-xs font-headline font-bold tracking-wide" data-hub="system" type="button">Vault &amp; System</button>
       </nav>
 
       <!-- Right Compact Telemetry & Utility Controls -->
@@ -189,6 +184,10 @@ globalThis.tailwind.config = {
         <button id="openCmdPaletteBtn" type="button" title="Command Palette (Ctrl+K)" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-dark-surface-container-low border border-dark-outline-variant/80 text-xs text-dark-on-surface-variant hover:border-dark-primary hover:text-dark-on-surface">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
           <span class="font-mono text-[11px]">Ctrl+K</span>
+        </button>
+
+        <button id="zenModeBtn" type="button" title="Toggle Zen Focus Mode" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-dark-surface-container-low border border-dark-outline-variant/80 text-xs text-dark-on-surface-variant hover:border-dark-primary hover:text-dark-on-surface">
+          <span>Zen</span>
         </button>
 
         <span id="header-voice-badge" role="status" class="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-full bg-dark-surface-container-low text-dark-primary border border-dark-outline-variant/70 font-mono text-[11px]">
@@ -214,6 +213,19 @@ globalThis.tailwind.config = {
         </button>
       </div>
     </header>
+
+    <!-- Context Sub-Hub Strip (hidden on Command HUD unless switched to Workspace / Vault & System) -->
+    <div id="subHubBar" class="hidden sub-hub-bar pb-2 -mt-2 border-b border-dark-outline-variant/40">
+      <span class="font-mono text-[10px] uppercase text-dark-on-surface-variant mr-1" id="subHubLabel">Workspace:</span>
+      <button class="nav-btn active px-2.5 py-1 rounded text-xs font-headline border border-transparent hover:border-dark-outline-variant" data-view="chat" data-hub-group="command" type="button">Voice HUD</button>
+      <button class="nav-btn px-2.5 py-1 rounded text-xs font-headline border border-transparent hover:border-dark-outline-variant" data-view="studio" data-hub-group="workspace" type="button">Agents</button>
+      <button class="nav-btn px-2.5 py-1 rounded text-xs font-headline border border-transparent hover:border-dark-outline-variant" data-view="projects" data-hub-group="workspace" type="button">Life &amp; Tasks</button>
+      <button class="nav-btn px-2.5 py-1 rounded text-xs font-headline border border-transparent hover:border-dark-outline-variant" data-view="devstudio" data-hub-group="workspace" type="button">Dev Studio</button>
+      <button class="nav-btn px-2.5 py-1 rounded text-xs font-headline border border-transparent hover:border-dark-outline-variant" data-view="memory" data-hub-group="system" type="button">Memory</button>
+      <button class="nav-btn px-2.5 py-1 rounded text-xs font-headline border border-transparent hover:border-dark-outline-variant" data-view="monitor" data-hub-group="system" type="button">Monitor</button>
+      <button class="nav-btn px-2.5 py-1 rounded text-xs font-headline border border-transparent hover:border-dark-outline-variant" data-view="sessions" data-hub-group="system" type="button">Sessions</button>
+      <button class="nav-btn px-2.5 py-1 rounded text-xs font-headline border border-transparent hover:border-dark-outline-variant" data-view="system" data-hub-group="system" type="button">Settings</button>
+    </div>
 
     <!-- VIEW 1: Stitch 12-Column Voice HUD & Chatspace -->
     <section id="view-chat" class="view active">
@@ -260,7 +272,7 @@ globalThis.tailwind.config = {
             </div>
 
             <!-- Quick Holographic Shortcuts -->
-            <div class="relative z-10 flex flex-wrap items-center justify-center gap-2">
+            <div id="voiceQuickShortcuts" class="relative z-10 flex flex-wrap items-center justify-center gap-2">
               <button type="button" class="holo-shortcut-btn px-3 py-1 rounded-full bg-dark-surface-container-lowest/90 border border-dark-outline-variant font-mono text-[11px] text-dark-primary hover:border-dark-primary" data-jump="devstudio">Research</button>
               <button type="button" class="holo-shortcut-btn px-3 py-1 rounded-full bg-dark-surface-container-lowest/90 border border-dark-outline-variant font-mono text-[11px] text-dark-primary hover:border-dark-primary" data-jump="studio">Agents</button>
               <button type="button" class="holo-shortcut-btn px-3 py-1 rounded-full bg-dark-surface-container-lowest/90 border border-dark-outline-variant font-mono text-[11px] text-dark-primary hover:border-dark-primary" data-jump="projects">Tasks &amp; Life</button>
@@ -292,7 +304,7 @@ globalThis.tailwind.config = {
             </div>
 
             <!-- Live Hardware Status Strip (CPU · GPU · RAM · NETWORK · MODEL) -->
-            <div class="relative z-10 w-full grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2 border-t border-dark-outline-variant text-left font-mono text-[10.5px]">
+            <div id="voiceTelemetryStrip" class="relative z-10 w-full grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2 border-t border-dark-outline-variant text-left font-mono text-[10.5px]">
               <div class="px-2 py-1 rounded bg-dark-surface-container-lowest/80 border border-dark-outline-variant"><span class="text-dark-on-surface-variant">CPU</span> <strong id="hudMiniCpu" class="text-dark-primary">--%</strong></div>
               <div class="px-2 py-1 rounded bg-dark-surface-container-lowest/80 border border-dark-outline-variant"><span class="text-dark-on-surface-variant">RTX 4050</span> <strong id="hudMiniGpu" class="text-dark-primary">--%</strong></div>
               <div class="px-2 py-1 rounded bg-dark-surface-container-lowest/80 border border-dark-outline-variant"><span class="text-dark-on-surface-variant">RAM</span> <strong id="hudMiniRam" class="text-dark-primary">--%</strong></div>
@@ -301,7 +313,7 @@ globalThis.tailwind.config = {
             </div>
 
             <!-- Slim Dual EN / TA Spectrum Strip -->
-            <div class="relative z-10 w-full grid grid-cols-2 gap-3 pt-1 text-left">
+            <div id="voiceSpectrumStrip" class="relative z-10 w-full grid grid-cols-2 gap-3 pt-1 text-left">
               <div class="flex flex-col gap-1">
                 <div class="flex items-center justify-between font-mono text-[10px] text-dark-on-surface-variant">
                   <span>EN VOICE</span>
@@ -1257,6 +1269,31 @@ globalThis.tailwind.config = {
             <div id="systemSpecsBody" class="flex flex-col gap-2 text-sm text-dark-on-surface-variant">Loading specifications...</div>
           </div>
 
+          <!-- UI Customizations (Theme / Density / Zen) + Unified Junk & Cache Sweep -->
+          <div id="junkCachePanel" class="lg:col-span-2 bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-5 flex flex-col gap-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 class="font-display text-lg font-bold text-dark-primary">UI Skin, Density &amp; Unified Junk / Cache Control</h3>
+                <p class="text-xs text-dark-on-surface-variant">Switch lightweight HUD themes, compact spacing, or run one-click Junk + Log + SQLite + Ollama VRAM eviction.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <select id="uiThemeSelect" aria-label="UI Theme" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-2.5 py-1.5 text-xs text-dark-on-surface">
+                  <option value="cyan">Theme: Holo Cyan (Default)</option>
+                  <option value="stealth">Theme: Matte Stealth (Ultra-Minimal)</option>
+                  <option value="terminal">Theme: Phosphor Terminal</option>
+                </select>
+                <button type="button" id="uiDensityBtn" class="px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs font-bold hover:border-dark-primary">Density: Comfort</button>
+                <button type="button" id="zenSettingsBtn" class="px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs font-bold hover:border-dark-primary">Zen Focus</button>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" id="deepSweepBtn" class="px-3.5 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container text-xs font-bold">🧹 Deep Junk &amp; Cache Sweep</button>
+              <button type="button" id="clearBrowserCacheBtn" class="px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs font-bold hover:border-dark-primary">Clear Browser UI Cache</button>
+              <span id="deepSweepStatus" class="font-mono text-[11px] text-dark-on-surface-variant">Ready · Evicts idle STT/Ollama + rotates logs + vacuums SQLite.</span>
+            </div>
+            <div id="bloatAlertsBox" class="grid grid-cols-1 md:grid-cols-3 gap-2 text-xs"></div>
+          </div>
+
           <!-- 10 GB Storage Guard & Atomic Safe Backup Vault -->
           <div class="lg:col-span-2 bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-5 flex flex-col gap-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
@@ -1343,14 +1380,17 @@ globalThis.tailwind.config = {
         <button id="closeCmdPaletteBtn" type="button" class="px-2 py-0.5 rounded bg-dark-surface-container-high text-xs">ESC</button>
       </div>
       <form id="brainDumpForm" class="flex items-center gap-2 px-3 py-2 rounded bg-dark-surface-container-lowest border border-dark-outline-variant focus-within:border-dark-primary">
-        <input id="brainDumpInput" type="text" placeholder="Capture task/reminder ('Call Alex tomorrow 5pm') or jump..." autocomplete="off" class="flex-1 bg-transparent border-0 text-sm text-dark-on-surface focus:ring-0 p-0">
-        <button type="submit" class="px-3 py-1 rounded bg-dark-primary-container text-dark-on-primary-container font-headline text-xs font-bold">Capture</button>
+        <input id="brainDumpInput" type="text" placeholder="Type /sweep, /zen, /stealth, /cyan, /monitor OR quick task ('Call Alex 5pm')..." autocomplete="off" class="flex-1 bg-transparent border-0 text-sm text-dark-on-surface focus:ring-0 p-0">
+        <button type="submit" class="px-3 py-1 rounded bg-dark-primary-container text-dark-on-primary-container font-headline text-xs font-bold">Run</button>
       </form>
       <div class="flex flex-wrap gap-1.5 text-[11px] font-mono">
-        <button type="button" class="cmd-jump-btn px-2.5 py-1 rounded bg-dark-surface-container-high border border-dark-outline-variant hover:border-dark-primary" data-jump-view="studio">Open Pro Studio</button>
+        <button type="button" class="cmd-jump-btn px-2.5 py-1 rounded bg-dark-surface-container-high border border-dark-outline-variant hover:border-dark-primary" data-jump-action="sweep">🧹 /sweep Cache</button>
+        <button type="button" class="cmd-jump-btn px-2.5 py-1 rounded bg-dark-surface-container-high border border-dark-outline-variant hover:border-dark-primary" data-jump-action="zen">Zen Mode</button>
+        <button type="button" class="cmd-jump-btn px-2.5 py-1 rounded bg-dark-surface-container-high border border-dark-outline-variant hover:border-dark-primary" data-jump-view="studio">Agents</button>
         <button type="button" class="cmd-jump-btn px-2.5 py-1 rounded bg-dark-surface-container-high border border-dark-outline-variant hover:border-dark-primary" data-jump-view="memory">Memory Graph</button>
-        <button type="button" class="cmd-jump-btn px-2.5 py-1 rounded bg-dark-surface-container-high border border-dark-outline-variant hover:border-dark-primary" data-jump-action="harness">Run Harness</button>
-        <button type="button" class="cmd-jump-btn px-2.5 py-1 rounded bg-dark-surface-container-high border border-dark-outline-variant hover:border-dark-primary" data-jump-action="clipboard">Attach Clipboard</button>
+        <button type="button" class="cmd-jump-btn px-2.5 py-1 rounded bg-dark-surface-container-high border border-dark-outline-variant hover:border-dark-primary" data-jump-view="monitor">RTX Monitor</button>
+        <button type="button" class="cmd-jump-btn px-2.5 py-1 rounded bg-dark-surface-container-high border border-dark-outline-variant hover:border-dark-primary" data-jump-action="harness">Harness</button>
+        <button type="button" class="cmd-jump-btn px-2.5 py-1 rounded bg-dark-surface-container-high border border-dark-outline-variant hover:border-dark-primary" data-jump-action="clipboard">Clipboard</button>
       </div>
     </div>
   </div>
@@ -1370,6 +1410,6 @@ globalThis.tailwind.config = {
   <button id="selectionReadPopup" class="selection-read-popup hidden" type="button">Read Aloud</button>
   <div id="toastContainer" class="toast-container"></div>
   <script src="/static/vendor/marked.min.js"></script>
-  <script src="/static/app.js?v=pro33"></script>
+  <script src="/static/app.js?v=pro34"></script>
 </body>
 </html>

@@ -567,11 +567,56 @@ async function handleVoiceCommand(transcript) {
 
 /* ---------------- Navigation & Core Data ---------------- */
 
+const HUB_VIEW_MAP = {
+  chat: "command",
+  studio: "workspace",
+  projects: "workspace",
+  devstudio: "workspace",
+  memory: "system",
+  monitor: "system",
+  sessions: "system",
+  system: "system",
+};
+
+function syncHubNavigation(viewName) {
+  const hub = HUB_VIEW_MAP[viewName] || "command";
+  $$("#primaryHubNav .hub-pill").forEach((pill) => {
+    pill.classList.toggle("active", pill.dataset.hub === hub);
+  });
+  const subBar = $("#subHubBar");
+  const subLabel = $("#subHubLabel");
+  if (subBar) {
+    subBar.classList.toggle("hidden", hub === "command");
+    if (subLabel) subLabel.textContent = hub === "workspace" ? "Workspace:" : "Vault & System:";
+    $$("#subHubBar .nav-btn[data-hub-group]").forEach((btn) => {
+      btn.classList.toggle("hidden", btn.dataset.hubGroup !== hub);
+    });
+  }
+}
+
+function applyUiPrefs() {
+  const theme = localStorage.getItem("sara_ui_theme") || "cyan";
+  const density = localStorage.getItem("sara_ui_density") || "comfort";
+  const zen = localStorage.getItem("sara_ui_zen") === "true";
+
+  document.body.classList.remove("theme-cyan", "theme-stealth", "theme-terminal");
+  document.body.classList.add(`theme-${theme}`);
+  document.body.classList.toggle("density-compact", density === "compact");
+  document.body.classList.toggle("zen-mode", zen);
+
+  if ($("#uiThemeSelect")) $("#uiThemeSelect").value = theme;
+  if ($("#uiDensityBtn")) $("#uiDensityBtn").textContent = density === "compact" ? "Density: Compact" : "Density: Comfort";
+  $("#zenModeBtn")?.classList.toggle("border-dark-primary", zen);
+  $("#zenModeBtn")?.classList.toggle("text-dark-primary", zen);
+  if ($("#zenSettingsBtn")) $("#zenSettingsBtn").textContent = zen ? "Zen Focus: ON" : "Zen Focus";
+}
+
 function switchView(viewName) {
   // Unknown views (e.g. personal sections in layouts without that panel) must
   // never hide every real view and leave a blank screen.
   if (!$("#view-" + viewName)) viewName = "chat";
   state.activeView = viewName;
+  syncHubNavigation(viewName);
   $$(".nav-btn[data-view]").forEach((btn) => btn.classList.toggle("active", btn.dataset.view === viewName));
   if (viewName !== "custom-section") {
     $$("#customSectionsNav .nav-btn").forEach((b) => b.classList.remove("active"));
@@ -1451,6 +1496,35 @@ function setupModals() {
 function bindEvents() {
   $("#brandHomeBtn")?.addEventListener("click", () => switchView("chat"));
   $$(".nav-btn[data-view]").forEach((btn) => btn.addEventListener("click", () => switchView(btn.dataset.view)));
+  $$("#primaryHubNav .hub-pill").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      const hub = pill.dataset.hub || "command";
+      if (hub === "command") switchView("chat");
+      else if (hub === "workspace") switchView("studio");
+      else switchView("memory");
+    });
+  });
+
+  const toggleZenMode = () => {
+    const next = !(localStorage.getItem("sara_ui_zen") === "true");
+    localStorage.setItem("sara_ui_zen", String(next));
+    applyUiPrefs();
+    toast(next ? "Zen Focus ON — clutter hidden" : "Zen Focus OFF — full HUD restored", "info");
+  };
+  $("#zenModeBtn")?.addEventListener("click", toggleZenMode);
+  $("#zenSettingsBtn")?.addEventListener("click", toggleZenMode);
+  $("#uiThemeSelect")?.addEventListener("change", (e) => {
+    localStorage.setItem("sara_ui_theme", e.target.value || "cyan");
+    applyUiPrefs();
+    toast(`UI Theme: ${e.target.value}`, "success");
+  });
+  $("#uiDensityBtn")?.addEventListener("click", () => {
+    const cur = localStorage.getItem("sara_ui_density") || "comfort";
+    const next = cur === "compact" ? "comfort" : "compact";
+    localStorage.setItem("sara_ui_density", next);
+    applyUiPrefs();
+    toast(`UI Density: ${next}`, "info");
+  });
 
   $("#globalProjectFilter")?.addEventListener("change", (e) => {
     state.activeProjectId = e.target.value ? Number(e.target.value) : null;
@@ -1728,7 +1802,7 @@ function bindEvents() {
   });
 
   $$(".cmd-jump-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
+    btn.addEventListener("click", async () => {
       closeCmdPalette();
       if (btn.dataset.jumpView) switchView(btn.dataset.jumpView);
       else if (btn.dataset.jumpAction === "harness") {
@@ -1736,6 +1810,10 @@ function bindEvents() {
         runStudioHarness();
       } else if (btn.dataset.jumpAction === "clipboard") {
         $("#attachClipboardBtn")?.click();
+      } else if (btn.dataset.jumpAction === "sweep") {
+        await runDeepCacheSweepUi();
+      } else if (btn.dataset.jumpAction === "zen") {
+        $("#zenModeBtn")?.click();
       }
     });
   });
@@ -1744,6 +1822,23 @@ function bindEvents() {
     e.preventDefault();
     const text = $("#brainDumpInput").value.trim();
     if (!text) return;
+    const cmd = text.toLowerCase();
+    if (cmd.startsWith("/")) {
+      $("#brainDumpInput").value = "";
+      closeCmdPalette();
+      if (cmd === "/sweep" || cmd === "/clean") { await runDeepCacheSweepUi(); return; }
+      if (cmd === "/zen") { $("#zenModeBtn")?.click(); return; }
+      if (cmd === "/stealth" || cmd === "/theme stealth") { localStorage.setItem("sara_ui_theme", "stealth"); applyUiPrefs(); toast("Theme: Matte Stealth", "success"); return; }
+      if (cmd === "/cyan" || cmd === "/theme cyan") { localStorage.setItem("sara_ui_theme", "cyan"); applyUiPrefs(); toast("Theme: Holo Cyan", "success"); return; }
+      if (cmd === "/terminal" || cmd === "/theme terminal") { localStorage.setItem("sara_ui_theme", "terminal"); applyUiPrefs(); toast("Theme: Phosphor Terminal", "success"); return; }
+      if (cmd === "/compact") { $("#uiDensityBtn")?.click(); return; }
+      if (cmd === "/eco") { $("#lowMemOptimizeBtn")?.click(); return; }
+      if (cmd === "/monitor") { switchView("monitor"); return; }
+      if (cmd === "/studio" || cmd === "/agents") { switchView("studio"); return; }
+      if (cmd === "/memory") { switchView("memory"); return; }
+      if (cmd === "/tasks") { switchView("projects"); return; }
+      if (cmd === "/settings") { switchView("system"); return; }
+    }
     const res = await api("/api/brain-dump", { method: "POST", body: JSON.stringify({ text, project_id: state.activeProjectId }) });
     $("#brainDumpInput").value = "";
     closeCmdPalette();
@@ -2240,6 +2335,8 @@ async function init() {
     if (ev.message) toast(`UI Shield: ${ev.message}`, "error");
   });
 
+  applyUiPrefs();
+  syncHubNavigation("chat");
   bindEvents();
   setupModals();
   setupSelectionReadPopup();
@@ -3357,7 +3454,44 @@ async function loadDocVault() {
   } catch (_) {}
 }
 
+async function runDeepCacheSweepUi() {
+  const statusEl = $("#deepSweepStatus");
+  if (statusEl) statusEl.textContent = "Sweeping junk, logs, idle voice & Ollama VRAM...";
+  try {
+    const res = await api("/api/system/cache-sweep", { method: "POST", body: JSON.stringify({ evict_ollama: true, clean_logs: true }) });
+    const bloatEl = $("#bloatAlertsBox");
+    if (bloatEl) {
+      const alerts = res.bloat_alerts || [];
+      bloatEl.innerHTML = alerts.length
+        ? alerts.map((a) => `
+          <div class="p-2 rounded bg-dark-surface-container-lowest border border-dark-tertiary/40 flex items-center justify-between gap-2">
+            <span class="truncate text-dark-on-surface">${escapeHtml(a.label)}</span>
+            <strong class="font-mono text-dark-tertiary shrink-0">${a.mb} MB</strong>
+          </div>
+        `).join("")
+        : `<div class="md:col-span-3 text-success font-mono">Zero bloated cache folders detected.</div>`;
+    }
+    const rssAfter = res.memory_trim?.after_rss_mb ?? "--";
+    if (statusEl) {
+      statusEl.textContent = `Reclaimed ${res.reclaimed_mb} MB · Logs: ${res.rotated_logs} · Shots: ${res.deleted_screenshots} · RSS: ${rssAfter} MB`;
+    }
+    toast(`Deep Sweep complete: reclaimed ${res.reclaimed_mb} MB (RSS ${rssAfter} MB)`, "success");
+    await Promise.all([loadStorageAndBackups(), loadWakeStatus()]);
+    return res;
+  } catch (err) {
+    if (statusEl) statusEl.textContent = `Sweep error: ${err.message}`;
+    toast(`Sweep failed: ${err.message}`, "error");
+    return null;
+  }
+}
+
 function bindStorageBackupEvents() {
+  $("#deepSweepBtn")?.addEventListener("click", runDeepCacheSweepUi);
+  $("#clearBrowserCacheBtn")?.addEventListener("click", () => {
+    localStorage.removeItem("sara_mobile_cache_v1");
+    sessionStorage.clear();
+    toast("Browser UI cache cleared cleanly (theme prefs kept)", "success");
+  });
   $("#createBackupBtn")?.addEventListener("click", async () => {
     const res = await api("/api/system/backup", { method: "POST", body: JSON.stringify({ keep_latest: 7, reason: "manual" }) });
     toast(`Safe backup saved: ${res.filename} (${res.size_kb} KB)`, "success");

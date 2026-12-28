@@ -915,3 +915,100 @@ input:focus, textarea:focus, select:focus { border-color: var(--primary); }
   font-size: 24px;
   line-height: 28px;
 }
+
+/* ---------------- Minimal 3-Hub Navigation, Themes, Density & Zen Mode ---------------- */
+.hub-pill {
+  color: var(--on-surface-variant);
+  border: 1px solid transparent;
+  transition: all 140ms ease;
+}
+.hub-pill:hover {
+  color: var(--on-surface);
+  border-color: var(--outline-variant);
+}
+.hub-pill.active {
+  background: rgba(57, 217, 255, 0.14);
+  color: var(--primary);
+  border-color: rgba(57, 217, 255, 0.42);
+}
+
+.sub-hub-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Theme: Matte Stealth (ultra-minimal, zero blur/glow, low GPU) */
+body.theme-stealth {
+  --bg: #0b0f17;
+  --surface-lowest: #080b11;
+  --surface-low: #111622;
+  --surface: #141a28;
+  --surface-high: #1b2234;
+  --surface-highest: #232c42;
+  --primary: #94a3b8;
+  --primary-container: #334155;
+  --on-primary-container: #f8fafc;
+  --outline: rgba(148, 163, 184, 0.35);
+  --outline-variant: rgba(148, 163, 184, 0.16);
+}
+body.theme-stealth .minimal-card,
+body.theme-stealth .holo-panel,
+body.theme-stealth .mini-dock-pill {
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+  background: #111622;
+  border-color: rgba(148, 163, 184, 0.2);
+}
+body.theme-stealth .pro-grid-bg { background-image: none; }
+
+/* Theme: Phosphor Terminal (high-contrast crisp green/mono HUD) */
+body.theme-terminal {
+  --bg: #040905;
+  --surface-lowest: #020603;
+  --surface-low: #08120a;
+  --surface: #0b180e;
+  --surface-high: #102415;
+  --surface-highest: #16321d;
+  --primary: #34d399;
+  --primary-container: #059669;
+  --on-primary-container: #ecfdf5;
+  --violet: #a7f3d0;
+  --outline: rgba(52, 211, 153, 0.4);
+  --outline-variant: rgba(52, 211, 153, 0.2);
+}
+body.theme-terminal .minimal-card,
+body.theme-terminal .holo-panel {
+  border-color: rgba(52, 211, 153, 0.28);
+}
+
+/* Compact Density Mode */
+body.density-compact .minimal-card,
+body.density-compact .holo-panel {
+  padding: 12px !important;
+}
+body.density-compact .task-row,
+body.density-compact .spec-row {
+  padding-top: 4px !important;
+  padding-bottom: 4px !important;
+}
+
+/* Zen Focus Mode: hides telemetry clutter, keeps core orb + chatspace crisp */
+body.zen-mode #voiceTelemetryStrip,
+body.zen-mode #voiceSpectrumStrip,
+body.zen-mode #voiceQuickShortcuts,
+body.zen-mode #floatingMiniDock,
+body.zen-mode #subHubBar {
+  display: none !important;
+}
+
+/* Hover-Reveal secondary row buttons */
+.hover-reveal-row .hover-actions {
+  opacity: 0.25;
+  transition: opacity 140ms ease;
+}
+.hover-reveal-row:hover .hover-actions,
+.hover-reveal-row:focus-within .hover-actions {
+  opacity: 1;
+}

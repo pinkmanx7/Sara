@@ -43,6 +43,7 @@ test("www/index.html uses relative ./app.js and ./manifest.webmanifest for APK c
   assert.match(html, /id="mobilePhoneDigestBox"/);
   assert.match(html, /id="mobileDocSearchBtn"/);
   assert.match(html, /id="mobileEcoMemBtn"/);
+  assert.match(html, /id="mobileDeepSweepBtn"/);
 });
 
 test("AndroidManifest enforces allowBackup=false and networkSecurityConfig", () => {

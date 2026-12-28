@@ -1104,9 +1104,14 @@ class JarvisTestSuite(unittest.TestCase):
         # HTML serves all 4 Pro UI showcase components & updated script cache-bust
         html = self.client.get("/").text
         for token in (
-            "/static/app.js?v=pro33",
+            "/static/app.js?v=pro34",
             'data-view="studio"',
             'data-view="memory"',
+            "primaryHubNav",
+            "subHubBar",
+            "zenModeBtn",
+            "uiThemeSelect",
+            "deepSweepBtn",
             "hudAgentMatrix",
             "screenVisionPreviewImg",
             "studioDagNodes",
@@ -1192,7 +1197,7 @@ class JarvisTestSuite(unittest.TestCase):
 
     def test_plane_bridge_work_categorizer_and_api(self) -> None:
         html = self.client.get("/").text
-        self.assertIn("/static/app.js?v=pro33", html)
+        self.assertIn("/static/app.js?v=pro34", html)
         self.assertIn("planeWorkHub", html)
         self.assertIn("stab-plane", html)
 
@@ -1484,6 +1489,23 @@ class JarvisTestSuite(unittest.TestCase):
         self.assertEqual(vt_after["models_loaded_in_ram"], 0)
         launcher_src = Path("scripts/sara_launcher.pyw").read_text(encoding="utf-8")
         self.assertIn("CREATE_BREAKAWAY_FROM_JOB", launcher_src)
+
+    def test_unified_junk_cache_sweep_and_minimal_ui(self) -> None:
+        html = self.client.get("/").text
+        for token in ("hubCmdBtn", "hubWorkBtn", "hubSysBtn", "subHubBar", "zenModeBtn", "junkCachePanel", "deepSweepBtn", "clearBrowserCacheBtn"):
+            self.assertIn(token, html)
+
+        # Create a small stale temp file under the sandbox data dir to verify sweep cleanup + Ollama offline safety
+        tmp_path = Path(self.client.app.state.db.db_path).parent / "_sweep_probe.tmp"
+        tmp_path.write_bytes(b"0" * 4096)
+        res = self.client.post("/api/system/cache-sweep", json={"evict_ollama": True, "clean_logs": True})
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertTrue(body["ok"])
+        self.assertGreaterEqual(body["cleaned_temp_files"], 1)
+        self.assertFalse(tmp_path.exists())
+        self.assertIn("memory_trim", body)
+        self.assertIn("storage", body)
 
 
 if __name__ == "__main__":

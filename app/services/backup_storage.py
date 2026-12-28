@@ -409,6 +409,119 @@ def prune_storage(
     }
 
 
+def evict_ollama_models(ollama_url: str | None = None, active_model: str = "") -> list[str]:
+    """Unload active Ollama models from RAM/VRAM via keep_alive=0 (offline-safe)."""
+    base = (ollama_url or settings.ollama_base_url or "http://127.0.0.1:11434").rstrip("/")
+    evicted: list[str] = []
+    try:
+        from app.net import get_client
+
+        client = get_client(timeout=2.5)
+        targets: list[str] = []
+        ps = client.get(f"{base}/api/ps", timeout=2.0)
+        if ps.status_code == 200:
+            for item in (ps.json().get("models") or []):
+                name = str(item.get("name") or item.get("model") or "").strip()
+                if name and name not in targets:
+                    targets.append(name)
+        if active_model and active_model not in targets:
+            targets.append(active_model)
+        for model_name in targets:
+            try:
+                r = client.post(
+                    f"{base}/api/generate",
+                    json={"model": model_name, "prompt": "", "keep_alive": 0, "stream": False},
+                    timeout=2.5,
+                )
+                if r.status_code == 200:
+                    evicted.append(model_name)
+            except Exception:
+                pass
+    except Exception:
+        pass
+    return evicted
+
+
+def deep_junk_and_cache_sweep(
+    db: Any,
+    *,
+    evict_ollama: bool = True,
+    clean_logs: bool = True,
+    max_screenshot_days: int = 1,
+    keep_backups: int = 7,
+) -> dict[str, Any]:
+    """Unified Junk, Log Rotation, Temp-File, SQLite Vacuum & Ollama VRAM/RAM Sweep."""
+    reclaimed_bytes = 0
+    cleaned_files = 0
+    rotated_logs = 0
+
+    data_dir = Path(db.db_path).parent if getattr(db, "db_path", None) else (BASE_DIR / "data")
+    if clean_logs and data_dir.exists():
+        for log_file in list(data_dir.glob("*.log")) + list((BASE_DIR / "logs").glob("*.log") if (BASE_DIR / "logs").exists() else []):
+            try:
+                sz = log_file.stat().st_size
+                if sz > 128 * 1024:
+                    lines = log_file.read_text(encoding="utf-8", errors="ignore").splitlines()[-200:]
+                    new_text = "\n".join(lines) + ("\n" if lines else "")
+                    log_file.write_text(new_text, encoding="utf-8")
+                    reclaimed_bytes += max(0, sz - len(new_text.encode("utf-8")))
+                    rotated_logs += 1
+            except OSError:
+                pass
+
+    # Remove stale temporary WAV/audio/cache files inside data/
+    for pattern in ("*.tmp", "*.wav", "*.bak"):
+        for tmp_file in data_dir.glob(pattern):
+            try:
+                reclaimed_bytes += tmp_file.stat().st_size
+                tmp_file.unlink()
+                cleaned_files += 1
+            except OSError:
+                pass
+
+    prune_res = prune_storage(
+        db,
+        keep_backups=keep_backups,
+        max_screenshot_days=max_screenshot_days,
+        max_activity_rows=250,
+    )
+
+    evicted_models: list[str] = []
+    if evict_ollama:
+        smap = db.get_settings_map()
+        ollama_url = smap.get("ollama_base_url") or settings.ollama_base_url
+        active_model = smap.get("ollama_model") or "qwen2.5:7b"
+        evicted_models = evict_ollama_models(ollama_url, active_model=active_model)
+
+    # Scan optional training/build folders to inform user safely without deleting code
+    bloat_alerts: list[dict[str, Any]] = []
+    for label, rel in (
+        ("Training Venv (.venv-train)", BASE_DIR / ".venv-train"),
+        ("Fine-tune Artifacts (training)", BASE_DIR / "training"),
+        ("Android Gradle Cache", BASE_DIR / "android-app" / "android" / ".gradle"),
+    ):
+        mb = round(_dir_size_bytes(rel) / (1024**2), 1)
+        if mb >= 50.0:
+            bloat_alerts.append({"label": label, "mb": mb, "path": str(rel)})
+
+    total_reclaimed_mb = round(reclaimed_bytes / (1024**2) + float(prune_res.get("reclaimed_mb") or 0.0), 2)
+    db.log_activity(
+        "system.cache_sweep",
+        f"Deep sweep reclaimed {total_reclaimed_mb} MB (logs={rotated_logs}, tmp={cleaned_files}, shots={prune_res.get('deleted_screenshots', 0)})",
+    )
+    return {
+        "ok": True,
+        "reclaimed_mb": total_reclaimed_mb,
+        "deleted_screenshots": prune_res.get("deleted_screenshots", 0),
+        "rotated_logs": rotated_logs,
+        "cleaned_temp_files": cleaned_files,
+        "trimmed_activity_logs": prune_res.get("trimmed_activity_logs", 0),
+        "ollama_evicted": evicted_models,
+        "bloat_alerts": bloat_alerts,
+        "storage": prune_res.get("storage") or measure_storage_footprint(db),
+    }
+
+
 def run_auto_backup_if_due(db: Any, interval_hours: float = 24.0) -> dict[str, Any] | None:
     """Called safely by BackgroundScheduler to keep automated daily backups fresh."""
     s = db.get_settings_map()
