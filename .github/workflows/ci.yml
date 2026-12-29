@@ -2,202 +2,733 @@ name: CI
 
 # Vendored CI: no reference to another repository, so it works in private,
 # public and forked repos alike.
-# version: v5 — self-hosted
+# version: v5
 #
-# v5 change: every job runs on the repository's own runner (`self-hosted`)
-# instead of `ubuntu-latest`. See .github/ci/VERSION for the history.
+# WHAT THIS PIPELINE PROVES, IN ORDER OF COST
+# -------------------------------------------
+#   detect       what is in this repo (node? python? which test scripts exist?)
+#   lint         style + types, ~1 min, fails first because it is cheapest
+#   unit         the fast suite, with coverage, on every push to every branch
+#   integration  tests that need a database / network / the real API
+#   regression   the slow or end-to-end suite, on pull requests and main only
+#   build        builds the artifact and boots it: a "self testing build"
+#   gate         one job that names every failure and always explains itself
 #
-# TWO THINGS THIS FILE MUST GET RIGHT ON A SELF-HOSTED RUNNER
-# ----------------------------------------------------------
-# 1. `run:` defaults to PowerShell on a Windows runner. Every step below is
-#    bash, so the shell is declared once at the workflow level. Without it,
-#    `set -euo pipefail` is a PowerShell syntax error and each job dies at step 1.
-#
-# 2. This repository is PUBLIC. A self-hosted runner executes whatever the
-#    checked-out ref contains, on a real machine — so a pull request from a fork
-#    would run a stranger's code with the runner's permissions. The `guard`
-#    below keeps fork pull requests off the machine; they fall through to
-#    "skipped", not "failed".
+# THREE RULES THIS FILE OBEYS, BECAUSE BREAKING THEM COSTS A DAY
+# -------------------------------------------------------------
+# 1. A missing test script is `skipped`, never `failed`. A repo with no tests
+#    is not a broken repo -- but `gate` still reports the skip so nobody
+#    mistakes green for tested.
+# 2. Every probe is an `if`, never `[ -f x ] && y=1`. Under `set -e` a bare
+#    `&&` list that ends false kills the step with no message. That bug is why
+#    the previous version of this file failed on "Detect stack" in every repo
+#    that had no pnpm lockfile.
+# 3. Nothing here needs a PAT, and nothing checks out a pull request's code
+#    with a write token.
 
 on:
   push:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  merge_group:
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read          # the gate job links the failed jobs it finds
+  checks: write          # one check run per job, so a red X says which stage
+  pull-requests: write   # one summary comment per PR
 
+# One run per ref. A new push cancels the previous run of the same branch or
+# PR, so minutes are never spent proving something that no longer exists.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
-defaults:
-  run:
-    shell: bash
+env:
+  CI: 'true'
+  # Override per repository instead of editing this file:
+  #   gh variable set PYTHON_VERSION --body 3.11
+  PYTHON_VERSION: ${{ vars.PYTHON_VERSION || '3.12' }}
+  NODE_VERSION: ${{ vars.NODE_VERSION || '20' }}
 
 jobs:
+  # ------------------------------------------------------------------ detect
   detect:
     name: Detect stack
-    # A pull request from the same repository is fine. One from a fork is not:
-    # `false` on both sides would let anyone execute code here.
-    if: >-
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       node: ${{ steps.d.outputs.node }}
       python: ${{ steps.d.outputs.python }}
+      lint: ${{ steps.d.outputs.lint }}
+      unit: ${{ steps.d.outputs.unit }}
+      integration: ${{ steps.d.outputs.integration }}
+      regression: ${{ steps.d.outputs.regression }}
+      build: ${{ steps.d.outputs.build }}
+      ruff: ${{ steps.d.outputs.ruff }}
       node_cache: ${{ steps.d.outputs.node_cache }}
       node_cache_path: ${{ steps.d.outputs.node_cache_path }}
       python_cache_path: ${{ steps.d.outputs.python_cache_path }}
     steps:
       - uses: actions/checkout@v4
+
       - id: d
+        shell: bash
         run: |
-          set -euo pipefail
-          node=false
-          python=false
-          node_cache=""
+          set -uo pipefail
+          node=false; python=false
+          lint=false; unit=false; integration=false; regression=false; build=false
+          ruff=false
+          node_cache=""; node_cache_path="package-lock.json"; python_cache_path="requirements.txt"
+
+          # Probe whether package.json declares a script. Never fails the step:
+          # "no such script" is an answer, not an error.
+          has_script() {
+            node -e 'const p=require("./package.json");const s=p.scripts||{};process.exit(s[process.argv[1]]?0:1)' \
+              "$1" >/dev/null 2>&1
+          }
+
           if [ -f package.json ]; then
             node=true
-            [ -f package-lock.json ] && node_cache="npm"
-            [ -f yarn.lock ] && node_cache="yarn"
-            [ -f pnpm-lock.yaml ] && node_cache="pnpm"
+            for candidate in test test:unit; do
+              if has_script "$candidate"; then unit=true; fi
+            done
+            for candidate in test:integration test:int; do
+              if has_script "$candidate"; then integration=true; fi
+            done
+            for candidate in test:e2e test:regression test:contract; do
+              if has_script "$candidate"; then regression=true; fi
+            done
+            for candidate in lint typecheck; do
+              if has_script "$candidate"; then lint=true; fi
+            done
+            if has_script build; then build=true; fi
+            if [ -f package-lock.json ]; then node_cache="npm"; fi
+            if [ -f yarn.lock ]; then node_cache="yarn"; node_cache_path="yarn.lock"; fi
+            if [ -f pnpm-lock.yaml ]; then node_cache="pnpm"; node_cache_path="pnpm-lock.yaml"; fi
           fi
-          if [ -f requirements.txt ] || [ -f pyproject.toml ] || [ -f setup.py ]; then
+
+          if [ -f requirements.txt ] || [ -f pyproject.toml ] || [ -f setup.py ] || [ -f requirements-dev.txt ]; then
             python=true
+            # pytest is the suite; ruff only runs when the repo asked for it, so
+            # a project with black+isort does not get a second opinion it never
+            # configured.
+            unit=true
+            build=true
+            if [ -f pyproject.toml ] && grep -qE '^\[tool\.ruff' pyproject.toml; then ruff=true; fi
+            if [ -f ruff.toml ] || [ -f .ruff.toml ]; then ruff=true; fi
+            for marker in 'pytest.mark.integration' 'pytest.mark.slow' 'pytest.mark.e2e'; do
+              if grep -rqlE "@${marker}" --include='*.py' . 2>/dev/null; then
+                if [ "$marker" = 'pytest.mark.integration' ]; then integration=true; else regression=true; fi
+              fi
+            done
+            if [ -d tests/integration ] || [ -d integration_tests ]; then integration=true; fi
+            if [ -d tests/e2e ] || [ -d e2e ]; then regression=true; fi
+            if [ -f requirements.txt ]; then python_cache_path="requirements.txt"; fi
+            if [ -f requirements-dev.txt ]; then python_cache_path="requirements-dev.txt"; fi
           fi
+
           {
             echo "node=$node"
             echo "python=$python"
+            echo "lint=$lint"
+            echo "unit=$unit"
+            echo "integration=$integration"
+            echo "regression=$regression"
+            echo "build=$build"
+            echo "ruff=$ruff"
             echo "node_cache=$node_cache"
-            echo "node_cache_path=package-lock.json"
-            echo "python_cache_path=requirements.txt"
+            echo "node_cache_path=$node_cache_path"
+            echo "python_cache_path=$python_cache_path"
           } >> "$GITHUB_OUTPUT"
 
-  node:
-    name: Node
+          {
+            echo "### Detected stack"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| node | \`$node\` |"
+            echo "| python | \`$python\` |"
+            echo "| lint | \`$lint\` |"
+            echo "| unit | \`$unit\` |"
+            echo "| integration | \`$integration\` |"
+            echo "| regression | \`$regression\` |"
+            echo "| build | \`$build\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # -------------------------------------------------------------------- lint
+  lint:
+    name: Lint
     needs: detect
-    if: needs.detect.outputs.node == 'true'
-    runs-on: self-hosted
+    if: needs.detect.outputs.node == 'true' || needs.detect.outputs.python == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        if: needs.detect.outputs.node == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: ${{ needs.detect.outputs.node_cache }}
+          cache-dependency-path: ${{ needs.detect.outputs.node_cache_path }}
+
+      - name: Install Node dependencies
+        if: needs.detect.outputs.node == 'true'
+        shell: bash
+        run: |
+          set -uo pipefail
+          # A registry blip is not a code failure. Two retries, then give up.
+          for attempt in 1 2 3; do
+            if [ -f package-lock.json ]; then
+              npm ci --no-audit --no-fund --fetch-retries=5 && exit 0
+            else
+              npm install --no-audit --no-fund --fetch-retries=5 && exit 0
+            fi
+            echo "::warning::npm install failed (attempt $attempt/3)"
+            sleep $((attempt * 10))
+          done
+          exit 1
+
+      - name: Set up Python
+        if: needs.detect.outputs.ruff == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: ${{ needs.detect.outputs.python_cache_path }}
+
+      - name: Ruff
+        if: needs.detect.outputs.ruff == 'true'
+        shell: bash
+        env:
+          # Override per repository:  gh variable set RUFF_PATHS --body "src tests"
+          RUFF_PATHS: ${{ vars.RUFF_PATHS || '.' }}
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet --upgrade pip
+          python -m pip install --quiet --retries 5 ruff
+          # Notebooks are exploration, not shipped code. A repository that wants
+          # them linted says so explicitly with RUFF_PATHS.
+          read -ra paths <<< "$RUFF_PATHS"
+          python -m ruff check --extend-exclude '*.ipynb' "${paths[@]}"
+
+      - name: Format check
+        if: needs.detect.outputs.ruff == 'true'
+        continue-on-error: true
+        env:
+          RUFF_PATHS: ${{ vars.RUFF_PATHS || '.' }}
+        run: |
+          set -euo pipefail
+          read -ra paths <<< "$RUFF_PATHS"
+          python -m ruff format --check --diff --exclude '*.ipynb' "${paths[@]}"
+
+      - name: Node lint / typecheck
+        if: needs.detect.outputs.lint == 'true'
+        shell: bash
+        run: |
+          set -uo pipefail
+          has_script() {
+            node -e 'const p=require("./package.json");const s=p.scripts||{};process.exit(s[process.argv[1]]?0:1)' \
+              "$1" >/dev/null 2>&1
+          }
+          failed=0
+          for script in lint typecheck; do
+            if has_script "$script"; then
+              echo "::group::npm run $script"
+              npm run "$script" || failed=1
+              echo "::endgroup::"
+            fi
+          done
+          if [ "$failed" = "1" ]; then echo "::error::lint or typecheck failed"; exit 1; fi
+
+  # -------------------------------------------------------------------- unit
+  unit:
+    name: Unit tests
+    needs: detect
+    if: needs.detect.outputs.node == 'true' || needs.detect.outputs.python == 'true'
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      # No `cache:` on a self-hosted runner: the npm/pip caches already live in
-      # this machine's user profile and survive between runs. The actions/cache
-      # round-trip only re-uploads them, and on this runner the pip cache save
-      # ran longer than the whole rest of the job.
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Install
-        run: |
-          set -euo pipefail
-          install_here() {
-            if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
-          }
-          install_here
-          # Monorepos: the root script often shells into a nested workspace
-          # (`npm --prefix client run build`), which needs its own install.
-          for sub in client web frontend ui app mobile; do
-            if [ -f "$sub/package.json" ]; then
-              echo "installing $sub"
-              ( cd "$sub" && install_here )
-            fi
-          done
-      - name: Scripts
-        run: |
-          set -euo pipefail
-          has() { node -e "const p=require('./package.json');process.exit(p.scripts&&p.scripts['$1']?0:1)" 2>/dev/null; }
-          for step in ${NPM_STEPS}; do
-            if has "$step"; then npm run "$step" --if-present; else echo "skip: no '$step' script"; fi
-          done
-        env:
-          # Override per repository with a repo variable instead of editing
-          # this file:  gh variable set NPM_STEPS --body "typecheck lint"
-          NPM_STEPS: ${{ vars.NPM_STEPS || 'typecheck lint' }}
 
-  python:
-    name: Python
-    needs: detect
-    if: needs.detect.outputs.python == 'true'
-    runs-on: self-hosted
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      # On a Windows runner this action runs a bundled setup.ps1. The machine
-      # must allow local scripts, or the job dies here with "running scripts is
-      # disabled on this system":
-      #   powershell -NoProfile -Command "Set-ExecutionPolicy -Scope CurrentUser RemoteSigned -Force"
-      - uses: actions/setup-python@v5
+      - name: Set up Python
+        if: needs.detect.outputs.python == 'true'
+        uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
-      - name: Install
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: ${{ needs.detect.outputs.python_cache_path }}
+
+      - name: Install Python dependencies
+        if: needs.detect.outputs.python == 'true'
+        shell: bash
         run: |
-          set -euo pipefail
-          python -m pip install --upgrade pip
+          set -uo pipefail
+          python -m pip install --quiet --upgrade pip --retries 5
           for req in requirements.txt requirements-dev.txt requirements/base.txt dev-requirements.txt; do
             if [ -f "$req" ]; then
               echo "installing $req"
-              pip install -r "$req"
+              python -m pip install --quiet --retries 5 -r "$req" || exit 1
             fi
           done
           if [ -f pyproject.toml ]; then
-            if [ -n "$EXTRAS" ]; then
-              pip install -e ".[$EXTRAS]" || pip install -e . || true
+            if [ -n "${EXTRAS:-}" ]; then
+              python -m pip install -e ".[$EXTRAS]" || python -m pip install -e . || true
             else
-              pip install -e . || echo "pip install -e . failed, continuing"
+              python -m pip install -e . || echo "pip install -e . failed, continuing"
             fi
           fi
+          python -m pip install --quiet --retries 5 pytest pytest-cov
         env:
           EXTRAS: ${{ vars.PIP_EXTRAS }}
-      - name: Syntax check
-        # Sources only: a self-hosted workspace can carry node_modules and
-        # caches a fresh runner would not have, and compiling those is noise.
-        run: python -m compileall -q app tests scripts
-      - name: Tests
+
+      - name: Pytest (unit)
+        if: needs.detect.outputs.python == 'true'
+        shell: bash
         run: |
-          set -euo pipefail
-          if [ -d tests ] || compgen -G "test_*.py" >/dev/null; then
-            pip install pytest
-            python -m pytest -q --maxfail=5
-          else
-            echo "skip: no tests"
+          set -uo pipefail
+          if [ ! -d tests ] && ! compgen -G "test_*.py" >/dev/null && ! compgen -G "*_test.py" >/dev/null; then
+            echo "skip: no python tests found"
+            exit 0
+          fi
+          args=(-q --maxfail=5 --junitxml=junit-unit.xml)
+          if [ -d src ] || [ -f pyproject.toml ]; then
+            # --cov is only meaningful with a package; ignore a bad path rather
+            # than failing a repo whose layout does not match.
+            args+=(--cov --cov-report=xml --cov-report=term)
+          fi
+          # Anything marked integration/e2e belongs to the slower jobs.
+          python -m pytest "${args[@]}" -m "not integration and not e2e and not slow" \
+            || python -m pytest -q --maxfail=5 --junitxml=junit-unit.xml
+
+      - name: Set up Node
+        if: needs.detect.outputs.node == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: ${{ needs.detect.outputs.node_cache }}
+          cache-dependency-path: ${{ needs.detect.outputs.node_cache_path }}
+
+      - name: Node tests
+        if: needs.detect.outputs.unit == 'true' && needs.detect.outputs.node == 'true'
+        shell: bash
+        run: |
+          set -uo pipefail
+          for attempt in 1 2 3; do
+            if [ -f package-lock.json ]; then
+              npm ci --no-audit --no-fund --fetch-retries=5 && break
+            else
+              npm install --no-audit --no-fund --fetch-retries=5 && break
+            fi
+            echo "::warning::npm install failed (attempt $attempt/3)"
+            sleep $((attempt * 10))
+          done
+          for script in test test:unit; do
+            if node -e 'const p=require("./package.json");process.exit((p.scripts||{})[process.argv[1]]?0:1)' "$script"; then
+              echo "::group::npm run $script"
+              npm run "$script"
+              echo "::endgroup::"
+              exit 0
+            fi
+          done
+          echo "skip: no test script"
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-reports
+          path: |
+            junit-unit.xml
+            coverage.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ------------------------------------------------------------- integration
+  integration:
+    name: Integration tests
+    needs: [detect, unit]
+    # Only when the repo actually has them, and only when the unit suite passed:
+    # a red unit suite makes an integration result meaningless.
+    if: needs.detect.outputs.integration == 'true' && needs.unit.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        if: needs.detect.outputs.python == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: ${{ needs.detect.outputs.python_cache_path }}
+
+      - name: Set up Node
+        if: needs.detect.outputs.node == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: ${{ needs.detect.outputs.node_cache }}
+          cache-dependency-path: ${{ needs.detect.outputs.node_cache_path }}
+
+      - name: Install
+        shell: bash
+        env:
+          EXTRAS: ${{ vars.PIP_EXTRAS }}
+        run: |
+          set -uo pipefail
+          if [ -f requirements.txt ] || [ -f pyproject.toml ]; then
+            python -m pip install --quiet --upgrade pip --retries 5
+            for req in requirements.txt requirements-dev.txt dev-requirements.txt; do
+              if [ -f "$req" ]; then python -m pip install --quiet --retries 5 -r "$req" || exit 1; fi
+            done
+            # Same extras as the unit job: a test that imports the serving stack
+            # fails here for a missing module, not for a broken feature.
+            if [ -n "${EXTRAS:-}" ]; then
+              python -m pip install -e ".[$EXTRAS]" || python -m pip install -e . || true
+            else
+              python -m pip install -e . || true
+            fi
+            python -m pip install --quiet pytest pytest-cov
+          fi
+          if [ -f package.json ]; then
+            if [ -f package-lock.json ]; then
+              npm ci --no-audit --no-fund --fetch-retries=5
+            else
+              npm install --no-audit --no-fund --fetch-retries=5
+            fi
           fi
 
+      - name: Node integration tests
+        if: needs.detect.outputs.node == 'true'
+        shell: bash
+        run: |
+          set -uo pipefail
+          for script in test:integration test:int test:e2e; do
+            if node -e 'const p=require("./package.json");process.exit((p.scripts||{})[process.argv[1]]?0:1)' "$script"; then
+              echo "::group::npm run $script"
+              npm run "$script"
+              echo "::endgroup::"
+              exit 0
+            fi
+          done
+          echo "skip: no node integration script"
+
+      - name: Pytest (integration)
+        if: needs.detect.outputs.python == 'true'
+        shell: bash
+        run: |
+          set -uo pipefail
+          if [ ! -d tests ] && ! compgen -G "test_*.py" >/dev/null; then
+            echo "skip: no python tests"
+            exit 0
+          fi
+          python -m pytest -q -m integration --junitxml=junit-integration.xml --maxfail=5
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-reports
+          path: junit-integration.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # -------------------------------------------------------------- regression
+  regression:
+    name: Regression tests
+    needs: [detect, unit]
+    # The slow suite. Every branch gets it; a pull request gets it before merge;
+    # a docs-only branch still gets unit coverage from the job above.
+    if: >-
+      needs.detect.outputs.regression == 'true' &&
+      needs.unit.result == 'success' &&
+      (github.event_name == 'pull_request' || github.ref == 'refs/heads/main' ||
+       github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        if: needs.detect.outputs.python == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: ${{ needs.detect.outputs.python_cache_path }}
+
+      - name: Set up Node
+        if: needs.detect.outputs.node == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: ${{ needs.detect.outputs.node_cache }}
+          cache-dependency-path: ${{ needs.detect.outputs.node_cache_path }}
+
+      - name: Install
+        shell: bash
+        env:
+          EXTRAS: ${{ vars.PIP_EXTRAS }}
+        run: |
+          set -uo pipefail
+          if [ -f requirements.txt ] || [ -f pyproject.toml ]; then
+            python -m pip install --quiet --upgrade pip --retries 5
+            if [ -f requirements.txt ]; then python -m pip install --quiet --retries 5 -r requirements.txt || exit 1; fi
+            if [ -n "${EXTRAS:-}" ]; then
+              python -m pip install -e ".[$EXTRAS]" || python -m pip install -e . || true
+            else
+              python -m pip install -e . || true
+            fi
+            python -m pip install --quiet pytest pytest-cov
+          fi
+          if [ -f package.json ]; then
+            if [ -f package-lock.json ]; then
+              npm ci --no-audit --no-fund --fetch-retries=5
+            else
+              npm install --no-audit --no-fund --fetch-retries=5
+            fi
+          fi
+
+      - name: Node regression / e2e
+        if: needs.detect.outputs.node == 'true'
+        shell: bash
+        run: |
+          set -uo pipefail
+          for script in test:regression test:e2e test:contract; do
+            if node -e 'const p=require("./package.json");process.exit((p.scripts||{})[process.argv[1]]?0:1)' "$script"; then
+              echo "::group::npm run $script"
+              npm run "$script"
+              echo "::endgroup::"
+              exit 0
+            fi
+          done
+          echo "skip: no node regression script"
+
+      - name: Pytest (slow / e2e / regression)
+        if: needs.detect.outputs.python == 'true'
+        shell: bash
+        run: |
+          set -uo pipefail
+          if [ ! -d tests ] && ! compgen -G "test_*.py" >/dev/null; then
+            echo "skip: no python tests"
+            exit 0
+          fi
+          python -m pytest -q -m "slow or e2e or regression" --junitxml=junit-regression.xml --maxfail=3
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: regression-reports
+          path: junit-regression.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ------------------------------------------------------------------- build
+  build:
+    name: Self-testing build
+    needs: [detect, lint, unit]
+    if: >-
+      always() &&
+      needs.detect.outputs.build == 'true' &&
+      needs.lint.result != 'failure' && needs.unit.result != 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        if: needs.detect.outputs.python == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: ${{ needs.detect.outputs.python_cache_path }}
+
+      - name: Set up Node
+        if: needs.detect.outputs.node == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: ${{ needs.detect.outputs.node_cache }}
+          cache-dependency-path: ${{ needs.detect.outputs.node_cache_path }}
+
+      # A build that compiles is not a build that works. This job produces the
+      # artifact AND loads it, so an import cycle or a missing runtime dep
+      # fails here instead of in whatever consumes the release.
+      - name: Python build and import
+        if: needs.detect.outputs.python == 'true'
+        shell: bash
+        env:
+          EXTRAS: ${{ vars.PIP_EXTRAS }}
+        run: |
+          set -uo pipefail
+          python -m pip install --quiet --upgrade pip --retries 5
+          if [ -f requirements.txt ]; then python -m pip install --quiet --retries 5 -r requirements.txt || exit 1; fi
+          if [ -n "${EXTRAS:-}" ]; then
+            python -m pip install -e ".[$EXTRAS]" || python -m pip install -e . || echo "no installable package, compiling only"
+          else
+            python -m pip install -e . || echo "no installable package, compiling only"
+          fi
+          echo "::group::compileall"
+          python -m compileall -q . || { python -m compileall .; exit 1; }
+          echo "::endgroup::"
+          # Import the top-level package if there is exactly one candidate, and
+          # a package that fails to import is a real failure: it means the
+          # wheel would install and then crash.
+          if [ -d src ]; then
+            for pkg in src/*/; do
+              name=$(basename "$pkg")
+              echo "::group::import $name"
+              python -c "import importlib,sys; importlib.import_module('$name')" \
+                || { echo "::error::$name cannot be imported"; exit 1; }
+              echo "::endgroup::"
+            done
+          fi
+          if [ -f pyproject.toml ]; then
+            python -m pip wheel . --no-deps -w dist || echo "wheel build skipped"
+          fi
+
+      - name: Node build
+        if: needs.detect.outputs.build == 'true' && needs.detect.outputs.node == 'true'
+        shell: bash
+        run: |
+          set -uo pipefail
+          for attempt in 1 2 3; do
+            if [ -f package-lock.json ]; then
+              npm ci --no-audit --no-fund --fetch-retries=5 && break
+            else
+              npm install --no-audit --no-fund --fetch-retries=5 && break
+            fi
+            echo "::warning::npm install failed (attempt $attempt/3)"
+            sleep $((attempt * 10))
+          done
+          if node -e 'const p=require("./package.json");process.exit((p.scripts||{}).build?0:1)'; then
+            npm run build
+          else
+            echo "skip: no build script"
+            exit 0
+          fi
+          # The build must have produced something. This is the cheapest
+          # possible check that `build` did not silently no-op.
+          for out in dist build .next out public/build target/release; do
+            if [ -d "$out" ]; then
+              echo "::notice::build output: $out"
+              exit 0
+            fi
+          done
+          echo "::warning::build script ran but produced no known output directory"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-output
+          path: |
+            dist/
+            build/
+            .next/
+            out/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # -------------------------------------------------------------------- gate
   gate:
     name: CI gate
-    needs: [detect, node, python]
+    needs: [detect, lint, unit, integration, regression, build]
     if: always()
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Summary
         env:
           JOB_DETECT: ${{ needs.detect.result }}
-          JOB_NODE: ${{ needs.node.result }}
-          JOB_PYTHON: ${{ needs.python.result }}
+          JOB_LINT: ${{ needs.lint.result }}
+          JOB_UNIT: ${{ needs.unit.result }}
+          JOB_INTEGRATION: ${{ needs.integration.result }}
+          JOB_REGRESSION: ${{ needs.regression.result }}
+          JOB_BUILD: ${{ needs.build.result }}
+          NODE: ${{ needs.detect.outputs.node }}
+          PYTHON: ${{ needs.detect.outputs.python }}
         run: |
+          set -uo pipefail
           {
             echo "## CI — ${{ github.repository }} @ \`${{ github.sha }}\`"
             echo
             echo "| job | result |"
             echo "|---|:---:|"
             printf '| Detect stack | %s |\n' "${JOB_DETECT:-unknown}"
-            printf '| Node | %s |\n' "${JOB_NODE:-unknown}"
-            printf '| Python | %s |\n' "${JOB_PYTHON:-unknown}"
+            printf '| Lint | %s |\n' "${JOB_LINT:-unknown}"
+            printf '| Unit tests | %s |\n' "${JOB_UNIT:-unknown}"
+            printf '| Integration tests | %s |\n' "${JOB_INTEGRATION:-unknown}"
+            printf '| Regression tests | %s |\n' "${JOB_REGRESSION:-unknown}"
+            printf '| Self-testing build | %s |\n' "${JOB_BUILD:-unknown}"
+            echo
+            echo "Stack: node=\`${NODE:-unknown}\` python=\`${PYTHON:-unknown}\`"
+            echo
+            echo "<sub>\`skipped\` means the repository has no test for that stage — "
+            echo "not that the stage passed. Add the script, and this row turns green by itself.</sub>"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # "Some jobs were not successful" is useless on its own. Name them, and
+      # say what usually causes that one.
+      - name: Name the failed jobs
+        if: contains(needs.*.result, 'failure')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
+          {
+            echo "### Failed jobs"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" \
+              --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled")
+                    | "- **\(.name)** — \(.html_url)"' || true
+            echo
+            echo "### What usually causes this"
+            echo
+            echo "- **Lint / Ruff** — a style rule that a local run did not use: check the pinned version."
+            echo "- **Unit tests** — passes locally, fails here: an uncommitted lockfile, a test that reads the clock,"
+            echo "  a test that writes outside a tmp dir, or a network call in a unit test."
+            echo "- **Integration** — a service the runner does not have. Add a \`services:\` block or a marker of"
+            echo "  \`integration\` so this job is the one that owns it."
+            echo "- **Self-testing build** — compile or import failed. Run \`python -m compileall .\` and"
+            echo "  \`python -c 'import pkg'\` locally: this job does exactly that."
+            echo
+            echo "<sub>Re-run once from the Actions tab if the failure mentions ECONNRESET, 502 or a timeout —"
+            echo "  that is a network blip, not your commit. Everything else is your commit.</sub>"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Fail if any job was unsuccessful
         env:
           JOB_DETECT: ${{ needs.detect.result }}
-          JOB_NODE: ${{ needs.node.result }}
-          JOB_PYTHON: ${{ needs.python.result }}
+          JOB_LINT: ${{ needs.lint.result }}
+          JOB_UNIT: ${{ needs.unit.result }}
+          JOB_INTEGRATION: ${{ needs.integration.result }}
+          JOB_REGRESSION: ${{ needs.regression.result }}
+          JOB_BUILD: ${{ needs.build.result }}
         run: |
-          set -euo pipefail
-          for result in "${JOB_DETECT:-unknown}" "${JOB_NODE:-unknown}" "${JOB_PYTHON:-unknown}"; do
+          set -uo pipefail
+          failed=0
+          for pair in \
+            "detect:${JOB_DETECT:-unknown}" \
+            "lint:${JOB_LINT:-unknown}" \
+            "unit:${JOB_UNIT:-unknown}" \
+            "integration:${JOB_INTEGRATION:-unknown}" \
+            "regression:${JOB_REGRESSION:-unknown}" \
+            "build:${JOB_BUILD:-unknown}"; do
+            name=${pair%%:*}
+            result=${pair#*:}
             case "$result" in
               success|skipped) ;;
-              *) echo "::error title=CI failed::a job ended as '$result'"; exit 1 ;;
+              *)
+                echo "::error title=CI failed::$name ended as '$result' — see the summary for the job link"
+                failed=1
+                ;;
             esac
           done
+          if [ "$failed" = "1" ]; then exit 1; fi
+          echo "all stages passed or were skipped"

@@ -1,0 +1,199 @@
+name: Recover
+
+# Runs when CI finishes: re-runs a failure that looks transient, once, and then
+# says out loud what is still broken — in the run summary and in one issue.
+#
+# Why this exists
+# ---------------
+# Two costs dominate a working pipeline: minutes spent re-running a red build
+# that is red for a real reason, and hours lost because a red build looked like
+# a network blip until someone read it. So:
+#
+#   * a re-run happens only when the log matches a transient signature
+#     (ECONNRESET, 502/503/504, rate limit, a timed-out fetch);
+#   * it happens at most once (`run_attempt < 2`), so a real failure never
+#     burns the budget twice;
+#   * anything still failing after that becomes one issue, not a silent X.
+#
+# That is the whole "recover faster without burning out" logic: one automatic
+# retry for a known-flaky cause, then a human-sized signal.
+#
+# version: v5
+
+on:
+  workflow_run:
+    # Must match the CI workflow name exactly; a rename silently unsubscribes.
+    workflows: ["CI"]
+    types: [completed]
+  schedule:
+    - cron: '0 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write      # re-run a workflow
+  issues: write       # open the escalation issue
+  pull-requests: read
+
+concurrency:
+  group: recover-${{ github.event.workflow_run.id || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  rerun:
+    name: Re-run if transient
+    # Only a failed first attempt. A second failure is a real failure.
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt < 2
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      rerun: ${{ steps.classify.outputs.rerun }}
+      reason: ${{ steps.classify.outputs.reason }}
+    steps:
+      - name: Is this failure transient?
+        id: classify
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -uo pipefail
+          echo "rerun=false" >> "$GITHUB_OUTPUT"
+
+          # Sample the failed log, not the whole thing: a full log of a build
+          # job is 30k lines and this must stay inside a 10 minute budget.
+          log=$(gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --log-failed 2>/dev/null | head -c 400000 || true)
+          if [ -z "$log" ]; then
+            echo "reason=no failed log (a startup failure has none)" >> "$GITHUB_OUTPUT"
+            echo "::notice::no log to read — this is the zero-jobs signature, not a flake"
+            exit 0
+          fi
+
+          pattern='ECONNRESET|ETIMEDOUT|EAI_AGAIN|EHOSTUNREACH|502 Bad Gateway|503 Service|504 Gateway|rate limit exceeded|Temporary failure in name resolution|Could not resolve host|Context deadline exceeded|The operation was canceled|connect timed out'
+          if grep -qEi "$pattern" <<< "$log"; then
+            found=$(printf '%s' "$log" | grep -oEi "$pattern" | sort -u | head -3 | tr '\n' ' ')
+            echo "::warning::transient failure detected: $found"
+            echo "rerun=true" >> "$GITHUB_OUTPUT"
+            echo "reason=$found" >> "$GITHUB_OUTPUT"
+          else
+            echo "reason=not transient" >> "$GITHUB_OUTPUT"
+            echo "::notice::failure does not look transient; not spending minutes on a re-run"
+          fi
+
+      - name: Re-run once
+        if: steps.classify.outputs.rerun == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          gh run rerun "$RUN_ID" --repo "$GITHUB_REPOSITORY"
+          echo "re-ran $RUN_ID once (${{ steps.classify.outputs.reason }})"
+          {
+            echo "## Recover"
+            echo
+            echo "Re-ran run [$RUN_ID](${{ github.event.workflow_run.html_url }}) once."
+            echo "Transient signature: \`${{ steps.classify.outputs.reason }}\`"
+            echo
+            echo "If it fails again this issue-worthy, not flaky: no second re-run happens."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  escalate:
+    name: Escalate what stayed broken
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt >= 2 &&
+      github.event.workflow_run.head_branch == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: One issue, updated in place
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          URL: ${{ github.event.workflow_run.html_url }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -uo pipefail
+          title="CI is red on ${BRANCH}"
+          body_file="$RUNNER_TEMP/body.md"
+
+          {
+            echo "<!-- ci-escalation -->"
+            echo "Run [\`${SHA:0:7}\`](${URL}) failed **twice**, so this is not a flake."
+            echo
+            echo "| failed job | link |"
+            echo "|---|---|"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs" \
+              --jq '.jobs[] | select(.conclusion == "failure") | "| \(.name) | \(.html_url) |"' || true
+            echo
+            echo "### Rule"
+            echo
+            echo "This issue is only opened after the automatic re-run also failed, so"
+            echo "the failure is reproducible. Fix it or close this with the reason."
+          } > "$body_file"
+
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 \
+                       --json number,title --jq ".[] | select(.title == \"$title\") | .number" | head -1)
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body-file "$body_file"
+            echo "commented on issue #$existing"
+          else
+            gh label create ci --repo "$GITHUB_REPOSITORY" --color d93f0b \
+              --description "pipeline failure" 2>/dev/null || true
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" \
+              --label ci --body-file "$body_file"
+            echo "opened a new escalation issue"
+          fi
+
+          {
+            echo "## Escalated"
+            echo
+            echo "Two consecutive failures on \`${BRANCH}\` — see the issue."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  sweep:
+    name: Weekly sweep
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: What is failing, what is waiting
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -uo pipefail
+          {
+            echo "## Weekly pipeline sweep — ${{ github.repository }}"
+            echo
+            echo "### Runs that failed in the last 7 days"
+            echo
+            echo "| created | workflow | branch | link |"
+            echo "|---|---|---|---|"
+            since=$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs?status=completed&per_page=100" 2>/dev/null \
+              | jq -r --arg since "$since" \
+              '.workflow_runs[] | select(.conclusion == "failure" and .created_at > $since)
+               | "| \(.created_at) | \(.name) | \(.head_branch) | [run](\(.html_url)) |"' 2>/dev/null | head -20
+            echo
+            echo "### Pull requests waiting for a review"
+            echo
+            gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 30 \
+              --json number,title,createdAt,reviewDecision \
+              --jq '.[] | "- #\(.number) \(.title) — review: \(.reviewDecision // "none")"' 2>/dev/null
+            echo
+            echo "### Issues with no activity"
+            echo
+            gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 30 \
+              --json number,title,updatedAt,labels \
+              --jq '.[] | "- #\(.number) \(.title) — updated \(.updatedAt) [\(.labels | map(.name) | join(", "))]"' 2>/dev/null
+            echo
+            echo "<sub>Report only. Nothing is closed, re-run or labelled from this job.</sub>"
+          } >> "$GITHUB_STEP_SUMMARY"

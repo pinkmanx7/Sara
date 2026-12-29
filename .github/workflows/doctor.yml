@@ -1,0 +1,123 @@
+name: Pipeline doctor
+
+# Runs on every branch, every PR, and every Monday: does this repository's
+# pipeline still *start*?
+#
+# The failure this exists for
+# --------------------------
+# When GitHub cannot start a workflow it creates a run with ZERO jobs. There is
+# no log, no step, and the notification says only "run failed". The cause is
+# always one of: a YAML error, an empty `jobs:`, a job with no `runs-on:`, a
+# `uses:` ref that does not exist, or a caller granting fewer permissions than
+# the callee needs. All of those are checkable offline, which is what this does.
+#
+# It also reports the cadence: which workflows exist, which are enabled, and
+# whether anything ran in the last week. A pipeline nobody runs is not a
+# pipeline.
+#
+# version: v5
+
+on:
+  push:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  schedule:
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+concurrency:
+  group: doctor-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  doctor:
+    name: Workflows can start
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet --upgrade pip
+          python -m pip install --quiet pyyaml
+
+      - name: Diagnose every workflow
+        shell: bash
+        run: |
+          set -uo pipefail
+          if [ ! -f .github/ci/pipeline_doctor.py ]; then
+            echo "::warning::.github/ci/pipeline_doctor.py is missing — re-run ci-workflows/scripts/install.sh"
+            echo "### Pipeline doctor" >> "$GITHUB_STEP_SUMMARY"
+            echo "Skipped: the doctor script is not vendored in this repository." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # Parity and online ref resolution only mean something in the repo that
+          # owns the reusable workflows and the templates.
+          args=(--root . --summary "$RUNNER_TEMP/doctor.md")
+          if [ -d templates ]; then
+            args+=(--parity --online)
+          fi
+
+          python .github/ci/pipeline_doctor.py "${args[@]}"
+          status=$?
+          cat "$RUNNER_TEMP/doctor.md" >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pipeline-doctor
+          path: ${{ runner.temp }}/doctor.md
+          if-no-files-found: ignore
+          retention-days: 14
+
+  cadence:
+    name: Cadence
+    # A weekly, or on demand: what actually ran, and what is silently off.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Which workflows exist, which are enabled, what ran
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
+          {
+            echo "## CI cadence — ${{ github.repository }}"
+            echo
+            echo "| workflow | state | last run | conclusion |"
+            echo "|---|---|---|---|"
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows?per_page=100" \
+              --jq '.workflows[] | "\(.path)|\(.state)"' 2>/dev/null |
+            while IFS='|' read -r path state; do
+              last=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$path" --limit 1 \
+                       --json createdAt,conclusion,status \
+                       --jq '.[0] | "\(.createdAt // "never")|\(.conclusion // .status // "none")"' 2>/dev/null)
+              printf '| %s | %s | %s | %s |\n' "\`$path\`" "\`$state\`" "${last%%|*}" "${last##*|}"
+            done
+            echo
+            echo "### Open work"
+            echo
+            printf 'open pull requests: %s\n\n' \
+              "$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json number --jq 'length' 2>/dev/null || echo '?')"
+            printf 'open issues: %s\n\n' \
+              "$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json number --jq 'length' 2>/dev/null || echo '?')"
+            echo "<sub>A workflow in state \`disabled_*_failure\` was switched off by GitHub after repeated"
+            echo "startup failures. That is the zero-jobs signature, and this job is how you find it.</sub>"
+          } >> "$GITHUB_STEP_SUMMARY"

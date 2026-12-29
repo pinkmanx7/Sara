@@ -5,7 +5,7 @@ name: Agent
 # and every branch -- and it keeps working if the source repo goes private.
 #
 # Installed by ci-workflows/scripts/install.sh. Re-run it to update.
-# version: v4
+# version: v5
 
 on:
   push:                     # every branch, not just main
@@ -44,7 +44,7 @@ jobs:
         run: |
           set -euo pipefail
           subject=$(git log -1 --pretty=%s)
-          if ! printf '%s' "$subject" | grep -qE '^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([^)]+\))?!?: .+'; then
+          if ! grep -qE '^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([^)]+\))?!?: .+' <<< "$subject"; then
             echo "::warning::'$subject' does not follow conventional commits"
           fi
           if git rev-parse HEAD^ >/dev/null 2>&1; then
