@@ -242,6 +242,9 @@ jobs:
       - name: Node lint / typecheck
         if: needs.detect.outputs.lint == 'true'
         shell: bash
+        env:
+          # Override per repository: gh variable set NPM_STEPS --body "lint"
+          NPM_STEPS: ${{ vars.NPM_STEPS || 'lint typecheck' }}
         run: |
           set -uo pipefail
           has_script() {
@@ -249,7 +252,7 @@ jobs:
               "$1" >/dev/null 2>&1
           }
           failed=0
-          for script in lint typecheck; do
+          for script in $NPM_STEPS; do
             if has_script "$script"; then
               echo "::group::npm run $script"
               npm run "$script" || failed=1
