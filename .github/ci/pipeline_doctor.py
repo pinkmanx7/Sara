@@ -43,7 +43,11 @@ import yaml
 # `on:` is a boolean in YAML 1.1, so PyYAML hands back True for the key.
 ON_KEYS = ("on", True)
 
-EVENT_RE = re.compile(r"github\.event_name\s*[!=]=\s*'(?P<name>[a-z_]+)'")
+# `== 'x'` means "only for x"; `!= 'x'` means "for everything except x". Treating
+# the two the same made the check accuse a perfectly good workflow of being
+# unstartable, which is worse than not checking at all.
+EVENT_EQ_RE = re.compile(r"github\.event_name\s*==\s*'(?P<name>[a-z_]+)'")
+EVENT_NE_RE = re.compile(r"github\.event_name\s*!=\s*'(?P<name>[a-z_]+)'")
 REF_RE = re.compile(
     r"^(?P<owner>[^/@\s]+)/(?P<repo>[^/@\s]+)/(?P<path>.+?)@(?P<ref>[^/\s]+)$",
 )
@@ -193,25 +197,40 @@ def check_structure(workflow: Workflow) -> list[Finding]:
     return findings
 
 
+def job_accepts(condition: object, event: str) -> bool:
+    """Could this job start for `event`? Conservative: unsure counts as yes."""
+    text = str(condition or "").strip()
+    if not text:
+        return True
+    # A condition that does not gate on the event (always(), needs.*, a label
+    # check) can start for any event as far as this check can tell.
+    if "always()" in text or "needs." in text:
+        return True
+    # "event != 'issue_comment' || contains(comment.body, '/x')" is an allow-list
+    # for that event, not a block. Nothing here can evaluate `contains`, so an
+    # `||` plus a `contains` means "reachable, as far as I know".
+    if "||" in text and "contains(" in text:
+        return True
+    equal = EVENT_EQ_RE.findall(text)
+    not_equal = EVENT_NE_RE.findall(text)
+    if equal:
+        return event in equal
+    if not_equal:
+        return event not in not_equal
+    return True
+
+
 def check_can_start(workflow: Workflow) -> list[Finding]:
     """A run with every job skipped by `if:` is reported as a failed run with no jobs."""
     where = str(workflow.path)
-    unconditional = [job for job in workflow.jobs.values() if isinstance(job, dict) and not job.get("if")]
-    if unconditional:
-        return []
-
-    gates: set[str] = set()
-    always = False
-    for job in workflow.jobs.values():
-        condition = str(job.get("if", "")) if isinstance(job, dict) else ""
-        gates.update(match.group("name") for match in EVENT_RE.finditer(condition))
-        if "always()" in condition or "needs." in condition:
-            always = True
+    jobs = [job for job in workflow.jobs.values() if isinstance(job, dict)]
 
     # `workflow_call` is only reachable *because* a caller invoked it, so the
     # event name seen inside is the caller's; it can never be "unreachable".
     announced = [event for event in workflow.events if event != "workflow_call"]
-    unreachable = [event for event in announced if event not in gates and not always]
+    unreachable = [
+        event for event in announced if not any(job_accepts(job.get("if"), event) for job in jobs)
+    ]
     if unreachable:
         return [
             Finding(
