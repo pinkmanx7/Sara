@@ -142,6 +142,7 @@ class SectionItemUpdate(BaseModel):
 
 class VoiceSpeakRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=4000)
+    engine: str | None = None
     pitch: int | None = Field(default=None, ge=-10, le=10)
     rate: int | None = Field(default=None, ge=-10, le=10)
     voice_name: str | None = None

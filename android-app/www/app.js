@@ -1172,6 +1172,43 @@ if (typeof window !== "undefined") {
       }
     });
 
+    $("#mobileVoiceSwitchBtn")?.addEventListener("click", async () => {
+      if (!state.phoneToken) return toast("Pair token in Node tab first");
+      const raw = ($("#mobileVoiceModelSelect")?.value || "piper|en_US-kristin-medium").split("|");
+      try {
+        const res = await fetch(`${baseUrl()}/api/voice/switch`, {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify({ engine: raw[0], voice_name: raw[1] }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d = await res.json();
+        toast(`Switched voice: ${d.voice_name} (${d.engine})`);
+      } catch (err) {
+        toast(`Voice switch failed: ${err.message}`);
+      }
+    });
+
+    $("#mobileVoiceTestAllBtn")?.addEventListener("click", async () => {
+      if (!state.phoneToken) return toast("Pair token in Node tab first");
+      toast("Testing all PC voice models...");
+      try {
+        const res = await fetch(`${baseUrl()}/api/voice/test-all`, {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify({ include_all_kokoro: true, verify_stt_roundtrip: true }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d = await res.json();
+        if ($("#voiceTranscriptBox")) {
+          $("#voiceTranscriptBox").textContent = `Voice Check: ${d.passed_voices}/${d.total_voices} passed (${d.pass_rate}%) · STT: ${d.stt_roundtrip?.transcript || "OK"}`;
+        }
+        toast(`All voices: ${d.passed_voices}/${d.total_voices} PASS`);
+      } catch (err) {
+        toast(`Test failed: ${err.message}`);
+      }
+    });
+
     $("#mobileDeepSweepBtn")?.addEventListener("click", async () => {
       if (!state.phoneToken) return toast("Pair token in Node tab first");
       try {

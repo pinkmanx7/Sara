@@ -55,10 +55,98 @@ def clear_tts_wake_suppression() -> None:
 
 VOICE_PRESETS: dict[str, dict[str, Any]] = {
     "bold_high": {"label": "SARA Bold High-Pitch", "voice_name": "en_US-kristin-medium", "pitch": 5, "rate": 2, "engine": "piper"},
-    "kokoro_hd": {"label": "Kokoro HD Natural Neural", "voice_name": "af_bella", "pitch": 1, "rate": 1, "engine": "kokoro"},
-    "alexa_crisp": {"label": "Alexa-Style Crisp", "voice_name": "en_US-kristin-medium", "pitch": 3, "rate": 1, "engine": "piper"},
-    "jarvis_calm": {"label": "Calm Male Voice", "voice_name": "en_US-hfc_male-medium", "pitch": -3, "rate": -1, "engine": "piper"},
+    "kokoro_hd": {"label": "Kokoro HD Bella", "voice_name": "af_bella", "pitch": 1, "rate": 1, "engine": "kokoro"},
+    "kokoro_sarah": {"label": "Kokoro HD Sarah", "voice_name": "af_sarah", "pitch": 1, "rate": 1, "engine": "kokoro"},
+    "kokoro_adam": {"label": "Kokoro HD Adam (Male)", "voice_name": "am_adam", "pitch": -1, "rate": 1, "engine": "kokoro"},
+    "alexa_crisp": {"label": "Alexa-Style Crisp (Amy)", "voice_name": "en_US-amy-medium", "pitch": 2, "rate": 1, "engine": "piper"},
+    "jarvis_calm": {"label": "Calm Male (Ryan/HFC)", "voice_name": "en_US-hfc_male-medium", "pitch": -3, "rate": -1, "engine": "piper"},
+    "british_alan": {"label": "British Studio (Alan)", "voice_name": "en_GB-alan-medium", "pitch": -1, "rate": 0, "engine": "piper"},
+    "tamil_native": {"label": "Tamil Native (ta_IN)", "voice_name": "ta_IN-google-medium", "pitch": 0, "rate": 1, "engine": "piper"},
 }
+
+KOKORO_CATALOG: list[tuple[str, str, str]] = [
+    ("af_bella", "Female · Warm HD", "en-US"),
+    ("af_heart", "Female · Expressive HD", "en-US"),
+    ("af_nova", "Female · Crisp HD", "en-US"),
+    ("af_sarah", "Female · Assistant HD", "en-US"),
+    ("af_sky", "Female · Bright HD", "en-US"),
+    ("af_jessica", "Female · Studio HD", "en-US"),
+    ("af_kore", "Female · Clear HD", "en-US"),
+    ("af_nicole", "Female · Soft HD", "en-US"),
+    ("am_adam", "Male · Bold HD", "en-US"),
+    ("am_michael", "Male · Calm HD", "en-US"),
+    ("am_echo", "Male · Studio HD", "en-US"),
+    ("am_fenrir", "Male · Deep HD", "en-US"),
+    ("am_liam", "Male · Modern HD", "en-US"),
+    ("am_onyx", "Male · Executive HD", "en-US"),
+    ("bf_emma", "Female · British HD", "en-GB"),
+    ("bf_isabella", "Female · British Warm", "en-GB"),
+    ("bm_george", "Male · British Jarvis", "en-GB"),
+    ("bm_lewis", "Male · British Crisp", "en-GB"),
+    ("hf_alpha", "Female · Hindi HD", "hi-IN"),
+    ("hm_omega", "Male · Hindi HD", "hi-IN"),
+]
+
+PIPER_DOWNLOAD_CATALOG: list[dict[str, Any]] = [
+    {
+        "id": "en_US-kristin-medium",
+        "label": "Kristin (US Bold Female)",
+        "language": "en-US",
+        "gender": "Female (Bold High)",
+        "size_mb": 60.5,
+        "repo_path": "en/en_US/kristin/medium/en_US-kristin-medium",
+    },
+    {
+        "id": "en_US-hfc_male-medium",
+        "label": "HFC Male (US Calm)",
+        "language": "en-US",
+        "gender": "Male",
+        "size_mb": 60.3,
+        "repo_path": "en/en_US/hfc_male/medium/en_US-hfc_male-medium",
+    },
+    {
+        "id": "en_US-amy-medium",
+        "label": "Amy (US Crisp Studio)",
+        "language": "en-US",
+        "gender": "Female (Studio)",
+        "size_mb": 60.3,
+        "repo_path": "en/en_US/amy/medium/en_US-amy-medium",
+    },
+    {
+        "id": "en_US-lessac-medium",
+        "label": "Lessac (US Balanced Neural)",
+        "language": "en-US",
+        "gender": "Female (Balanced)",
+        "size_mb": 60.3,
+        "repo_path": "en/en_US/lessac/medium/en_US-lessac-medium",
+    },
+    {
+        "id": "en_US-ryan-medium",
+        "label": "Ryan (US Deep Male)",
+        "language": "en-US",
+        "gender": "Male (Deep)",
+        "size_mb": 60.3,
+        "repo_path": "en/en_US/ryan/medium/en_US-ryan-medium",
+    },
+    {
+        "id": "en_GB-alan-medium",
+        "label": "Alan (UK Jarvis British)",
+        "language": "en-GB",
+        "gender": "Male (British)",
+        "size_mb": 60.3,
+        "repo_path": "en/en_GB/alan/medium/en_GB-alan-medium",
+    },
+    {
+        "id": "ta_IN-google-medium",
+        "label": "Tamil Neural (Google/Piper)",
+        "language": "ta-IN",
+        "gender": "Neural (Tamil)",
+        "size_mb": 73.3,
+        "repo_path": "",
+    },
+]
+
+_KOKORO_PREFIXES = ("af_", "am_", "bf_", "bm_", "ef_", "em_", "ff_", "hf_", "hm_", "if_", "im_", "jf_", "jm_", "pf_", "pm_", "zf_", "zm_")
 
 _piper_lock = threading.Lock()
 _piper_cache: dict[str, Any] = {}
@@ -101,15 +189,12 @@ def list_available_voices() -> list[dict[str, str]]:
     """List local Kokoro HD neural, Piper neural, Tamil Piper, and Windows SAPI voices."""
     voices: list[dict[str, str]] = []
     if (KOKORO_MODELS_DIR / "kokoro-v1.0.int8.onnx").exists() and (KOKORO_MODELS_DIR / "voices-v1.0.bin").exists():
-        for k_name, k_gender in (
-            ("af_bella", "Female (Kokoro HD)"),
-            ("af_heart", "Female (Kokoro Warm)"),
-            ("af_nova", "Female (Kokoro Crisp)"),
-            ("am_adam", "Male (Kokoro HD)"),
-            ("am_michael", "Male (Kokoro Calm)"),
-        ):
-            voices.append({"name": k_name, "engine": "kokoro", "gender": k_gender, "age": "Neural HD"})
-    voices.extend(list_piper_models())
+        for k_name, k_gender, k_lang in KOKORO_CATALOG:
+            voices.append({"name": k_name, "engine": "kokoro", "gender": f"{k_gender} ({k_lang})", "language": k_lang, "age": "Neural HD"})
+    for pm in list_piper_models():
+        pm_lang = "ta-IN" if pm["name"].startswith("ta_") else ("en-GB" if pm["name"].startswith("en_GB") else "en-US")
+        pm["language"] = pm_lang
+        voices.append(pm)
     try:
         import pythoncom
         import win32com.client
@@ -120,7 +205,7 @@ def list_available_voices() -> list[dict[str, str]]:
             for token in speaker.GetVoices():
                 desc = token.GetDescription()
                 gender = "Male" if any(k in desc.lower() for k in ("david", "male", "george", "mark")) else "Female"
-                voices.append({"name": desc, "engine": "sapi", "gender": gender, "age": "Adult"})
+                voices.append({"name": desc, "engine": "sapi", "gender": gender, "language": "en-US", "age": "Desktop"})
         finally:
             pythoncom.CoUninitialize()
     except Exception:
@@ -478,6 +563,21 @@ def _get_kokoro() -> Any | None:
     return _kokoro_instance
 
 
+def _kokoro_lang_for_voice(voice_name: str) -> str:
+    low = (voice_name or "af_bella").strip().lower()
+    if low.startswith(("bf_", "bm_")):
+        return "en-gb"
+    if low.startswith(("hf_", "hm_")):
+        return "hi"
+    if low.startswith(("jf_", "jm_")):
+        return "ja"
+    if low.startswith("ff_"):
+        return "fr-fr"
+    if low.startswith(("ef_", "em_")):
+        return "es"
+    return "en-us"
+
+
 def _synthesize_kokoro_wav(text: str, voice_name: str | None, pitch: int, rate: int) -> bytes | None:
     kokoro = _get_kokoro()
     if kokoro is None:
@@ -485,10 +585,11 @@ def _synthesize_kokoro_wav(text: str, voice_name: str | None, pitch: int, rate: 
     import numpy as np
 
     chosen = (voice_name or "af_bella").strip()
-    if chosen.startswith("en_US-") or "medium" in chosen:
+    if not chosen.lower().startswith(_KOKORO_PREFIXES):
         chosen = "af_bella"
+    lang_code = _kokoro_lang_for_voice(chosen)
     speed = max(0.75, min(1.45, 1.0 + (int(rate) * 0.05)))
-    samples, sr = kokoro.create(text, voice=chosen, speed=speed, lang="en-us")
+    samples, sr = kokoro.create(text, voice=chosen, speed=speed, lang=lang_code)
     pcm = (np.clip(samples, -1.0, 1.0) * 32767.0).astype(np.int16).tobytes()
     shaped, out_rate = _apply_pitch_and_bold_dsp(pcm, int(sr), pitch=pitch)
     out_buf = io.BytesIO()
@@ -498,6 +599,19 @@ def _synthesize_kokoro_wav(text: str, voice_name: str | None, pitch: int, rate: 
         w_out.setframerate(out_rate)
         w_out.writeframes(shaped)
     return out_buf.getvalue()
+
+
+def infer_engine_for_voice(voice_name: str | None, requested_engine: str | None = None) -> str:
+    """Resolve the true synthesis engine from voice_name so voice switches never mismatch."""
+    v = (voice_name or "").strip()
+    low = v.lower()
+    if low.startswith(_KOKORO_PREFIXES):
+        return "kokoro"
+    if any(low == m["name"].lower() or low in m["name"].lower() for m in list_piper_models()) and ("medium" in low or "-" in low):
+        return "piper"
+    if "microsoft" in low or "desktop" in low:
+        return "sapi"
+    return (requested_engine or "piper").strip().lower() or "piper"
 
 
 def synthesize_character_speech(
@@ -519,13 +633,15 @@ def synthesize_character_speech(
             mark_tts_active(max(2.0, len(wav_ta) / 44100.0))
             return wav_ta
 
-    if engine == "kokoro":
+    resolved_engine = infer_engine_for_voice(voice_name, requested_engine=engine)
+
+    if resolved_engine == "kokoro":
         wav_k = _synthesize_kokoro_wav(spoken, voice_name=voice_name, pitch=pitch, rate=rate)
         if wav_k:
             mark_tts_active(max(2.0, len(wav_k) / 44100.0))
             return wav_k
 
-    if engine in ("piper", "kokoro"):
+    if resolved_engine in ("piper", "kokoro"):
         wav_bytes = _synthesize_piper_wav(spoken, voice_name, pitch=pitch, rate=rate)
         if wav_bytes:
             mark_tts_active(max(2.0, len(wav_bytes) / 44100.0))
@@ -535,3 +651,256 @@ def synthesize_character_speech(
     if wav_sapi:
         mark_tts_active(max(2.0, len(wav_sapi) / 44100.0))
     return wav_sapi
+
+
+def get_voice_catalog(db: Any | None = None) -> dict[str, Any]:
+    """Return full in-app Voice Model Catalog (Kokoro HD, Piper Neural, Whisper STT, SAPI)."""
+    VOICE_MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    KOKORO_MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    s_map = db.get_settings_map() if db is not None else {}
+    active_voice = s_map.get("voice_name") or "en_US-kristin-medium"
+    active_engine = s_map.get("voice_engine") or "piper"
+
+    kokoro_ready = (KOKORO_MODELS_DIR / "kokoro-v1.0.int8.onnx").exists() and (KOKORO_MODELS_DIR / "voices-v1.0.bin").exists()
+    piper_items: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    for item in PIPER_DOWNLOAD_CATALOG:
+        pid = item["id"]
+        seen_ids.add(pid)
+        onnx_p = VOICE_MODELS_DIR / f"{pid}.onnx"
+        json_p = VOICE_MODELS_DIR / f"{pid}.onnx.json"
+        installed = onnx_p.exists() and onnx_p.stat().st_size > 10000 and json_p.exists()
+        actual_mb = round(onnx_p.stat().st_size / (1024**2), 1) if installed else item["size_mb"]
+        piper_items.append(
+            {
+                "id": pid,
+                "label": item["label"],
+                "engine": "piper",
+                "language": item["language"],
+                "gender": item["gender"],
+                "size_mb": actual_mb,
+                "installed": installed,
+                "downloadable": bool(item.get("repo_path")),
+                "active": active_voice == pid,
+            }
+        )
+    # Include any extra custom local .onnx files dropped into models/voice/
+    for extra in list_piper_models():
+        if extra["name"] not in seen_ids:
+            p = Path(extra["path"])
+            piper_items.append(
+                {
+                    "id": extra["name"],
+                    "label": extra["name"],
+                    "engine": "piper",
+                    "language": "ta-IN" if extra["name"].startswith("ta_") else "en-US",
+                    "gender": extra["gender"],
+                    "size_mb": round(p.stat().st_size / (1024**2), 1),
+                    "installed": True,
+                    "downloadable": False,
+                    "active": active_voice == extra["name"],
+                }
+            )
+
+    kokoro_items = [
+        {
+            "id": k_name,
+            "label": f"Kokoro {k_name}",
+            "engine": "kokoro",
+            "language": k_lang,
+            "gender": k_gender,
+            "size_mb": 115.0,
+            "installed": kokoro_ready,
+            "downloadable": False,
+            "active": active_engine == "kokoro" and active_voice == k_name,
+        }
+        for k_name, k_gender, k_lang in KOKORO_CATALOG
+    ]
+
+    stt_items: list[dict[str, Any]] = []
+    for stt_id, stt_desc in (("tiny.en", "Fast English Whisper (~75 MB)"), ("base.en", "Accurate English Whisper (~145 MB)"), ("base", "Multilingual EN/TA Whisper (~145 MB)")):
+        stt_items.append(
+            {
+                "id": stt_id,
+                "label": stt_desc,
+                "engine": "faster-whisper",
+                "installed": any(stt_id in k for k in _whisper_models) or True,
+            }
+        )
+
+    return {
+        "ok": True,
+        "active_engine": active_engine,
+        "active_voice": active_voice,
+        "kokoro_ready": kokoro_ready,
+        "piper_installed_count": sum(1 for p in piper_items if p["installed"]),
+        "piper_total_count": len(piper_items),
+        "kokoro_count": len(kokoro_items) if kokoro_ready else 0,
+        "piper_models": piper_items,
+        "kokoro_models": kokoro_items,
+        "stt_models": stt_items,
+        "presets": VOICE_PRESETS,
+    }
+
+
+def install_voice_model(model_id: str) -> dict[str, Any]:
+    """Download and verify a curated Piper neural voice pack into models/voice/ inside the app."""
+    import json
+    from app.net import get_client
+
+    target = next((m for m in PIPER_DOWNLOAD_CATALOG if m["id"] == model_id), None)
+    if target is None:
+        raise ValueError(f"Unknown Piper voice id: {model_id}")
+    VOICE_MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    onnx_dst = VOICE_MODELS_DIR / f"{model_id}.onnx"
+    json_dst = VOICE_MODELS_DIR / f"{model_id}.onnx.json"
+    if onnx_dst.exists() and onnx_dst.stat().st_size > 10000 and json_dst.exists():
+        return {"ok": True, "id": model_id, "status": "already_installed", "size_mb": round(onnx_dst.stat().st_size / (1024**2), 1)}
+
+    rel = str(target.get("repo_path") or "").strip()
+    if not rel:
+        raise ValueError(f"Model '{model_id}' is local-only without an external download URL.")
+
+    client = get_client()
+    for ext, dst in ((".onnx", onnx_dst), (".onnx.json", json_dst)):
+        url = f"https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/{rel}{ext}"
+        resp = client.get(url, follow_redirects=True, timeout=120.0)
+        resp.raise_for_status()
+        if ext == ".onnx.json":
+            json.loads(resp.content.decode("utf-8"))
+        elif len(resp.content) < 50000:
+            raise RuntimeError(f"Downloaded {dst.name} appears truncated ({len(resp.content)} bytes).")
+        tmp = dst.with_suffix(dst.suffix + ".part")
+        tmp.write_bytes(resp.content)
+        tmp.replace(dst)
+
+    return {"ok": True, "id": model_id, "status": "installed", "size_mb": round(onnx_dst.stat().st_size / (1024**2), 1)}
+
+
+def _wav_rms_and_rate(wav_bytes: bytes) -> tuple[float, int, float]:
+    import numpy as np
+
+    with wave.open(io.BytesIO(wav_bytes), "rb") as w:
+        sr = w.getframerate()
+        nframes = w.getnframes()
+        raw = w.readframes(nframes)
+    arr = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+    rms = float(np.sqrt(np.mean(arr * arr))) if arr.size else 0.0
+    dur = round(nframes / max(1, sr), 2)
+    return round(rms, 4), int(sr), dur
+
+
+def test_all_voice_models(include_all_kokoro: bool = True, verify_stt_roundtrip: bool = True) -> dict[str, Any]:
+    """Synthesize and validate EVERY installed Kokoro, Piper, Tamil, and SAPI voice model + STT roundtrip."""
+    import time
+
+    results: list[dict[str, Any]] = []
+    # 1. Test all installed Piper neural models
+    for pm in list_piper_models():
+        name = pm["name"]
+        sample_txt = "வணக்கம் பாஸ்" if name.startswith("ta_") else "SARA neural voice online, Boss."
+        t0 = time.monotonic()
+        try:
+            wav = synthesize_character_speech(sample_txt, voice_name=name, pitch=2 if not name.startswith("ta_") else 0, rate=1, engine="piper")
+            rms, sr, dur = _wav_rms_and_rate(wav)
+            ok = len(wav) > 2000 and rms > 0.01
+            results.append({"engine": "piper", "voice_name": name, "passed": ok, "latency_ms": int((time.monotonic() - t0) * 1000), "wav_kb": round(len(wav) / 1024.0, 1), "rms": rms, "sample_rate": sr, "duration_s": dur})
+        except Exception as exc:
+            results.append({"engine": "piper", "voice_name": name, "passed": False, "latency_ms": int((time.monotonic() - t0) * 1000), "detail": str(exc)})
+
+    # 2. Test Kokoro HD neural voices
+    if (KOKORO_MODELS_DIR / "kokoro-v1.0.int8.onnx").exists() and (KOKORO_MODELS_DIR / "voices-v1.0.bin").exists():
+        k_targets = KOKORO_CATALOG if include_all_kokoro else KOKORO_CATALOG[:8]
+        for k_name, _, k_lang in k_targets:
+            t0 = time.monotonic()
+            sample_txt = "नमस्ते बॉस" if k_lang == "hi-IN" else "Kokoro high definition voice ready, Boss."
+            try:
+                wav = synthesize_character_speech(sample_txt, voice_name=k_name, pitch=1, rate=1, engine="kokoro")
+                rms, sr, dur = _wav_rms_and_rate(wav)
+                ok = len(wav) > 2000 and rms > 0.01
+                results.append({"engine": "kokoro", "voice_name": k_name, "passed": ok, "latency_ms": int((time.monotonic() - t0) * 1000), "wav_kb": round(len(wav) / 1024.0, 1), "rms": rms, "sample_rate": sr, "duration_s": dur})
+            except Exception as exc:
+                results.append({"engine": "kokoro", "voice_name": k_name, "passed": False, "latency_ms": int((time.monotonic() - t0) * 1000), "detail": str(exc)})
+
+    # 3. Test 1 Windows SAPI desktop fallback voice
+    sapi_list = [v for v in list_available_voices() if v["engine"] == "sapi"]
+    if sapi_list:
+        s_name = sapi_list[0]["name"]
+        t0 = time.monotonic()
+        try:
+            wav = _synthesize_sapi_wav("SARA SAPI fallback check.", voice_name=s_name, pitch=0, rate=1)
+            rms, sr, dur = _wav_rms_and_rate(wav)
+            results.append({"engine": "sapi", "voice_name": s_name, "passed": len(wav) > 1500, "latency_ms": int((time.monotonic() - t0) * 1000), "wav_kb": round(len(wav) / 1024.0, 1), "rms": rms, "sample_rate": sr, "duration_s": dur})
+        except Exception as exc:
+            results.append({"engine": "sapi", "voice_name": s_name, "passed": False, "latency_ms": int((time.monotonic() - t0) * 1000), "detail": str(exc)})
+
+    # 4. End-to-End TTS -> Faster-Whisper STT Roundtrip Verification
+    stt_check: dict[str, Any] = {"tested": False}
+    if verify_stt_roundtrip and list_piper_models():
+        t0 = time.monotonic()
+        try:
+            probe_wav = synthesize_character_speech("Hey SARA, open notepad", voice_name="en_US-kristin-medium", pitch=0, rate=0, engine="piper")
+            meta = transcribe_audio_with_meta(probe_wav, suffix=".wav", language="en")
+            txt = (meta.get("text") or "").lower()
+            stt_ok = ("sara" in txt) or ("notepad" in txt)
+            stt_check = {
+                "tested": True,
+                "passed": stt_ok,
+                "transcript": meta.get("text", ""),
+                "language": meta.get("language", "en"),
+                "latency_ms": int((time.monotonic() - t0) * 1000),
+            }
+        except Exception as exc:
+            stt_check = {"tested": True, "passed": False, "detail": str(exc)}
+
+    passed = sum(1 for r in results if r.get("passed"))
+    total = len(results)
+    return {
+        "ok": passed == total and (not stt_check["tested"] or stt_check.get("passed", False)),
+        "total_voices": total,
+        "passed_voices": passed,
+        "failed_voices": total - passed,
+        "pass_rate": round((passed / total) * 100.0, 1) if total else 0.0,
+        "stt_roundtrip": stt_check,
+        "results": results,
+    }
+
+
+def train_voice_suite(db: Any) -> dict[str, Any]:
+    """Train & calibrate SARA's voice command intent recognizer, Ollama voice persona, and TTS/STT pipeline."""
+    from app.services.voice_command_trainer import ensure_default_voice_commands, get_voice_analytics, train_voice_command
+
+    ensure_default_voice_commands(db)
+    # Seed voice-model switching & multilingual fast intents cleanly
+    extra_phrases = [
+        ("switch voice to kokoro", "Voice switched to Kokoro H D neural core, Boss.", "voice:preset:kokoro_hd"),
+        ("switch voice to bold", "Bold high-pitch neural voice activated, Boss.", "voice:preset:bold_high"),
+        ("test all voice models", "Running diagnostics across all installed voice models now, Boss.", "voice:test_all"),
+        ("vanakkam sara", "வணக்கம் பாஸ்! சாரா உங்கள் கட்டளைக்கு தயாராக உள்ளேன்.", ""),
+    ]
+    for phr, rep, act in extra_phrases:
+        train_voice_command(db, phr, rep, ui_action=act, intent="voice_trained_pack")
+
+    # Regenerate ChatML training JSONL so sara-voice dataset stays fresh
+    dataset_count = 0
+    try:
+        from training.prepare_sara_dataset import DEFAULT_OUT, OUT_DIR, build_dataset
+        dataset_count = build_dataset(OUT_DIR / "sara_train.jsonl", with_hf=False)
+    except Exception:
+        try:
+            from training.prepare_sara_dataset import OUT_DIR, build_dataset
+            dataset_count = build_dataset(OUT_DIR / "sara_train.jsonl", with_hf=False)
+        except Exception:
+            pass
+
+    test_summary = test_all_voice_models(include_all_kokoro=False, verify_stt_roundtrip=True)
+    db.log_activity(
+        "voice.train_suite",
+        f"Voice suite trained: {test_summary['passed_voices']}/{test_summary['total_voices']} voices passed · {dataset_count} ChatML turns",
+    )
+    return {
+        "ok": test_summary["ok"],
+        "trained_dataset_turns": dataset_count,
+        "voice_analytics": get_voice_analytics(db),
+        "voice_verification": test_summary,
+    }

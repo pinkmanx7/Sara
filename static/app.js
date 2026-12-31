@@ -30,10 +30,15 @@ const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
 async function api(path, options = {}) {
-  const res = await fetch(path, {
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
-    ...options,
-  });
+  let res;
+  try {
+    res = await fetch(path, {
+      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+      ...options,
+    });
+  } catch (networkErr) {
+    throw new Error(`SARA backend unreachable (${window.location.origin}). Ensure SARA service is running.`);
+  }
   if (!res.ok) {
     let msg = `Request failed (${res.status})`;
     try {
@@ -297,6 +302,7 @@ async function speakCharacterVoice(text, onDone) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           text,
+          engine: state.voiceSettings.engine,
           voice_name: state.voiceSettings.voice_name,
           pitch: Number(state.voiceSettings.pitch),
           rate: Number(state.voiceSettings.rate),
@@ -1250,13 +1256,12 @@ async function loadSettings() {
   $("#settingVoiceRate").value = String(state.voiceSettings.rate);
   $("#pitchValLabel").textContent = String(state.voiceSettings.pitch);
   $("#rateValLabel").textContent = String(state.voiceSettings.rate);
+  if ($("#activeVoicePill")) {
+    $("#activeVoicePill").textContent = `${String(state.voiceSettings.engine).toUpperCase()} · ${state.voiceSettings.voice_name}`;
+  }
 
-  const voiceSelect = $("#settingVoiceName");
-  const voices = voiceData.voices || [];
-  voiceSelect.innerHTML = (voices.length ? voices : [{ name: "en_US-hfc_male-medium", gender: "Male", engine: "piper" }])
-    .map((v) => `<option value="${escapeHtml(v.name)}">${escapeHtml(v.name)} (${escapeHtml(v.gender)} · ${escapeHtml(v.engine || "sapi")})</option>`)
-    .join("");
-  voiceSelect.value = state.voiceSettings.voice_name;
+  state.allVoices = voiceData.voices || [];
+  populateVoiceSelectForEngine(state.voiceSettings.engine, state.voiceSettings.voice_name);
 
   $("#recommendedModelsList").innerHTML = sysData.recommended_models.map((m) => `
     <button type="button" class="chip-btn" data-use-model="${escapeHtml(m.name)}">${escapeHtml(m.name)} (${escapeHtml(m.size)})</button>
@@ -1281,7 +1286,143 @@ async function loadSettings() {
     <div class="spec-row"><span>Stored Memories</span><strong>${cnt.memories ?? 0}</strong></div>
   `;
 
-  await Promise.all([loadGoogleAndReminders(), loadPhoneBridge(), loadWakeStatus(), loadPlaneHub(), loadStorageAndBackups()]);
+  await Promise.all([loadGoogleAndReminders(), loadPhoneBridge(), loadWakeStatus(), loadPlaneHub(), loadStorageAndBackups(), loadVoiceCatalog()]);
+}
+
+let _voiceCatalogData = null;
+let _voiceCatFilter = "all";
+
+function populateVoiceSelectForEngine(engine, preferredName = "") {
+  const voiceSelect = $("#settingVoiceName");
+  if (!voiceSelect) return;
+  const all = state.allVoices || [];
+  const filtered = engine === "browser" ? all : all.filter((v) => v.engine === engine);
+  const list = filtered.length ? filtered : (all.length ? all : [{ name: "en_US-kristin-medium", gender: "Female", engine: "piper" }]);
+  voiceSelect.innerHTML = list
+    .map((v) => `<option value="${escapeHtml(v.name)}">${escapeHtml(v.name)} (${escapeHtml(v.gender)})</option>`)
+    .join("");
+  if (preferredName && list.some((v) => v.name === preferredName)) {
+    voiceSelect.value = preferredName;
+  } else if (list[0]) {
+    voiceSelect.value = list[0].name;
+  }
+}
+
+async function loadVoiceCatalog() {
+  const grid = $("#voiceCatalogGrid");
+  if (!grid) return;
+  try {
+    const cat = await api("/api/voice/catalog");
+    _voiceCatalogData = cat;
+    renderVoiceCatalog(_voiceCatFilter);
+  } catch (err) {
+    grid.innerHTML = `<div class="sm:col-span-2 text-dark-error">${escapeHtml(err.message)}</div>`;
+  }
+}
+
+function renderVoiceCatalog(filter = "all") {
+  _voiceCatFilter = filter || "all";
+  const grid = $("#voiceCatalogGrid");
+  const cat = _voiceCatalogData;
+  if (!grid || !cat) return;
+
+  const cards = [];
+  if (filter === "all" || filter === "kokoro") {
+    for (const m of (cat.kokoro_models || [])) {
+      cards.push(`
+        <div class="p-2.5 rounded bg-dark-surface-container-lowest border ${m.active ? "border-success" : "border-dark-outline-variant"} flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="font-bold text-dark-on-surface truncate">${escapeHtml(m.id)} <span class="font-mono text-[10px] text-dark-primary">${escapeHtml(m.language)}</span></div>
+            <div class="text-[10px] text-dark-on-surface-variant truncate">${escapeHtml(m.gender)}</div>
+          </div>
+          <button type="button" class="vcat-switch-btn shrink-0 px-2.5 py-1 rounded ${m.active ? "bg-success text-on-success" : "bg-dark-primary-container text-dark-on-primary-container"} font-bold text-[10px]" data-v-engine="kokoro" data-v-name="${escapeHtml(m.id)}">${m.active ? "Active ✓" : "Switch & Play"}</button>
+        </div>
+      `);
+    }
+  }
+  if (filter === "all" || filter === "piper") {
+    for (const p of (cat.piper_models || [])) {
+      const actionBtn = p.installed
+        ? `<button type="button" class="vcat-switch-btn shrink-0 px-2.5 py-1 rounded ${p.active ? "bg-success text-on-success" : "bg-dark-primary-container text-dark-on-primary-container"} font-bold text-[10px]" data-v-engine="piper" data-v-name="${escapeHtml(p.id)}">${p.active ? "Active ✓" : "Switch & Play"}</button>`
+        : `<button type="button" class="vcat-install-btn shrink-0 px-2.5 py-1 rounded bg-dark-surface-container-high border border-dark-primary text-dark-primary font-bold text-[10px]" data-v-install="${escapeHtml(p.id)}">Download (${p.size_mb}M)</button>`;
+      cards.push(`
+        <div class="p-2.5 rounded bg-dark-surface-container-lowest border ${p.active ? "border-success" : "border-dark-outline-variant"} flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="font-bold text-dark-on-surface truncate">${escapeHtml(p.id)} <span class="font-mono text-[10px] text-success">${p.installed ? `${p.size_mb} MB` : "NOT INSTALLED"}</span></div>
+            <div class="text-[10px] text-dark-on-surface-variant truncate">${escapeHtml(p.label)} · ${escapeHtml(p.language)}</div>
+          </div>
+          ${actionBtn}
+        </div>
+      `);
+    }
+  }
+  if (filter === "stt") {
+    for (const s of (cat.stt_models || [])) {
+      cards.push(`
+        <div class="p-2.5 rounded bg-dark-surface-container-lowest border border-dark-outline-variant flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="font-bold text-dark-on-surface">${escapeHtml(s.id)}</div>
+            <div class="text-[10px] text-dark-on-surface-variant">${escapeHtml(s.label)}</div>
+          </div>
+          <span class="px-2 py-0.5 rounded bg-success/20 text-success font-mono text-[10px] font-bold">READY</span>
+        </div>
+      `);
+    }
+  }
+  grid.innerHTML = cards.join("") || `<div class="sm:col-span-2 text-dark-on-surface-variant">No voice models in this category.</div>`;
+
+  $$(".vcat-switch-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      await switchVoiceModelUi(btn.dataset.vEngine, btn.dataset.vName, true);
+    });
+  });
+  $$(".vcat-install-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      btn.textContent = "Installing...";
+      try {
+        await api("/api/voice/install", { method: "POST", body: JSON.stringify({ model_id: btn.dataset.vInstall }) });
+        toast(`Installed ${btn.dataset.vInstall}`, "success");
+        await loadSettings();
+      } catch (err) {
+        toast(`Install failed: ${err.message}`, "error");
+        loadVoiceCatalog();
+      }
+    });
+  });
+}
+
+async function switchVoiceModelUi(engine, voiceName, previewSpeech = true) {
+  try {
+    const res = await api("/api/voice/switch", {
+      method: "POST",
+      body: JSON.stringify({
+        engine,
+        voice_name: voiceName,
+        pitch: Number($("#settingVoicePitch")?.value ?? state.voiceSettings.pitch),
+        rate: Number($("#settingVoiceRate")?.value ?? state.voiceSettings.rate),
+      }),
+    });
+    state.voiceSettings = {
+      engine: res.engine,
+      voice_name: res.voice_name,
+      pitch: Number(res.pitch),
+      rate: Number(res.rate),
+    };
+    if ($("#settingVoiceEngine")) $("#settingVoiceEngine").value = res.engine;
+    populateVoiceSelectForEngine(res.engine, res.voice_name);
+    if ($("#activeVoicePill")) $("#activeVoicePill").textContent = `${res.engine.toUpperCase()} · ${res.voice_name}`;
+    toast(`Switched voice to ${res.voice_name} (${res.engine})`, "success");
+    if (previewSpeech) {
+      speakCharacterVoice(
+        res.voice_name.startsWith("ta_")
+          ? "வணக்கம் பாஸ்! தமிழ் குரல் இப்போது தயாராக உள்ளது."
+          : `Voice model switched to ${res.voice_name.replace(/[_-]/g, " ")}, Boss.`
+      );
+    }
+    loadVoiceCatalog();
+  } catch (err) {
+    toast(`Voice switch failed: ${err.message}`, "error");
+  }
 }
 
 async function loadWakeStatus() {
@@ -1988,14 +2129,94 @@ function bindEvents() {
   });
 
   const applyVoicePreset = async (presetName, testLine) => {
-    const res = await api("/api/voice/preset", {
-      method: "POST",
-      body: JSON.stringify({ preset: presetName }),
-    });
-    await loadSettings();
-    speakCharacterVoice(testLine);
-    toast(`${res.label || presetName} activated!`, "success");
+    try {
+      const res = await api("/api/voice/preset", {
+        method: "POST",
+        body: JSON.stringify({ preset: presetName }),
+      });
+      await loadSettings();
+      speakCharacterVoice(testLine);
+      toast(`${res.label || presetName} activated!`, "success");
+    } catch (err) {
+      toast(`Voice preset switch failed: ${err.message}`, "error");
+    }
   };
+
+  $("#settingVoiceEngine")?.addEventListener("change", (e) => {
+    populateVoiceSelectForEngine(e.target.value);
+    state.voiceSettings.engine = e.target.value;
+    state.voiceSettings.voice_name = $("#settingVoiceName")?.value || state.voiceSettings.voice_name;
+  });
+
+  $("#settingVoiceName")?.addEventListener("change", (e) => {
+    switchVoiceModelUi($("#settingVoiceEngine")?.value || "piper", e.target.value, false);
+  });
+
+  $$("#voiceCatalogTabs [data-vcat]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      $$("#voiceCatalogTabs [data-vcat]").forEach((b) => b.classList.toggle("active", b === btn));
+      renderVoiceCatalog(btn.dataset.vcat || "all");
+    });
+  });
+
+  $("#voiceInstallAllBtn")?.addEventListener("click", async () => {
+    const btn = $("#voiceInstallAllBtn");
+    if (btn) btn.textContent = "Installing...";
+    try {
+      await api("/api/voice/install", { method: "POST", body: JSON.stringify({ install_all: true }) });
+      toast("All curated Piper & Kokoro voice models installed!", "success");
+      await loadSettings();
+    } catch (err) {
+      toast(`Voice install error: ${err.message}`, "error");
+    } finally {
+      if (btn) btn.textContent = "Install All";
+    }
+  });
+
+  $("#voiceTestAllBtn")?.addEventListener("click", async () => {
+    const btn = $("#voiceTestAllBtn");
+    const box = $("#voiceTestAllBox");
+    const badge = $("#voiceTestSummaryBadge");
+    if (btn) btn.textContent = "Testing...";
+    if (badge) badge.textContent = "Synthesizing every voice + STT roundtrip...";
+    try {
+      const rep = await api("/api/voice/test-all", {
+        method: "POST",
+        body: JSON.stringify({ include_all_kokoro: true, verify_stt_roundtrip: true }),
+      });
+      if (badge) {
+        badge.textContent = `${rep.passed_voices}/${rep.total_voices} PASS (${rep.pass_rate}%) · STT: ${rep.stt_roundtrip?.passed ? `OK "${rep.stt_roundtrip.transcript}"` : "CHECK"}`;
+      }
+      if (box) {
+        box.innerHTML = (rep.results || []).map((r) => `
+          <div class="flex items-center justify-between p-1.5 rounded bg-dark-surface-container-lowest border border-dark-outline-variant">
+            <span class="truncate">${escapeHtml(r.engine)}:${escapeHtml(r.voice_name)}</span>
+            <span class="${r.passed ? "text-success" : "text-dark-error"} shrink-0">${r.passed ? `PASS ${r.latency_ms}ms` : "FAIL"}</span>
+          </div>
+        `).join("");
+      }
+      toast(`Tested ${rep.total_voices} voices: ${rep.passed_voices} passed (${rep.pass_rate}%)`, rep.ok ? "success" : "error");
+    } catch (err) {
+      toast(`Voice test-all failed: ${err.message}`, "error");
+    } finally {
+      if (btn) btn.textContent = "Test All Voices";
+    }
+  });
+
+  $("#voiceTrainSuiteBtn")?.addEventListener("click", async () => {
+    const btn = $("#voiceTrainSuiteBtn");
+    if (btn) btn.textContent = "Training...";
+    try {
+      const res = await api("/api/voice/train-suite", { method: "POST" });
+      toast(`Voice Suite Trained: ${res.voice_verification?.passed_voices}/${res.voice_verification?.total_voices} voices OK · ${res.trained_dataset_turns} dataset turns`, "success");
+      loadStorageAndBackups();
+      loadVoiceCatalog();
+    } catch (err) {
+      toast(`Voice training failed: ${err.message}`, "error");
+    } finally {
+      if (btn) btn.textContent = "Train Voice Model";
+    }
+  });
 
   $("#kokoroPresetBtn")?.addEventListener("click", () =>
     applyVoicePreset("kokoro_hd", "Kokoro H D natural voice activated, Boss. Ready in English and Tamil.")
