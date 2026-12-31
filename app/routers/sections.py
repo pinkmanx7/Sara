@@ -230,13 +230,16 @@ def get_voices(request: Request) -> dict[str, Any]:
 
 @router.post("/voice/speak")
 def speak_text(payload: VoiceSpeakRequest, request: Request) -> Response:
+    from app.services.voice import infer_engine_for_voice
+
     s = request.app.state.db.get_settings_map()
     piper_models = list_piper_models()
-    engine = s.get("voice_engine") or ("piper" if piper_models else "sapi")
+    db_engine = s.get("voice_engine") or ("piper" if piper_models else "sapi")
     fallback_voice = next((m["name"] for m in piper_models if "kristin" in m["name"].lower()), None) or (
         piper_models[0]["name"] if piper_models else "Microsoft Zira Desktop"
     )
     voice_name = payload.voice_name or s.get("voice_name") or fallback_voice
+    engine = infer_engine_for_voice(voice_name, requested_engine=payload.engine or db_engine)
     pitch = payload.pitch if payload.pitch is not None else _safe_int(s.get("voice_pitch", "5"), 5)
     rate = payload.rate if payload.rate is not None else _safe_int(s.get("voice_rate", "2"), 2)
     try:
@@ -428,6 +431,85 @@ def apply_voice_preset(payload: dict[str, str], request: Request) -> dict[str, A
     db.set_setting("voice_rate", str(preset["rate"]))
     db.set_setting("voice_auto_speak", "true")
     return {"preset": key, **preset}
+
+
+@router.get("/voice/catalog")
+def voice_model_catalog(request: Request) -> dict[str, Any]:
+    from app.services.voice import get_voice_catalog
+
+    return get_voice_catalog(request.app.state.db)
+
+
+@router.post("/voice/switch")
+def switch_voice_model(payload: dict[str, Any], request: Request) -> dict[str, Any]:
+    from app.services.voice import infer_engine_for_voice
+
+    voice_name = str(payload.get("voice_name") or "").strip()
+    if not voice_name:
+        raise HTTPException(status_code=400, detail="voice_name is required")
+    engine = infer_engine_for_voice(voice_name, requested_engine=str(payload.get("engine") or ""))
+    db = request.app.state.db
+    db.set_setting("voice_engine", engine)
+    db.set_setting("voice_name", voice_name)
+    if payload.get("pitch") is not None:
+        db.set_setting("voice_pitch", str(_safe_int(payload.get("pitch"), 2)))
+    if payload.get("rate") is not None:
+        db.set_setting("voice_rate", str(_safe_int(payload.get("rate"), 1)))
+    db.set_setting("voice_auto_speak", "true")
+    s = db.get_settings_map()
+    db.log_activity("voice.switch", f"Switched voice model to {engine}:{voice_name}")
+    return {
+        "ok": True,
+        "engine": engine,
+        "voice_name": voice_name,
+        "pitch": _safe_int(s.get("voice_pitch", "2"), 2),
+        "rate": _safe_int(s.get("voice_rate", "1"), 1),
+    }
+
+
+@router.post("/voice/install")
+def install_voice_pack(payload: dict[str, Any], request: Request) -> dict[str, Any]:
+    from app.services.voice import PIPER_DOWNLOAD_CATALOG, get_voice_catalog, install_voice_model
+
+    if bool(payload.get("install_all")):
+        results = []
+        for entry in PIPER_DOWNLOAD_CATALOG:
+            if entry.get("repo_path"):
+                results.append(install_voice_model(entry["id"]))
+        return {"ok": True, "installed": results, "catalog": get_voice_catalog(request.app.state.db)}
+
+    model_id = str(payload.get("model_id") or "").strip()
+    if not model_id:
+        raise HTTPException(status_code=400, detail="model_id or install_all=true is required")
+    try:
+        res = install_voice_model(model_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {**res, "catalog": get_voice_catalog(request.app.state.db)}
+
+
+@router.post("/voice/test-all")
+def run_test_all_voices(payload: dict[str, Any] | None = None, request: Request = None) -> dict[str, Any]:
+    from app.services.voice import test_all_voice_models
+
+    body = payload or {}
+    rep = test_all_voice_models(
+        include_all_kokoro=bool(body.get("include_all_kokoro", True)),
+        verify_stt_roundtrip=bool(body.get("verify_stt_roundtrip", True)),
+    )
+    if request is not None:
+        request.app.state.db.log_activity(
+            "voice.test_all",
+            f"Tested all voice models: {rep['passed_voices']}/{rep['total_voices']} passed ({rep['pass_rate']}%)",
+        )
+    return rep
+
+
+@router.post("/voice/train-suite")
+def run_train_voice_suite(request: Request) -> dict[str, Any]:
+    from app.services.voice import train_voice_suite
+
+    return train_voice_suite(request.app.state.db)
 
 
 @router.post("/voice/alexa-turn")

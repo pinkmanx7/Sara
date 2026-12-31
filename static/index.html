@@ -1201,98 +1201,134 @@ globalThis.tailwind.config = {
       </div>
 
       <div class="settings-pane active" id="stab-voice">
-        <form id="voiceSettingsForm" class="bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-5 flex flex-col gap-4 max-w-2xl">
-          <h3 class="font-display text-lg font-bold text-dark-primary">SARA Bold High-Pitch Voice Core (TTS &amp; Mic)</h3>
-          <label class="flex flex-col gap-1 text-xs text-dark-on-surface-variant">
-            <span>Voice Engine</span>
-            <select id="settingVoiceEngine" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant p-2 text-dark-on-surface">
-              <option value="kokoro">Kokoro HD Neural Voice (Local Instant AI)</option>
-              <option value="piper">Local Neural Voice (Piper AI + Tamil + High-Pitch DSP)</option>
-              <option value="sapi">Windows SAPI Character (WAV)</option>
-              <option value="browser">Browser SpeechSynthesis</option>
-            </select>
-          </label>
-          <label class="flex flex-col gap-1 text-xs text-dark-on-surface-variant">
-            <span>Voice Actor</span>
-            <select id="settingVoiceName" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant p-2 text-dark-on-surface"></select>
-          </label>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <form id="voiceSettingsForm" class="lg:col-span-5 bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-5 flex flex-col gap-3.5">
+            <div class="flex items-center justify-between">
+              <h3 class="font-display text-lg font-bold text-dark-primary">Voice Core Controls</h3>
+              <span id="activeVoicePill" class="px-2 py-0.5 rounded-full bg-success/15 text-success font-mono text-[10px] font-bold">PIPER ACTIVE</span>
+            </div>
             <label class="flex flex-col gap-1 text-xs text-dark-on-surface-variant">
-              <span>Voice Pitch (+5 Bold High): <strong id="pitchValLabel">5</strong></span>
-              <input id="settingVoicePitch" type="range" min="-8" max="10" step="1" value="5">
-            </label>
-            <label class="flex flex-col gap-1 text-xs text-dark-on-surface-variant">
-              <span>Speaking Cadence (+2 Fast): <strong id="rateValLabel">2</strong></span>
-              <input id="settingVoiceRate" type="range" min="-5" max="6" step="1" value="2">
-            </label>
-          </div>
-          <label class="flex items-center gap-2 text-sm text-dark-on-surface cursor-pointer">
-            <input id="settingAutoSpeak" type="checkbox" class="rounded" checked>
-            <span>Automatically read SARA AGENT replies aloud</span>
-          </label>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <label class="flex flex-col gap-1 text-xs text-dark-on-surface-variant">
-              <span>Holographic Wave Intensity</span>
-              <select id="holoModeSelect" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant p-2 text-dark-on-surface">
-                <option value="calm" selected>Holo: Calm (Default)</option>
-                <option value="pulse">Holo: Pulse</option>
-                <option value="hyper">Holo: Hyper</option>
+              <span>Voice Engine</span>
+              <select id="settingVoiceEngine" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant p-2 text-dark-on-surface">
+                <option value="kokoro">Kokoro HD Neural Voice (20+ Studio Voices)</option>
+                <option value="piper">Piper Local Neural (EN-US · EN-GB · TA-IN)</option>
+                <option value="sapi">Windows SAPI Desktop (Fallback)</option>
+                <option value="browser">Browser SpeechSynthesis</option>
               </select>
             </label>
             <label class="flex flex-col gap-1 text-xs text-dark-on-surface-variant">
-              <span>Multilingual Conversation (Phase 7)</span>
-              <select id="voiceLanguageSelect" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant p-2 text-dark-on-surface">
-                <option value="auto" selected>Fast English (Default · 0.4s)</option>
-                <option value="en-ta">English + Tamil (தமிழ்) Bilingual</option>
-                <option value="multi">Multilingual Auto-Detect (All Languages)</option>
-                <option value="en">English (en)</option>
-                <option value="ta">Tamil / தமிழ் (ta)</option>
-                <option value="hi">Hindi (hi)</option>
-                <option value="es">Spanish (es)</option>
-                <option value="fr">French (fr)</option>
-                <option value="de">German (de)</option>
-                <option value="ja">Japanese (ja)</option>
-              </select>
+              <span>Voice Actor (Filtered by Engine)</span>
+              <select id="settingVoiceName" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant p-2 text-dark-on-surface"></select>
             </label>
-          </div>
-          <div class="flex flex-wrap gap-2">
-            <button type="submit" class="px-4 py-2 rounded bg-dark-primary-container text-dark-on-primary-container font-headline text-label-lg">Save Voice Settings</button>
-            <button type="button" id="kokoroPresetBtn" class="px-4 py-2 rounded bg-dark-surface-container-high border border-dark-primary text-dark-primary font-headline text-label-lg">💎 Kokoro HD Voice</button>
-            <button type="button" id="boldVoicePresetBtn" class="px-4 py-2 rounded bg-dark-surface-container-high border border-dark-outline-variant font-headline text-label-lg">🔥 Bold High-Pitch</button>
-            <button type="button" id="alexaPresetBtn" class="px-4 py-2 rounded bg-dark-surface-container-high border border-dark-outline-variant font-headline text-label-lg">✨ Alexa Crisp</button>
-            <button type="button" id="jarvisPresetBtn" class="px-4 py-2 rounded bg-dark-surface-container-high border border-dark-outline-variant font-headline text-label-lg">🤖 Calm Male</button>
-            <button type="button" id="testVoiceBtn" class="px-4 py-2 rounded bg-dark-surface-container-high border border-dark-outline-variant font-headline text-label-lg">▶ Test Voice</button>
-          </div>
-          <div class="pt-3 border-t border-dark-outline-variant flex flex-col gap-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="text-xs">
-                <strong class="text-dark-primary">Strict Voice Open ("Hey SARA" / "SARA" Only · System Audio Guard ON):</strong>
-                <span id="wakeStatusText" class="text-dark-on-surface-variant ml-1">Checking...</span>
+            <div class="grid grid-cols-2 gap-3">
+              <label class="flex flex-col gap-1 text-xs text-dark-on-surface-variant">
+                <span>Pitch: <strong id="pitchValLabel">5</strong></span>
+                <input id="settingVoicePitch" type="range" min="-8" max="10" step="1" value="5">
+              </label>
+              <label class="flex flex-col gap-1 text-xs text-dark-on-surface-variant">
+                <span>Speed: <strong id="rateValLabel">2</strong></span>
+                <input id="settingVoiceRate" type="range" min="-5" max="6" step="1" value="2">
+              </label>
+            </div>
+            <label class="flex items-center gap-2 text-xs text-dark-on-surface cursor-pointer">
+              <input id="settingAutoSpeak" type="checkbox" class="rounded" checked>
+              <span>Auto-read SARA replies aloud</span>
+            </label>
+            <div class="grid grid-cols-2 gap-3">
+              <label class="flex flex-col gap-1 text-xs text-dark-on-surface-variant">
+                <span>Wave Intensity</span>
+                <select id="holoModeSelect" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant p-2 text-dark-on-surface">
+                  <option value="calm" selected>Calm (Default)</option>
+                  <option value="pulse">Pulse</option>
+                  <option value="hyper">Hyper</option>
+                </select>
+              </label>
+              <label class="flex flex-col gap-1 text-xs text-dark-on-surface-variant">
+                <span>Language Mode</span>
+                <select id="voiceLanguageSelect" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant p-2 text-dark-on-surface">
+                  <option value="auto" selected>Fast English</option>
+                  <option value="en-ta">English + Tamil</option>
+                  <option value="multi">Multilingual Auto</option>
+                  <option value="en">English (en)</option>
+                  <option value="ta">Tamil (ta)</option>
+                  <option value="hi">Hindi (hi)</option>
+                  <option value="es">Spanish (es)</option>
+                  <option value="fr">French (fr)</option>
+                  <option value="de">German (de)</option>
+                  <option value="ja">Japanese (ja)</option>
+                </select>
+              </label>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" id="kokoroPresetBtn" class="px-2.5 py-1.5 rounded bg-dark-surface-container-high border border-dark-primary text-dark-primary text-xs font-bold">Kokoro Bella</button>
+              <button type="button" id="boldVoicePresetBtn" class="px-2.5 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs font-bold hover:border-dark-primary">Bold High</button>
+              <button type="button" id="alexaPresetBtn" class="px-2.5 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs font-bold hover:border-dark-primary">Alexa Amy</button>
+              <button type="button" id="jarvisPresetBtn" class="px-2.5 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs font-bold hover:border-dark-primary">Calm Male</button>
+            </div>
+            <div class="flex flex-wrap gap-2 pt-1">
+              <button type="submit" class="flex-1 px-3 py-2 rounded bg-dark-primary-container text-dark-on-primary-container font-headline text-xs font-bold">Save Settings</button>
+              <button type="button" id="testVoiceBtn" class="px-3 py-2 rounded bg-dark-surface-container-high border border-dark-outline-variant font-headline text-xs font-bold hover:border-dark-primary">▶ Test Active</button>
+            </div>
+            <div class="pt-3 border-t border-dark-outline-variant flex flex-col gap-2">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <strong class="text-dark-primary">Wake Word Guard (&quot;Hey SARA&quot;)</strong>
+                <span id="wakeStatusText" class="text-dark-on-surface-variant font-mono text-[10px]">Checking...</span>
               </div>
               <div class="flex flex-wrap gap-2">
-                <button type="button" id="wakeToggleBtn" class="px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs font-bold">🎙 Toggle Wake</button>
-                <button type="button" id="wakeCalibrateBtn" class="px-3 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container text-xs font-bold">🎯 Train "Hey SARA"</button>
+                <button type="button" id="wakeToggleBtn" class="px-2.5 py-1 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs font-bold">Toggle Wake</button>
+                <button type="button" id="wakeCalibrateBtn" class="px-2.5 py-1 rounded bg-dark-primary-container text-dark-on-primary-container text-xs font-bold">Train &quot;Hey SARA&quot;</button>
+              </div>
+              <div class="flex gap-2">
+                <input id="wakeWordsInput" type="text" placeholder="Hey SARA, SARA" class="flex-1 rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-2.5 py-1 text-xs font-mono text-dark-on-surface">
+                <button type="button" id="saveWakeWordsBtn" class="px-2.5 py-1 rounded bg-dark-surface-container-high border border-dark-primary text-dark-primary text-xs font-bold">Save</button>
               </div>
             </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <input id="wakeWordsInput" type="text" placeholder="Hey SARA, SARA" class="flex-1 min-w-[200px] rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-3 py-1.5 text-xs text-dark-on-surface font-mono">
-              <button type="button" id="saveWakeWordsBtn" class="px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-primary text-dark-primary text-xs font-bold">Save Wake Words</button>
+            <div class="pt-3 border-t border-dark-outline-variant flex flex-col gap-2">
+              <div class="flex items-center justify-between">
+                <strong class="text-xs text-dark-primary">Fast Phrase Trainer</strong>
+                <span id="voiceAnalyticsBox" class="font-mono text-[10px] text-dark-on-surface-variant">Loading...</span>
+              </div>
+              <div id="voiceTrainerInputs" class="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                <input id="vtPhraseInput" type="text" placeholder="Phrase..." class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-2 py-1 text-xs text-dark-on-surface">
+                <input id="vtReplyInput" type="text" placeholder="Trained reply..." class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-2 py-1 text-xs text-dark-on-surface">
+                <button type="button" id="vtSaveBtn" class="px-2.5 py-1 rounded bg-dark-primary-container text-dark-on-primary-container text-xs font-bold">+ Train</button>
+              </div>
+              <div id="voiceTrainedList" class="flex flex-wrap gap-1 text-[10px] font-mono"></div>
             </div>
-          </div>
+          </form>
 
-          <div class="pt-3 border-t border-dark-outline-variant flex flex-col gap-3">
+          <!-- Voice Model Hub: In-App Installer, One-Click Switcher, All-Model Diagnostics & Trainer -->
+          <div id="voiceModelHubCard" class="lg:col-span-7 bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-5 flex flex-col gap-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <strong class="text-xs text-dark-primary">Voice Command Trainer &amp; Fast Analyzer (&quot;voice&quot; activates Mic)</strong>
-              <span id="voiceAnalyticsBox" class="font-mono text-[11px] text-dark-on-surface-variant">Loading voice stats...</span>
+              <div>
+                <h3 class="font-display text-lg font-bold text-dark-primary">Voice Model Studio, Installer &amp; Diagnostics</h3>
+                <p class="text-xs text-dark-on-surface-variant">Install all Piper/Kokoro neural models inside the app, train the voice pipeline, or run an automated all-model test.</p>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" id="voiceInstallAllBtn" class="px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-xs font-bold hover:border-dark-primary">Install All</button>
+                <button type="button" id="voiceTrainSuiteBtn" class="px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-primary text-dark-primary text-xs font-bold">Train Voice Model</button>
+                <button type="button" id="voiceTestAllBtn" class="px-3 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container text-xs font-bold">Test All Voices</button>
+              </div>
             </div>
-            <div id="voiceTrainerInputs" class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <input id="vtPhraseInput" type="text" placeholder="Phrase (e.g. start patrol)" class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-2.5 py-1.5 text-xs text-dark-on-surface">
-              <input id="vtReplyInput" type="text" placeholder="Trained fast reply..." class="rounded bg-dark-surface-container-lowest border border-dark-outline-variant px-2.5 py-1.5 text-xs text-dark-on-surface">
-              <button type="button" id="vtSaveBtn" class="px-3 py-1.5 rounded bg-dark-primary-container text-dark-on-primary-container text-xs font-bold">+ Train Voice Phrase</button>
+
+            <div id="voiceCatalogTabs" class="flex flex-wrap gap-1.5">
+              <button type="button" class="pill-filter active px-3 py-1 rounded-full bg-dark-surface-container border border-dark-outline-variant text-xs font-bold" data-vcat="all">All Models</button>
+              <button type="button" class="pill-filter px-3 py-1 rounded-full bg-dark-surface-container border border-dark-outline-variant text-xs font-bold" data-vcat="kokoro">Kokoro HD (20)</button>
+              <button type="button" class="pill-filter px-3 py-1 rounded-full bg-dark-surface-container border border-dark-outline-variant text-xs font-bold" data-vcat="piper">Piper Neural (7)</button>
+              <button type="button" class="pill-filter px-3 py-1 rounded-full bg-dark-surface-container border border-dark-outline-variant text-xs font-bold" data-vcat="stt">Whisper STT</button>
             </div>
-            <div id="voiceTrainedList" class="flex flex-wrap gap-1.5 text-[11px] font-mono"></div>
+
+            <div id="voiceCatalogGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[340px] overflow-y-auto pr-1 text-xs">Loading voice models...</div>
+
+            <div class="pt-3 border-t border-dark-outline-variant flex flex-col gap-2">
+              <div class="flex items-center justify-between">
+                <span class="font-mono text-[11px] uppercase text-dark-primary">All-Model Synthesis &amp; STT Verification</span>
+                <span id="voiceTestSummaryBadge" class="font-mono text-[11px] text-dark-on-surface-variant">Click Test All Voices to verify every installed model</span>
+              </div>
+              <div id="voiceTestAllBox" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-52 overflow-y-auto font-mono text-[11px] text-dark-on-surface-variant"></div>
+            </div>
           </div>
-        </form>
+        </div>
       </div>
 
       <div class="settings-pane" id="stab-model">
@@ -1609,6 +1645,6 @@ globalThis.tailwind.config = {
   <button id="selectionReadPopup" class="selection-read-popup hidden" type="button">Read Aloud</button>
   <div id="toastContainer" class="toast-container"></div>
   <script src="/static/vendor/marked.min.js"></script>
-  <script src="/static/app.js?v=pro35"></script>
+  <script src="/static/app.js?v=pro36"></script>
 </body>
 </html>

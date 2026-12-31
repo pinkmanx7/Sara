@@ -1104,7 +1104,7 @@ class JarvisTestSuite(unittest.TestCase):
         # HTML serves all 4 Pro UI showcase components & updated script cache-bust
         html = self.client.get("/").text
         for token in (
-            "/static/app.js?v=pro35",
+            "/static/app.js?v=pro36",
             'data-view="studio"',
             'data-view="memory"',
             'data-view="pillars"',
@@ -1200,7 +1200,7 @@ class JarvisTestSuite(unittest.TestCase):
 
     def test_plane_bridge_work_categorizer_and_api(self) -> None:
         html = self.client.get("/").text
-        self.assertIn("/static/app.js?v=pro35", html)
+        self.assertIn("/static/app.js?v=pro36", html)
         self.assertIn("planeWorkHub", html)
         self.assertIn("stab-plane", html)
 
@@ -1575,6 +1575,36 @@ class JarvisTestSuite(unittest.TestCase):
         self.assertEqual(ev_run["failed"], 0)
         ev_hist = self.client.get("/api/eval/history").json()
         self.assertGreaterEqual(len(ev_hist["history"]), 1)
+
+    def test_voice_catalog_switch_train_and_test_all_models(self) -> None:
+        html = self.client.get("/").text
+        for token in ("voiceModelHubCard", "voiceInstallAllBtn", "voiceTrainSuiteBtn", "voiceTestAllBtn", "voiceCatalogGrid"):
+            self.assertIn(token, html)
+
+        cat = self.client.get("/api/voice/catalog").json()
+        self.assertTrue(cat["ok"])
+        self.assertGreaterEqual(cat["piper_installed_count"], 3)
+        self.assertGreaterEqual(cat["kokoro_count"], 20)
+
+        # Switch across Kokoro, Piper, and British/Tamil cleanly without mismatch errors
+        for eng, vname in (
+            ("kokoro", "af_sarah"),
+            ("piper", "en_US-kristin-medium"),
+            ("piper", "ta_IN-google-medium"),
+        ):
+            sw = self.client.post("/api/voice/switch", json={"engine": eng, "voice_name": vname, "pitch": 2, "rate": 1})
+            self.assertEqual(sw.status_code, 200)
+            self.assertEqual(sw.json()["engine"], eng)
+            self.assertEqual(sw.json()["voice_name"], vname)
+            sp = self.client.post("/api/voice/speak", json={"text": "வணக்கம் பாஸ்" if vname.startswith("ta_") else "SARA voice switch check.", "engine": eng, "voice_name": vname})
+            self.assertEqual(sp.status_code, 200)
+            self.assertGreater(len(sp.content), 2000)
+
+        # Train voice suite & verify all voice models
+        tr = self.client.post("/api/voice/train-suite").json()
+        self.assertTrue(tr["ok"])
+        self.assertGreaterEqual(tr["voice_verification"]["passed_voices"], 10)
+        self.assertTrue(tr["voice_verification"]["stt_roundtrip"]["passed"])
 
 
 if __name__ == "__main__":
